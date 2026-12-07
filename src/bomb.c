@@ -39,7 +39,9 @@ int randomstart=0;
 #include "xshm.h"
 #endif /* HAVE_XSHM_EXTENSION */
 
+#if xws_bomb
 #include "vroot.h"
+#endif
 
 int dest_x;		/*offset from left of offscreen image to onscreen image*/
 int dest_y;		/*offset from top of offscreen image to onscreen image*/
@@ -543,6 +545,9 @@ bomb_getkey() {
 	extern int win_getkey();
 	return win_getkey();
 #endif
+#if sdl_bomb
+	return sdl_getkey();
+#endif
 #if vga_bomb && xws_bomb
    if (!running_x)
 #endif
@@ -615,7 +620,7 @@ void bomb_exit() {
 #endif
 }
 
-#if ogl_bomb || vga_bomb || xws_bomb
+#if ogl_bomb || vga_bomb || xws_bomb || sdl_bomb
 void init_random() {
    int t = time(NULL);
    srandom(argd("seed", t));
@@ -1125,6 +1130,9 @@ bomb_init()
 #endif
 #if ogl_bomb|xws_bomb
    init_x();
+#endif
+#if sdl_bomb
+   sdl_init();
 #endif
 #endif
 
@@ -1891,6 +1899,9 @@ display_manual()
 {
   char buf[1000];
   sprintf(buf, "/usr/bin/less %smanual.txt", DATA_DIR);
+#if sdl_bomb
+  sdl_display_manual();
+#endif
 #if xws_bomb && vga_bomb
   if (running_x)
 #endif
@@ -2502,7 +2513,7 @@ bomb_work()
       if (fps > goal_fps) {
 	delay = (1/goal_fps - e);
 
-#ifdef linux
+#if defined(linux) || defined(__APPLE__) || sdl_bomb
 	if (stabilize_fps) {
 	  usleep((int)(delay * 1e6));
 	  fps = goal_fps;
@@ -2559,7 +2570,7 @@ bomb_work()
       step_cmap();
 	  
 
-#if win_bomb
+#if win_bomb || sdl_bomb
 	  if (1) {
 		  extern int mouse_down, mouse_x, mouse_y;
 		  if (mouse_down) {
@@ -3111,6 +3122,20 @@ char *endptr;
        nobackpixmap=1;
      else if (strcmp(*argv, "-nosound") == 0)
        nosound=1;
+#if sdl_bomb
+     else if (strcmp(*argv, "-fullscreen") == 0)
+       sdl_fullscreen=1;
+     else if (strcmp(*argv, "-sounddev") == 0 && argc > 1) {
+       argc--, argv++;
+       sdl_sound_device = *argv;
+     }
+     else if ((strcmp(*argv, "-magnify") == 0 ||
+               strcmp(*argv, "-multiply") == 0) && argc > 1) {
+       argc--, argv++;
+       sdl_scale = atoi(*argv);
+       if (sdl_scale < 1) sdl_scale = 1;
+     }
+#endif
      else if (strcmp(*argv, "-randomstart") == 0)
        randomstart=1;
      else if (strcmp(*argv, "-noshm") == 0)
@@ -3206,6 +3231,11 @@ char *endptr;
 	       "             for some reason you dont want to use it.\n"
 	       "\n"
 	       "  -nosound   disable sound input, do not even open the /dev/dsp device.\n"
+	       "\n"
+	       "  -fullscreen   start full screen (toggle with cmd-f or F11).\n"
+	       "\n"
+	       "  -sounddev name   audio input to listen to (part of the device\n"
+	       "                   name, e.g. -sounddev webcam).  default: system input.\n"
 	       "\n"
 	       "  -randomstart   do not melt the splash page - start with random mode.\n"
 	       "\n"

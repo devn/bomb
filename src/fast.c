@@ -555,6 +555,9 @@ get_cmap_shifts(int mask, int *left, int *right) {
 
 void
 image8_set_cmap(int first, int n, int *cmap) {
+#if sdl_bomb
+  sdl_set_cmap(first, n, cmap);
+#endif
 #if win_bomb
 // xxx for now we are doing our own 8->32 bit expansion
 #if 0
@@ -675,6 +678,9 @@ int real_screen_stride;
 /* int world_x, world_y; */
 
 void image8_flush() {
+#if sdl_bomb
+  sdl_flush();
+#endif
 #if win_bomb
   // xxx not yet
 #if 0

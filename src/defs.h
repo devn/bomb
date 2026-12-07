@@ -24,7 +24,14 @@ static char *defs_h_id = "@(#) $Id: defs.h,v 1.1.1.1 2002/12/08 20:49:45 spotspo
 #define vga_bomb 0
 #define xws_bomb 0
 #define ogl_bomb 0
+#if defined(_WIN32) && !defined(USE_SDL)
 #define win_bomb 1
+#define sdl_bomb 0
+#else
+/* portable SDL2 version: macOS, Linux, ... (see sdl.c) */
+#define win_bomb 0
+#define sdl_bomb 1
+#endif
 
 #define use_guile 0
 #define use_esd   0
@@ -56,7 +63,14 @@ extern int use_jpeg;
 typedef unsigned char u_char;
 #  define M_PI 3.141592654
 #else
+#  include <sys/types.h>
 #  include <unistd.h>
+#  ifndef DATA_DIR
+#    define DATA_DIR ""
+#  endif
+#  ifndef VERSION
+#    define VERSION "1.30"
+#  endif
 #endif
 
 #include <stdio.h>
@@ -307,6 +321,18 @@ int win_exit();
 
 #if xws_bomb && vga_bomb
 extern int running_x;
+#endif
+
+#if sdl_bomb
+#define d_pix_rep 1
+void sdl_init(void);
+int sdl_getkey(void);
+void sdl_set_cmap(int first, int n, int *cmap);
+void sdl_flush(void);
+void sdl_display_manual(void);
+extern int sdl_fullscreen, sdl_scale;
+extern char *sdl_sound_device;
+extern int mouse_x, mouse_y, mouse_down;
 #endif
 
 
