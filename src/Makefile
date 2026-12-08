@@ -6,12 +6,19 @@ CC      ?= cc
 SDL_CFLAGS := $(shell sdl2-config --cflags)
 SDL_LIBS   := $(shell sdl2-config --libs)
 
-# The code is K&R-era C: compile as gnu89 and quiet the noisiest warnings.
+# The code is K&R-era C: compile as gnu89 and silence only the warnings that
+# are about old style rather than likely bugs.  -fwrapv: the random number
+# code relies on signed integer overflow wrapping around.
 CFLAGS  ?= -O2
-CFLAGS  += -std=gnu89 -w $(SDL_CFLAGS)
+CFLAGS  += -std=gnu89 -fwrapv $(SDL_CFLAGS)
+CFLAGS  += -Wall -Wno-implicit-int -Wno-implicit-function-declaration \
+           -Wno-unused -Wno-parentheses -Wno-dangling-else -Wno-comment \
+           -Wno-pointer-sign -Wno-char-subscripts -Wno-misleading-indentation \
+           -Wno-return-type -Wno-deprecated-non-prototype \
+           -Wno-unknown-pragmas -Wno-main-return-type
 LDLIBS  += $(SDL_LIBS) -lm
 
-SRCS = bomb.c sdl.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
+SRCS = bomb.c sdl.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
        image.c image_rule.c image_seq.c libifs.c match.c quad.c rd.c rotor.c \
        rug.c rug_multi.c rug_rug.c shade.c slip.c sound.c static.c wave.c zio.c
 OBJS = $(SRCS:.c=.o)

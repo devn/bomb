@@ -519,18 +519,18 @@ void interpolate_matrix(t, m1, m2, m3)
    diagonalize_matrix(m2, r2, v2);
 
    /* handle the evectors */
-   interpolate_complex(t, s, v1 + 0, v2 + 0, v3 + 0, 0, 0, 0);
-   interpolate_complex(t, s, v1 + 1, v2 + 1, v3 + 1, 0, 0, 1);
+   interpolate_complex(t, s, v1[0], v2[0], v3[0], 0, 0, 0);
+   interpolate_complex(t, s, v1[1], v2[1], v3[1], 0, 0, 1);
 
    /* handle the evalues */
-   interpolate_complex(t, s, r1 + 0, r2 + 0, r3 + 0, 0, 0, 0);
-   interpolate_complex(t, s, r1 + 1, r2 + 1, r3 + 1, 1, 1, 0);
+   interpolate_complex(t, s, r1[0], r2[0], r3[0], 0, 0, 0);
+   interpolate_complex(t, s, r1[1], r2[1], r3[1], 1, 1, 0);
 
    undiagonalize_matrix(r3, v3, m3);
 #endif
 
-   interpolate_complex(t, s, m1 + 0, m2 + 0, m3 + 0, 0, 0, 0);
-   interpolate_complex(t, s, m1 + 1, m2 + 1, m3 + 1, 1, 1, 0);
+   interpolate_complex(t, s, m1[0], m2[0], m3[0], 0, 0, 0);
+   interpolate_complex(t, s, m1[1], m2[1], m3[1], 1, 1, 0);
 
    /* handle the translation part of the xform linearly */
    m3[2][0] = s * m1[2][0] + t * m2[2][0];

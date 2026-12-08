@@ -92,7 +92,7 @@ void step_rule_rug_anneal(int frame, rule_t *p, image8_t *fb)
 	 (*d_game_board)[x][y]= t;
 	 (*d_heat_board)[x][y]= heat;
 	 // if (p->remap)
-	    heat = remap[heat];
+	    heat = REMAP(heat);
 
 	 lp0[SMALL_XSIZE] = heat;
 	 *lp0++ = heat;
@@ -183,7 +183,7 @@ void step_rule_rug_anneal2(int frame, rule_t *p, image8_t *fb)
 	 (*d_game_board)[x][y]= t;
 	 (*d_heat_board)[x][y]= heat;
 	// if (p->remap)
-	    heat = remap[heat];
+	    heat = REMAP(heat);
 	 /* heat = (*save_board)[x][y] ? 0 : 100; */
 
 	 lp0[SMALL_XSIZE] = heat;

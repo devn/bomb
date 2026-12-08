@@ -244,6 +244,9 @@ extern image8_t fb;
 
 #define max_heat (0x10000)
 
+/* look up remap[] with the index clamped to the table */
+#define REMAP(h) (remap[(h) < 0 ? 0 : (h) >= max_heat ? max_heat - 1 : (h)])
+
 #define N_RAM_IMAGES 10
 
 int seq_next_image(int *seq_p);

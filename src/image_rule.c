@@ -57,7 +57,7 @@ step_rule_rug_image(int frame, rule_t *p, image8_t *fb) {
 	 heat &= p->mask;
 	 (*d_heat_board)[x][y]= heat;
 	 // if (p->remap)
-	    heat = remap[heat];
+	    heat = REMAP(heat);
 	 *(lp++) = heat;
 #if 0
 	 /* some kind of non-linearity could be cool, adjusted to mask,
@@ -170,7 +170,7 @@ char image_names[max_images][max_image_name];
 struct dirent **image_dir;
 int isimage(const struct dirent *d) {
   // hm are empty filenames legal?
-   return d->d_name[0] != '.';
+   return d->d_name[0] != '.' && strcmp(d->d_name, "CVS");
 }
 #endif
 #endif

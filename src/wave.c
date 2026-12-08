@@ -119,9 +119,9 @@ void step_rule_wave(int frame, rule_t *p, image8_t *fb)
 	 /* 
 	 t &= p->mask;
 	 if (p->remap)
-	    t = remap[t];
+	    t = REMAP(t);
           */
-	 t = remap[t & p->mask];
+	 t = REMAP(t & p->mask);
 
 	 lp0[SMALL_XSIZE] = t;
 	 *lp0++ = t;
@@ -148,7 +148,7 @@ void step_rule_wave(int frame, rule_t *p, image8_t *fb)
 	     int tx = ((int)s->x) % SMALL_XSIZE;
 	     int ty = ((int)s->y) % SMALL_YSIZE;
 	     if (tx < 0) tx += SMALL_XSIZE;
-	     if (ty < 0) tx += SMALL_YSIZE;
+	     if (ty < 0) ty += SMALL_YSIZE;
 	     (*dboard)[tx][ty] = p->mask;
 	 }
 #endif

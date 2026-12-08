@@ -428,7 +428,7 @@ fade2cmap(cmap_t *p)
 
 void set_remap(int mask, int rm) {
 	int x;
-    for (x = 0; x < mask; x++) {
+    for (x = 0; x <= mask && x < max_heat; x++) {
 	     int r;
 	     r = rm
 			 ? (int)(255 * x / (double)mask)
@@ -1599,6 +1599,8 @@ changed_gparam(int *gparam)
       seq_start(rule.seq);
    }
    
+   if (&rule.mask == gparam)
+      rule.mask = iclamp(rule.mask, max_heat);
    if (&rule.remap == gparam ||
 	          &rule.mask == gparam) {
 	   set_remap(rule.mask, rule.remap);
@@ -2760,6 +2762,8 @@ bomb_work()
 			 // rule.drift_speed = s;
              if (sound_present) {
                rule.speed = rule.speed_base - (rule.speed_beat_size * s / 3);
+           } else if (0 == rule.speed_beat_speed) {
+               rule.speed = rule.speed_base;  /* avoid dividing by zero */
            } else {
                rule.speed = (int)(rule.speed_base + 0.5 * rule.speed_beat_size *
 	  	       sin(2.0 * M_PI * frame / rule.speed_beat_speed));

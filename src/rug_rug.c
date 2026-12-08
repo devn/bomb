@@ -104,7 +104,7 @@ void step_rule_rug_rug(int frame, rule_t *p, image8_t *fb)
 	 
 	 (*d_heat_board)[x][y]= heat;
 	// if (p->remap)
-	    heat = remap[heat];
+	    heat = REMAP(heat);
 	 /* heat = t ? 0 : 100; */
 	 *(lp++) = heat;
       }

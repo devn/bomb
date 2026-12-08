@@ -189,7 +189,7 @@ image_read(Image *image, char *file)
       if (NULL == image)
          goto fail;
       if (total_bytes != (nrd = fread(image->pixels, 1, total_bytes, fp))) {
-         printf("short file %s %d %d\n", file, nrd);
+         printf("short file %s %d %d\n", file, nrd, total_bytes);
 	     goto fail;
       }
       fclose(fp);

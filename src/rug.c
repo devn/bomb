@@ -52,7 +52,7 @@ step_rule_rug(int frame, rule_t *p, image8_t *fb) {
 	 t &= p->mask;
 	 (*dboard)[x][y]= t;
 	 // if (p->remap)
-	    t = remap[t];
+	    t = REMAP(t);
 	 *(lp++) = t;
 #if 0
 	 /* some kind of non-linearity could be cool, adjusted to mask,
@@ -100,7 +100,7 @@ step_rule_rug2(int frame, rule_t *p, image8_t *fb) {
 	 t &= p->mask;
 	 (*dboard)[x][y] = t;
 	 // if (p->remap)
-	    t = remap[t];
+	    t = REMAP(t);
 	 if (flat) {
 	    t = bcolor;
 	 } else if (p->cycle_bkg)
@@ -155,7 +155,7 @@ step_rule_rug3(int frame, rule_t *p, image8_t *fb) {
 	 t &= p->mask;
 	 (*dboard)[x][y]= t;
 	 // if (p->remap)
-	    t = remap[t];
+	    t = REMAP(t);
 	 *(lp++) = t;
 #if 0
 	 /* some kind of non-linearity could be cool, adjusted to mask,

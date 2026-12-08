@@ -34,6 +34,7 @@ void step_rule_rug_multi(int frame, rule_t *p, image8_t *fb)
    int stripe_height = SMALL_YSIZE / nplanes;
    static int phase = 0;
    int slowdown = nplanes * p->driver_slowdown;
+   if (0 == slowdown) slowdown = 1;
    if (++phase >= nplanes)
       phase = 0;
 
@@ -105,7 +106,7 @@ void step_rule_rug_multi(int frame, rule_t *p, image8_t *fb)
 	 switch (p1) {
 	  case 0:
 	    // if (p->remap)
-	       heat = remap[heat];
+	       heat = REMAP(heat);
 	    break;
 	  case 1:
 	    heat = driver ^ (driver >> 8) ^ (driver >> 16);
@@ -116,7 +117,7 @@ void step_rule_rug_multi(int frame, rule_t *p, image8_t *fb)
 	 }
 #else
 	 // if (p->remap)
-	    heat = remap[heat];
+	    heat = REMAP(heat);
 #endif
 
 	 lp0[SMALL_XSIZE] = heat;

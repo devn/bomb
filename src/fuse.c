@@ -55,6 +55,10 @@ void step_rule_fuse(int frame, rule_t *p, image8_t *fb)
     case 0:
       bsize = p->bsize;
       /* bsize = TILE_SIZE; */
+      /* bsize can come from a mouse click (up to 319), so keep the
+	 rectangle inside the screen */
+      if (bsize > fb->height - 1) bsize = fb->height - 1;
+      if (bsize < 1) bsize = 1;
       dest.width = bsize;
       dest.height = bsize;
 

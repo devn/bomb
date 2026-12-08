@@ -31,6 +31,22 @@ static Uint32 pixels[320 * 200];
 static int key_buffer[KB_SIZE];
 static int kb0 = 0, kb1 = 0;
 
+extern const unsigned char bomb_font5x8[95][8];
+extern double fps;
+
+/* on-screen help (manual.txt), toggled with '?' or F1 like the windows version */
+static int help_visible = 0;
+static int help_top = 0;
+static char **help_lines = NULL;
+static int help_nlines = 0;
+#define CELL_W 6
+#define CELL_H 9
+#define HELP_ROWS (200 / CELL_H - 1)   /* last row is the key hint */
+
+/* audio input level processing (see get_sound) */
+static int sound_gain = 0;           /* up/down arrows */
+static int sound_level, max_power, min_power;
+
 static void push_key(int k) {
   int next = (kb1 + 1) % KB_SIZE;
   if (k <= 0 || next == kb0) return;
@@ -67,6 +83,101 @@ static void toggle_fullscreen(void) {
   SDL_ShowCursor(sdl_fullscreen ? SDL_DISABLE : SDL_ENABLE);
 }
 
+static void load_help(void) {
+  char buf[1000], line[256];
+  FILE *f;
+  if (help_lines) return;
+  snprintf(buf, sizeof(buf), "%smanual.txt", DATA_DIR);
+  f = fopen(buf, "r");
+  help_lines = malloc(sizeof(char *));
+  if (!f) {
+    help_lines[0] = strdup("manual.txt not found");
+    help_nlines = 1;
+    return;
+  }
+  while (fgets(buf, sizeof(buf), f)) {
+    int i, j = 0;
+    for (i = 0; buf[i] && j < (int) sizeof(line) - 1; i++) {
+      if (buf[i] == '\r' || buf[i] == '\n') continue;
+      if (buf[i] == '\t') {
+        do line[j++] = ' '; while (j % 8 && j < (int) sizeof(line) - 1);
+      } else
+        line[j++] = buf[i];
+    }
+    line[j] = 0;
+    help_lines = realloc(help_lines, sizeof(char *) * (help_nlines + 1));
+    help_lines[help_nlines++] = strdup(line);
+  }
+  fclose(f);
+}
+
+static void help_scroll(int d) {
+  int max_top = help_nlines - HELP_ROWS;
+  help_top += d;
+  if (help_top > max_top) help_top = max_top;
+  if (help_top < 0) help_top = 0;
+}
+
+void sdl_toggle_help(void) {
+  load_help();
+  help_visible = !help_visible;
+}
+
+/* draw text into the 320x200 output, with a dark shadow so it reads over
+   anything.  returns the x after the last character. */
+static int draw_text(int x, int y, const char *s, Uint32 color) {
+  for (; *s; s++, x += CELL_W) {
+    int c = (unsigned char) *s, r, b;
+    if (c < 32 || c > 126) c = '?';
+    if (x + CELL_W > 320) break;
+    for (r = 0; r < 8; r++) {
+      int row = bomb_font5x8[c - 32][r];
+      int yy = y + r;
+      if (yy < 0 || yy >= 200) continue;
+      for (b = 0; b < 5; b++)
+        if (row & (0x10 >> b)) {
+          int xx = x + b;
+          if (xx + 1 < 320 && yy + 1 < 200)
+            pixels[(yy + 1) * 320 + xx + 1] = 0xff000000;
+          pixels[yy * 320 + xx] = color;
+        }
+    }
+  }
+  return x;
+}
+
+static void dim_rows(int y0, int y1) {
+  int i;
+  if (y0 < 0) y0 = 0;
+  if (y1 > 200) y1 = 200;
+  for (i = y0 * 320; i < y1 * 320; i++)
+    pixels[i] = 0xff000000 | ((pixels[i] >> 2) & 0x3f3f3f);
+}
+
+static void draw_overlays(void) {
+  char buf[100];
+  if (help_visible) {
+    int i;
+    dim_rows(0, 200);
+    for (i = 0; i < HELP_ROWS; i++) {
+      int line = help_top + i;
+      if (line < help_nlines)
+        draw_text(2, 1 + i * CELL_H, help_lines[line], 0xffffffff);
+    }
+    snprintf(buf, sizeof(buf), " ?/esc close  arrows pgup pgdn scroll  %d%% ",
+             help_nlines > HELP_ROWS
+               ? 100 * help_top / (help_nlines - HELP_ROWS) : 100);
+    draw_text(2, 200 - CELL_H + 1, buf, 0xffffd060);
+  }
+  /* ^F: audio level, peak, bias (ambient level), frame rate, gain */
+  if (display_fps) {
+    snprintf(buf, sizeof(buf), "%03d %03d %03d %5.1f fps  gain %+d",
+             sound_level, max_power, min_power, fps, sound_gain);
+    if (!help_visible) dim_rows(0, CELL_H);
+    draw_text(2, help_visible ? 200 - 2 * CELL_H : 1, buf, 0xff80ff80);
+  }
+}
+
 static void pump_events(void) {
   SDL_Event e;
   while (SDL_PollEvent(&e)) {
@@ -78,7 +189,8 @@ static void pump_events(void) {
       /* printable characters, already shifted ('?', 'A', '!', ...) */
       if (!(SDL_GetModState() & (KMOD_CTRL | KMOD_GUI))) {
         unsigned char c = (unsigned char) e.text.text[0];
-        if (c >= 32 && c < 127) push_key(c);
+        if ('?' == c) sdl_toggle_help();
+        else if (c >= 32 && c < 127) push_key(c);
       }
       break;
     case SDL_KEYDOWN: {
@@ -90,10 +202,25 @@ static void pump_events(void) {
         else if (s == SDLK_f || s == SDLK_RETURN) toggle_fullscreen();
       } else if (mod & KMOD_CTRL) {
         if (s >= SDLK_a && s <= SDLK_z) push_key(s - SDLK_a + 1);
+      } else if (s == SDLK_F1 || s == SDLK_HELP) {
+        sdl_toggle_help();
+      } else if (help_visible && s == SDLK_ESCAPE) {
+        help_visible = 0;
+      } else if (help_visible && (s == SDLK_UP || s == SDLK_DOWN ||
+                                  s == SDLK_PAGEUP || s == SDLK_PAGEDOWN ||
+                                  s == SDLK_HOME || s == SDLK_END)) {
+        help_scroll(s == SDLK_UP ? -1 : s == SDLK_DOWN ? 1 :
+                    s == SDLK_PAGEUP ? -(HELP_ROWS - 2) :
+                    s == SDLK_PAGEDOWN ? HELP_ROWS - 2 :
+                    s == SDLK_HOME ? -100000 : 100000);
       } else if (s == SDLK_ESCAPE) {
         push_key(27);
-      } else if (s == SDLK_F1) {
-        push_key('?');
+      } else if (s == SDLK_UP) {
+        sound_gain++;           /* audio input gain, as on windows */
+      } else if (s == SDLK_DOWN) {
+        sound_gain--;
+      } else if (s == SDLK_RETURN || s == SDLK_KP_ENTER) {
+        push_key('\n');         /* ends a typed-in parameter value */
       } else if (s == SDLK_F11) {
         toggle_fullscreen();
       }
@@ -108,6 +235,9 @@ static void pump_events(void) {
       break;
     case SDL_MOUSEMOTION:
       update_mouse(e.motion.x, e.motion.y);
+      break;
+    case SDL_MOUSEWHEEL:
+      if (help_visible) help_scroll(-3 * e.wheel.y);
       break;
     }
   }
@@ -174,41 +304,22 @@ void sdl_set_cmap(int first, int n, int *cmap) {
 
 void sdl_flush(void) {
   int x, y;
-  static int last_fps_shown = -1;
   for (y = 0; y < 200; y++) {
     u_char *src = fb.p + y * fb.stride;
     Uint32 *dst = pixels + y * 320;
     for (x = 0; x < 320; x++)
       dst[x] = lut[src[x]];
   }
+  draw_overlays();
   SDL_UpdateTexture(texture, NULL, pixels, 320 * sizeof(Uint32));
   SDL_RenderClear(renderer);
   SDL_RenderCopy(renderer, texture, NULL, NULL);
   SDL_RenderPresent(renderer);
-
-  /* ^F toggles the frame rate display; show it in the title bar */
-  if (display_fps) {
-    char title[status_string_length + 16];
-    snprintf(title, sizeof(title), "bomb  %.*s", status_string_length,
-             status_string);
-    SDL_SetWindowTitle(window, title);
-    last_fps_shown = 1;
-  } else if (last_fps_shown) {
-    SDL_SetWindowTitle(window, "bomb");
-    last_fps_shown = 0;
-  }
   pump_events();
 }
 
 void sdl_display_manual(void) {
-  char buf[1000];
-  FILE *f;
-  snprintf(buf, sizeof(buf), "%smanual.txt", DATA_DIR);
-  f = fopen(buf, "r");
-  if (!f) { perror(buf); return; }
-  while (fgets(buf, sizeof(buf), f)) fputs(buf, stdout);
-  fclose(f);
-  fflush(stdout);
+  sdl_toggle_help();
 }
 
 /* ---- audio input ---------------------------------------------------- */
@@ -218,13 +329,18 @@ static unsigned char snd_ring[SND_BUF_SIZE + 512];
 unsigned char *bomb_sound_buf = snd_ring;
 int sound_buf_last = 0;
 int sound_buf_end = SND_BUF_SIZE;
+static Sint16 snd_ring16[SND_BUF_SIZE];   /* full-resolution samples */
 static volatile int snd_write_pos = 0;
 static SDL_AudioDeviceID snd_dev = 0;
 
+/* capture 16-bit samples so quiet inputs survive until the gain is
+   applied; bomb_sound_buf keeps an unsigned 8-bit copy for the rules */
 static void snd_callback(void *userdata, Uint8 *stream, int len) {
-  int i, p = snd_write_pos;
-  for (i = 0; i < len; i++) {
-    snd_ring[p] = stream[i];
+  Sint16 *in = (Sint16 *) stream;
+  int i, n = len / 2, p = snd_write_pos;
+  for (i = 0; i < n; i++) {
+    snd_ring16[p] = in[i];
+    snd_ring[p] = (unsigned char) ((in[i] >> 8) + 128);
     p = (p + 1) % SND_BUF_SIZE;
   }
   snd_write_pos = p;
@@ -242,7 +358,7 @@ void init_sound() {
   }
   SDL_zero(want);
   want.freq = 44100;
-  want.format = AUDIO_U8;
+  want.format = AUDIO_S16SYS;
   want.channels = 1;
   want.samples = 1024;
   want.callback = snd_callback;
@@ -276,9 +392,15 @@ void init_sound() {
   sound_present = 1;
 }
 
+#define power_history_len 50
+
+/* returns the input level above the recent minimum (the ambient level),
+   scaled by 1.2^gain.  this follows the windows version. */
 int get_sound() {
   static int last = 0;
-  int i, n, pos;
+  static int power_history[power_history_len];
+  static int power_index = 0;
+  int i, n, pos, level;
   double s2 = 0;
   if (!sound_present) return 0;
   SDL_LockAudioDevice(snd_dev);
@@ -286,14 +408,27 @@ int get_sound() {
   SDL_UnlockAudioDevice(snd_dev);
   n = pos - last;
   if (n < 0) n += SND_BUF_SIZE;
-  if (0 == n) return 0;
+  if (0 == n) return sound_level;
   for (i = 0; i < n; i++) {
-    int s = ((int) snd_ring[(last + i) % SND_BUF_SIZE]) - 128;
+    /* in 8-bit units, so levels stay on the original 0..128 scale */
+    double s = snd_ring16[(last + i) % SND_BUF_SIZE] / 256.0;
     s2 += s * s;
   }
   last = pos;
   sound_buf_last = pos;
-  return (int) sqrt(s2 / n);
+  level = (int) (pow(1.2, (double) sound_gain) * sqrt(s2 / n));
+
+  power_history[power_index++] = level;
+  if (power_history_len == power_index) power_index = 0;
+  max_power = 0;
+  min_power = level;
+  for (i = 0; i < power_history_len; i++) {
+    if (power_history[i] > max_power) max_power = power_history[i];
+    if (power_history[i] < min_power) min_power = power_history[i];
+  }
+  sound_level = level - min_power;
+  max_power -= min_power;
+  return sound_level;
 }
 
 void exit_sound() {

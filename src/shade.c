@@ -81,7 +81,7 @@ void step_rule_shade(int frame, rule_t *p, image8_t *fb)
 	 t &= p->mask;
 	 (*dboard)[x][y]= t;
 	 // if (p->remap)
-	    t = remap[t];
+	    t = REMAP(t);
 	 *(lp++)=t;
       }
    }

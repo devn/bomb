@@ -85,10 +85,10 @@ void init_rotate()
 
 
 int nice_ratio0(double r) {
-  if (0.1 > abs(r - floor(r))) return 1;
-  if (0.05 > abs(2*r - floor(2*r))) return 1;
-  if (0.033 > abs(3*r - floor(3*r))) return 1;
-  if (0.025 > abs(4*r - floor(4*r))) return 1;
+  if (0.1 > fabs(r - floor(r))) return 1;
+  if (0.05 > fabs(2*r - floor(2*r))) return 1;
+  if (0.033 > fabs(3*r - floor(3*r))) return 1;
+  if (0.025 > fabs(4*r - floor(4*r))) return 1;
   return 0;
 }
 
@@ -163,13 +163,13 @@ void normalize_liss_coefs()
       for (j = 0; j < 3; j++)
 	 for (k = 0; k < 2; k++) {
 	   double t;
-	    t = cc_direction.xform[j].c[k][i];
+	    t = cc_direction.xform[i].c[j][k];
 	    r += t * t;
 	 }
       r = 0.015 / sqrt(r);
       for (j = 0; j < 3; j++)
 	 for (k = 0; k < 2; k++)
-	    cc_direction.xform[j].c[k][i] *= r;
+	    cc_direction.xform[i].c[j][k] *= r;
    }
 }
 void pick_liss_coefs()
@@ -180,7 +180,7 @@ void pick_liss_coefs()
       r = 1e-6;
       for (j = 0; j < 3; j++)
 	 for (k = 0; k < 2; k++) {
-	    cc_direction.xform[j].c[k][i] = random_uniform11();
+	    cc_direction.xform[i].c[j][k] = random_uniform11();
 	 }
    }
    normalize_liss_coefs();
@@ -340,7 +340,7 @@ void step_rule_rotorug(int frame, rule_t *p, image8_t *fb)
 	 t &= p->mask;
 	 (*dboard)[x][y]= t;
 	// if (p->remap)
-	    t = remap[t];
+	    t = REMAP(t);
 	 *(lp++)=t;
       }
    }
