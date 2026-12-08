@@ -38,7 +38,8 @@ int fname2fnum(char *fn);
 
 /* table of image indices, sequences terminated by eseq */
 #define eseq (-1)
-int seq_images[1000];
+#define max_seq_images 1000
+int seq_images[max_seq_images];
 
 extern int image_dir_len;
 
@@ -113,16 +114,17 @@ init_seq()
 
    /* read sequences from file */
 
-   while (1 == fscanf(in, " ( %s9", bf)) {
+   while (1 == fscanf(in, " ( %99s", bf)) {
       if (!strcmp(bf, "comment")) {
-	 while (')' != fgetc(in));
+	 int c;
+	 while (')' != (c = fgetc(in)) && EOF != c);
       } else if (!strcmp(bf, "seq")) {
 	 int n;
 	 int nnext;
-	 fscanf(in, " %d *", &n);
-	 if (n > maxseq) {
-	    fprintf(stderr, "truncating %d to maxseq = %d\n", n, maxseq);
-	    n = maxseq;
+	 if (1 != fscanf(in, " %d *", &n)) break;
+	 if (n >= maxseq || n < 0) {
+	    fprintf(stderr, "truncating %d to maxseq = %d\n", n, maxseq - 1);
+	    n = (n < 0) ? 0 : maxseq - 1;
 	 }
 	 if (n > lastseq)
 	    lastseq = n;
@@ -130,22 +132,25 @@ init_seq()
 	 seq_tab[n].fuse = 1;
 
 	 nnext = 0;
-	 while (1) {
-	    fscanf(in, " %s", bf);
+	 while (1 == fscanf(in, " %99s", bf)) {
 	    if (!strcmp(bf, "*"))
 	       break;
-	    seq_tab[n].next[nnext++] = atoi(bf);
+	    if (nnext < maxnext)
+	       seq_tab[n].next[nnext++] = iclamp(atoi(bf), maxseq);
 	 }
+	 if (0 == nnext)
+	    seq_tab[n].next[nnext++] = n;
 	 seq_tab[n].nnext = nnext;
 
-	 while (1) {
-	    fscanf(in, " %s", bf);
+	 while (1 == fscanf(in, " %99s", bf)) {
 	    if (!strcmp(bf, "*"))
 	       break;
-	    seq_images[last++] = fname2fnum(bf);
+	    if (last < max_seq_images - 1)
+	       seq_images[last++] = fname2fnum(bf);
 	 }
-	 seq_images[last++] = eseq;
-	 fscanf(in, " )");
+	 if (last < max_seq_images)
+	    seq_images[last++] = eseq;
+	 if (0 > fscanf(in, " )")) break;
       }
    }
 }

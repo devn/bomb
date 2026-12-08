@@ -670,10 +670,11 @@ gifLoadBomb(Image *image, char *filename)
       for (x = 0; x < gifin_img_width; x++) {
 	 if (gifin_get_pixel(&pixel) != GIFIN_SUCCESS) {
 	    printf("%s: Short read within image data\n", filename);
-	    y = gifin_img_height; x = gifin_img_width;
+	    goto done;
 	 }
 	 image->pixels[x + y * image->stride] = tab[pixel];
       }
+ done:
    gifin_close_file();
    zclose(zf);
    return TCL_OK;

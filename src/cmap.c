@@ -69,18 +69,21 @@ init_cmaps()
    sprintf(buf, "%scmap-data", DATA_DIR);
    in = fopen(buf, "r");
    if (NULL == in) {
-     message("in is NULL");
+     perror(buf);
+     fprintf(stderr, "bomb needs its data files; run it from the src directory.\n");
+     exit(1);
    }
-   while (1 == fscanf(in, " ( %s9", tag)) {
-      int i;
+   while (1 == fscanf(in, " ( %9s", tag)) {
+      int i, c;
       if (!strcmp(tag, "comment")) {
-	 while (')' != fgetc(in));
+	 while (')' != (c = fgetc(in)) && EOF != c);
       } else if (!strcmp(tag, "cmap")) {
 	 for (i = 0; i < 256; i++) {
 	    int *entry = &the_cmaps[ncmaps][i][0];
-	    fscanf(in, " ( %d %d %d )", entry, entry+1, entry+2);
+	    if (3 != fscanf(in, " ( %d %d %d )", entry, entry+1, entry+2))
+	       entry[0] = entry[1] = entry[2] = 0;
 	 }
-	 fscanf(in, " )");
+	 if (0 > fscanf(in, " )")) break;
 	 ncmaps++;
 	 if (ncmaps == maxcmaps) {
 	    fprintf(stderr, "maxcmaps=%d exceeded, truncating\n", maxcmaps);

@@ -64,7 +64,7 @@ static void find_data_dir(void) {
   base = SDL_GetBasePath();
   if (base) {
     snprintf(buf, sizeof(buf), "%s%s", base, DATA_DIR "cmap-data");
-    if (0 == access(buf, R_OK)) chdir(base);
+    if (0 == access(buf, R_OK) && 0 != chdir(base)) perror(base);
     SDL_free(base);
   }
 }
