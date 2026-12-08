@@ -3206,7 +3206,10 @@ char *endptr;
 	 printf("rule requires an argument\n");
      }
      else {
-       fprintf(stderr,"unknown option %s\n",*argv);
+       int want_help = !strcmp(*argv, "-help") || !strcmp(*argv, "--help")
+                       || !strcmp(*argv, "-h");
+       if (!want_help)
+         fprintf(stderr,"unknown option %s\n",*argv);
        fprintf(stderr, "usage: "
 	       "\n"
 	       "  -root   causes the image to be displayed in the root window,\n"
@@ -3256,6 +3259,7 @@ char *endptr;
 	       "    bomb -rule flame+image              # flame and image modes\n"
 	       "    bomb -rule -static                  # any but static\n"
 	       "    bomb -rule -static-fuse             # any but static or fuse \n");
+       if (want_help) exit(0);
      }
      argc--, argv++;
    }

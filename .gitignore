@@ -1,3 +1,4 @@
 src/*.o
 src/bomb
 src/dribble/
+*.swp

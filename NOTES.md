@@ -128,7 +128,40 @@ clicked.
 14. **On-screen help**, drawn with a small bitmap font (`src/font.c`, drawn
     for bomb, GPL), plus the Ctrl-F status line on screen.
 15. **Compiler warnings are back on.** The Makefile silences only old-style
-    warnings, and the build is currently warning-free.
+    warnings, and the build is warning-free with clang (macOS) and with GCC 13
+    and 14 (Ubuntu 24.04, Debian trixie).
+
+### Damaged data files (2026-12-07)
+
+GCC warnings on Linux pointed at these. Each was confirmed with
+AddressSanitizer against the old code, then retested against the new code.
+With the bundled files, the new parsers produce exactly the same colour maps
+and glyph sequences as before.
+
+16. **A truncated GIF overflowed the image buffer** (`gif.c`). On a short read,
+    the code set `x` and `y` to the image size, then wrote one more pixel. The
+    manual invites adding your own images to `suck/`, so one bad file crashed
+    bomb.
+17. **A truncated `seq-data` overflowed `seq_tab`** (`image_seq.c`):
+    - Sequence numbers were "truncated" to one past the end of the table, and
+      negative numbers weren't checked.
+    - The `next` and `seq_images` lists weren't bounds-checked.
+    - Reads ignored end of file, so the loops never ended.
+18. **The `cmap-data` and `seq-data` parsers:**
+    - Read `" ( %s9"`, which has no length limit; it was meant to be `%9s`.
+    - Looped forever on an unterminated comment.
+    - A missing `cmap-data` crashed on a NULL file pointer. It now exits with
+      a message saying to run bomb from the `src` directory.
+19. **`-help`** printed "unknown option" and then started bomb anyway. `-help`,
+    `--help` and `-h` now print the usage and exit.
+
+## Continuous integration
+
+`.github/workflows/build.yml` builds on Ubuntu and macOS for every push and
+pull request. It then runs `./bomb -help`, and runs bomb for 5 seconds without
+a display (SDL's dummy video and audio drivers), failing if bomb exits early.
+The same steps pass locally on macOS and in Ubuntu 24.04 and Debian trixie
+containers. They haven't run on GitHub yet, because nothing has been pushed.
 
 ## Ideas for new features
 
