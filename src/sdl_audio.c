@@ -25,6 +25,7 @@ int band_level[3];
 int bands_enabled = 1;
 double tempo_bpm = 0;
 int tempo_from_taps = 0;
+int sdl_beat_count = 0;         /* counts beats, heard or tapped */
 
 /* ---- capture -------------------------------------------------------- */
 
@@ -356,6 +357,7 @@ void sdl_sound_frame(int frame) {
   Uint32 now = SDL_GetTicks();
   int audio_beats = sound_present && now - last_audio_beat_ticks < 2000;
 
+  if (beat_pending) sdl_beat_count++;
   if (sound_present && bands_enabled) {
     if (beat_pending) beat_effect();
     mid_effect(band_level[BAND_MID]);
@@ -368,6 +370,7 @@ void sdl_sound_frame(int frame) {
     Uint32 period = (Uint32) (60000.0 / tempo_bpm);
     if (now - tap_phase_ms >= period) {
       tap_phase_ms += period * ((now - tap_phase_ms) / period);
+      sdl_beat_count++;
       beat_effect();
     }
   }

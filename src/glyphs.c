@@ -155,24 +155,160 @@ static void render_word(const char *text, unsigned char *g) {
   }
 }
 
+/* ---- the live glyph: camera frames or a typed word ------------------
+
+   The live glyph is kept in live[] and written into glyph slot live_slot.
+   How it reaches the screen depends on the mode:
+   - image rug ('s') showing that slot: it is the driving image, updated
+     with every camera frame.
+   - reaction-diffusion ('d'): it is the image layer the chemistry reads,
+     as with the 'b' key.
+   - every other mode: on each beat (or about once a second without
+     beats) it is imprinted into the pattern, which then melts it away.
+*/
+
+extern board_t board[2], board2[2];
+extern int dbuf, grad_state;
+extern image8_t fb;
+int rule_symmetry(int rule);
+
+int word_active = 0;
+static unsigned char live[GW * GH];
+static int live_slot = 0;
+static int live_changed = 0;
+static unsigned char level[(XSIZE + 2) * (YSIZE + 2)];  /* hysteresis */
+static int levels_valid = 0;
+static int last_beats = 0;
+static Uint32 last_imprint = 0;
+
+/* is the image rug showing the live glyph? */
+static int rug_shows_live(void) {
+  return rule.rule == rule_rug_image &&
+         iclamp(current_image, N_RAM_IMAGES) == live_slot;
+}
+
+static int is_rd(void) {
+  return rule.rule == rule_rd || rule.rule == rule_rd2;
+}
+
+static unsigned char live_at(int bx, int by) {   /* board coordinates */
+  return live[(by * GH / (YSIZE + 2)) * GW + bx * GW / (XSIZE + 2)];
+}
+
+/* the image rug adds the image to the heat each frame, so brightness is
+   speed, in only 4 steps (0-3).  a pixel near a step would flicker between
+   speeds with every camera frame, so it changes step only when its
+   brightness has clearly moved. */
+static void drive_rug(void) {
+  int x, y, k = 0;
+  for (y = 0; y < YSIZE + 2; y++)
+    for (x = 0; x < XSIZE + 2; x++, k++) {
+      double c = live_at(x, y) * 3.0 / 255.0;
+      int l = level[k];
+      if (!levels_valid || c > l + 0.7 || c < l - 0.7) l = (int) (c + 0.5);
+      level[k] = (unsigned char) l;
+      board2[0][x][y] = board2[1][x][y] = l;
+    }
+  levels_valid = 1;
+}
+
+/* reaction-diffusion reads board2 as its image, as drive_with_image
+   writes it for rd */
+static void drive_rd(void) {
+  int x, y;
+  static int n = 0;
+  for (y = 0; y < YSIZE + 2; y++)
+    for (x = 0; x < XSIZE + 2; x++)
+      board2[0][x][y] = board2[1][x][y] = live_at(x, y);
+  if (0 == n++ % 8) grad_state = 0;     /* refresh its gradient now and then */
+}
+
+/* static ('A') shows its image layer as lower-contrast noise */
+static void drive_static(void) {
+  int x, y;
+  for (y = 0; y < YSIZE + 2; y++)
+    for (x = 0; x < XSIZE + 2; x++)
+      board2[0][x][y] = board2[1][x][y] = live_at(x, y) > 140;
+}
+
+/* blend the live glyph into the pattern, scaled into the part of the
+   board the mode computes (a quarter for the 4-way symmetric modes) */
+static void imprint(double strength) {
+  int sym = rule_symmetry(rule.rule);
+  int w = XSIZE, h = YSIZE, x, y, m = rule.mask > 0 ? rule.mask : 255;
+  board_t *b = &board[dbuf];
+  if (sym == sym_tile4 || sym == sym_mirror4 || sym == sym_tile4_stack2) {
+    w = SMALL_XSIZE;
+    h = SMALL_YSIZE;
+  } else if (sym == sym_mirror2 || rule.rule == rule_quad) {
+    w = SMALL_XSIZE;                /* quad computes the left half */
+  }
+  if (sym == sym_frame_buffer)      /* slip smears the screen: hit harder */
+    strength = strength * 1.5 > 1 ? 1 : strength * 1.5;
+  for (y = 0; y < h; y++)
+    for (x = 0; x < w; x++) {
+      int v = live[(y * GH / h) * GW + x * GW / w];
+      double a = strength * v / 255.0;
+      if (sym == sym_frame_buffer) {
+        unsigned char *p = fb.p + y * fb.stride + x;
+        *p = (unsigned char) (*p + (v - *p) * a);
+      } else if (sym == sym_tile4_stack2) {
+        /* rd packs two chemicals per cell; seed it where bright, using the
+           same packing as change_rules2 */
+        if (v > 255 * (1 - 0.8 * strength)) {
+          int t = v * m / 255;
+          (*b)[x + 1][y + 1] = ((0xffff * t / m) << 16) |
+                               (0xffff * (m - t / 2) / m);
+        }
+      } else {
+        int old = (*b)[x + 1][y + 1];
+        int target = (v * m) >> 8;
+        (*b)[x + 1][y + 1] = old + (int) ((target - old) * a);
+      }
+    }
+}
+
+/* show the live glyph in the image rug, switching to it if needed */
+static void show_live(void) {
+  show_glyph(live_slot);
+  levels_valid = 0;
+  drive_rug();
+}
+
 void glyph_set_word(const char *text) {
-  static unsigned char g[GW * GH];
-  int slot = iclamp(current_image, N_RAM_IMAGES);
-  if (camera_active) glyph_toggle_camera();   /* the word replaces it */
-  render_word(text, g);
-  glyph_from_gray(slot, g, GW, GH);
-  show_glyph(slot);
+  if (!*text) {                     /* tab, return: clear the word */
+    if (word_active) sdl_message("word cleared");
+    word_active = 0;
+    return;
+  }
+  if (camera_active) {              /* the word replaces the camera */
+    camera_close();
+    camera_active = 0;
+  }
+  render_word(text, live);
+  live_slot = iclamp(current_image, N_RAM_IMAGES);
+  glyph_from_gray(live_slot, live, GW, GH);
+  word_active = 1;
+  show_live();
   sdl_message("glyph: %s", text);
 }
 
 /* ---- camera --------------------------------------------------------- */
 
-static int camera_slot = 0;
 static int camera_frames = 0;
+static float cam_avg[GW * GH];      /* frames averaged over time */
+static double cam_lo, cam_hi;       /* slowly following brightness range */
 
 void glyph_toggle_camera(void) {
   char name[80], err[160];
   if (camera_active) {
+    /* on, but this mode only gets imprints: first go back to the image
+       rug, where the camera is live.  pressed there, it turns off. */
+    if (!rug_shows_live() && rule.rule != rule_fuse) {
+      show_live();
+      sdl_message("camera: image rug   (^W again: camera off)");
+      return;
+    }
     camera_close();
     camera_active = 0;
     sdl_message("camera off");
@@ -184,44 +320,94 @@ void glyph_toggle_camera(void) {
     return;
   }
   camera_active = 1;
+  word_active = 0;
   camera_frames = 0;
-  camera_slot = iclamp(current_image, N_RAM_IMAGES);
-  sdl_message("camera: %s", name);
+  live_slot = iclamp(current_image, N_RAM_IMAGES);
+  sdl_message("camera: %s", name);   /* the picture follows in a moment */
   printf("camera: %s\n", name);
 }
 
-/* stretch the frame to full range, then a contrast curve, so it reads
-   like the bundled glyphs */
-static void camera_levels(unsigned char *g, int n) {
-  int hist[256] = {0}, i, lo = 0, hi = 255, c;
+/* average frames over time (sensor noise otherwise makes the pattern
+   twitch), let the brightness range follow slowly (otherwise the whole
+   picture pumps as you move), then a contrast curve, so it reads like
+   the bundled glyphs: bright on dark */
+static void camera_process(const unsigned char *g) {
+  int hist[256] = {0}, i, c, lo, hi, n = GW * GH;
   for (i = 0; i < n; i++) hist[g[i]]++;
   for (c = 0, i = 0; i < 256 && c < n / 50; i++) c += hist[i];
   lo = i;
   for (c = 0, i = 255; i >= 0 && c < n / 50; i--) c += hist[i];
   hi = i;
-  if (hi <= lo) hi = lo + 1;
-  for (i = 0; i < n; i++) {
-    double v = (g[i] - lo) / (double) (hi - lo);
-    if (v < 0) v = 0;
-    if (v > 1) v = 1;
-    v = v * v * (3 - 2 * v);          /* smoothstep: more contrast */
-    g[i] = (unsigned char) (255 * v);
+  if (0 == camera_frames) {
+    for (i = 0; i < n; i++) cam_avg[i] = g[i];
+    cam_lo = lo;
+    cam_hi = hi;
+  } else {
+    for (i = 0; i < n; i++) cam_avg[i] += (g[i] - cam_avg[i]) * 0.35f;
+    cam_lo += (lo - cam_lo) * 0.05;
+    cam_hi += (hi - cam_hi) * 0.05;
+  }
+  {
+    double range = cam_hi - cam_lo < 16 ? 16 : cam_hi - cam_lo;
+    for (i = 0; i < n; i++) {
+      double v = (cam_avg[i] - cam_lo) / range;
+      if (v < 0) v = 0;
+      if (v > 1) v = 1;
+      v = v * v * (3 - 2 * v);          /* smoothstep: more contrast */
+      live[i] = (unsigned char) (255 * v);
+    }
   }
 }
 
 void glyph_frame(int frame) {
   static unsigned char g[GW * GH];
-  if (!camera_active) return;
-  if (!camera_grab(g, GW, GH)) return;
-  camera_levels(g, GW * GH);
-  glyph_from_gray(camera_slot, g, GW, GH);
-  /* switch to the image rug on the first frame; afterwards follow
-     whatever mode bomb is in, driving the image rug when it is showing */
-  if (0 == camera_frames++)
-    show_glyph(camera_slot);
-  else if (rule.rule == rule_rug_image &&
-           iclamp(current_image, N_RAM_IMAGES) == camera_slot)
-    drive_with_image(camera_slot);
+  Uint32 now;
+  char err[200];
+  if (camera_active && camera_failed(err, sizeof(err))) {
+    camera_close();
+    camera_active = 0;
+    sdl_message("camera: %s", err);
+    fprintf(stderr, "camera: %s\n", err);
+  }
+  if (camera_active && camera_grab(g, GW, GH)) {
+    camera_process(g);
+    glyph_from_gray(live_slot, live, GW, GH);   /* for 'v', fuse, ... */
+    live_changed = 1;
+    if (0 == camera_frames++) {
+      show_live();                    /* first frame: show it */
+      live_changed = 0;
+    }
+  }
+  if (!camera_active && !word_active) return;
+
+  if (rug_shows_live()) {
+    if (live_changed) drive_rug();
+    live_changed = 0;
+    last_beats = sdl_beat_count;
+    return;
+  }
+  if (rule.rule == rule_fuse) {       /* fuse uses the glyph slots itself */
+    live_changed = 0;
+    return;
+  }
+  if (rule.rule == rule_static) {     /* the image shows through the noise */
+    if (live_changed || 0 == frame % 20) drive_static();
+    live_changed = 0;
+    return;
+  }
+  if (is_rd() && live_changed) drive_rd();
+  live_changed = 0;
+
+  /* imprint on each beat, or about once a second without beats */
+  now = SDL_GetTicks();
+  if (sdl_beat_count != last_beats) {
+    last_beats = sdl_beat_count;
+    imprint(0.6);
+    last_imprint = now;
+  } else if (now - last_imprint > 1000) {
+    imprint(0.4);
+    last_imprint = now;
+  }
 }
 
 #endif /* sdl_bomb */

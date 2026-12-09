@@ -20,12 +20,14 @@ extern int band_level[3];                 /* 0..99, adaptive */
 extern int bands_enabled;                 /* ^B */
 extern double tempo_bpm;                  /* 0 if unknown */
 extern int tempo_from_taps;               /* tempo was tapped (^T) */
+extern int sdl_beat_count;                /* +1 per beat, heard or tapped */
 void sdl_toggle_bands(void);
 void sdl_tap_tempo(void);
 void sdl_sound_frame(int frame);          /* once per frame */
 
 /* glyphs.c: live camera and typed words as glyph images */
 extern int camera_active;
+extern int word_active;                   /* a typed word is the glyph */
 extern char *sdl_camera_device;           /* -camera: substring of name */
 void glyph_toggle_camera(void);
 void glyph_set_word(const char *text);
@@ -35,6 +37,7 @@ void glyph_frame(int frame);              /* once per frame */
 int camera_open(const char *match, char *name, int name_len,
                 char *err, int err_len);
 int camera_grab(unsigned char *gray, int w, int h);  /* 1 if new frame */
+int camera_failed(char *err, int err_len); /* 1 if starting failed later */
 void camera_close(void);
 
 #endif

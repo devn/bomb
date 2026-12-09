@@ -199,7 +199,7 @@ static void draw_overlays(void) {
              band_level[BAND_BASS], band_level[BAND_MID],
              band_level[BAND_HIGH], tempo,
              bands_enabled ? "bands" : "classic",
-             camera_active ? "  cam" : "");
+             camera_active ? "  cam" : word_active ? "  word" : "");
     draw_text(2, y + CELL_H, buf, 0xff80ff80);
   }
   if (word_entry) {
@@ -220,7 +220,7 @@ static void word_key(SDL_Keycode s) {
     word_entry = 0;
   } else if (s == SDLK_RETURN || s == SDLK_KP_ENTER) {
     word_entry = 0;
-    if (n) glyph_set_word(word_buf);
+    glyph_set_word(word_buf);     /* empty: clears the word */
   } else if (s == SDLK_BACKSPACE && n) {
     word_buf[n - 1] = 0;
   }

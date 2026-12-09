@@ -224,6 +224,50 @@ and glyph sequences as before.
   process (such as an agent's shell) is refused without being asked until
   camera access has been granted once. After that, it works from there too.
 
+### Live glyphs in every mode, smoother camera (2026-12-08)
+
+- **Every mode:** the camera picture and typed words used to show only in
+  the image rug, and vanished on switching modes. Now:
+  - **Image rug (`s`):** the live driving image, as before.
+  - **Reaction-diffusion (`d`):** the image layer the chemistry reads, which
+    is how Draves's own `b` key feeds it.
+  - **Static (`A`):** its image layer, which Draves made show through the
+    noise as lower contrast (spread 47 inside a face against 69 outside).
+  - **Every other mode:** on each beat, heard or tapped, the glyph is
+    blended into the pattern; with no beats, about once a second. Bright
+    parts stamp hardest. The imprint is scaled into the part of the board
+    each mode computes (a quarter for the 4-way modes, the left half for
+    quad), so the mirrored modes give kaleidoscope copies. Each mode then
+    melts it in its own way.
+- **Ctrl-W toggle:** if the camera is on in a mode that only gets imprints,
+  Ctrl-W goes back to the image rug; pressed there, it turns the camera off.
+  Before, it turned the camera off from anywhere, so getting it back took
+  two presses.
+- **Words** persist across modes the same way until replaced. Tab then an
+  empty Return clears them. The Ctrl-F status line shows `cam` or `word`.
+- **Less jumpy camera:** the image rug turns brightness into one of only 4
+  speeds, so sensor noise flipped pixels between speeds on every frame,
+  and per-frame auto-levels made the whole picture pump as you moved. Now
+  frames are averaged over time (about 0.1 s), the brightness range follows
+  slowly, and a pixel changes speed only when its brightness has clearly
+  moved (hysteresis). On a still, noisy test scene, cells changing speed per
+  camera frame went from 3.2% to 0.07%, about 47× fewer.
+- **No stutter when the camera turns on:** starting the camera blocked the
+  animation for 100–600 ms; finding cameras alone took up to 400 ms, and
+  even the permission check takes 36–65 ms per call. Now `camera_open` makes
+  no slow calls: it queues the start on a background queue and returns.
+  Bomb keeps animating and switches to the picture when the first frame
+  arrives, 0.8–1.3 s later with a USB webcam. Stopping is queued the same way.
+  A problem found while starting (no permission, no matching camera) is
+  reported through `camera_failed()`. In bomb, the slowest frame around
+  Ctrl-W is now 16.8 ms, against 16.4 ms normally. 40 rapid on/off toggles
+  still leave a working camera.
+- **Tested:**
+  - Every mode key with a stand-in camera and a fake 120 bpm beat, checked
+    in screenshots.
+  - The toggle and the clear-word behaviour.
+  - ASan and UBSan fuzzing: 8 runs of 5,000 frames, no reports.
+
 ### Controls added
 
 The new controls sit on keys bomb never sees, so they work in every organ:

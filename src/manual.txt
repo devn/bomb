@@ -261,10 +261,11 @@ TAB opens a prompt at the bottom of the
 screen.  Type a word or a few words,
 press RETURN, and they become the
 current glyph, as big as they fit.  ESC
-cancels.
+cancels.  TAB then RETURN with nothing
+typed clears the word.
 
 ^W melts the live camera picture into
-the image rug.  Start bomb with
+the patterns.  Start bomb with
 -camera NAME to pick a camera by part
 of its name (eg -camera C920).  The
 first time, macOS asks whether your
@@ -272,9 +273,19 @@ terminal may use the camera.  On Linux
 you need access to /dev/video*
 (usually the 'video' group).
 
-Both switch to the image rug (s) if
-bomb is in another mode.  Press v to go
-back to the bundled glyphs.
+Both start in the image rug (s), where
+the glyph is live.  They follow you to
+other modes: each beat (or every second
+or so in silence) stamps them into the
+pattern, and each mode melts them in
+its own way.  In static (A) they show
+through the noise.
+
+If the camera is on but you are in
+another mode, ^W takes you back to the
+image rug; press it again there to turn
+the camera off.  Press v in the image
+rug to go back to the bundled glyphs.
 
 
 

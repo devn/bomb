@@ -15,4 +15,6 @@ int camera_open(const char *match, char *name, int name_len,
 
 int camera_grab(unsigned char *gray, int w, int h) { return 0; }
 
+int camera_failed(char *err, int err_len) { return 0; }
+
 void camera_close(void) {}
