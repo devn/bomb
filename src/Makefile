@@ -25,7 +25,7 @@ SRCS = bomb.c sdl.c sdl_audio.c glyphs.c font.c acidlife.c anneal.c brain.c cmap
        rug.c rug_multi.c rug_rug.c shade.c slip.c sound.c static.c wave.c zio.c
 OBJS = $(SRCS:.c=.o)
 
-# camera capture for ^W: AVFoundation on macOS, none elsewhere (yet)
+# camera capture for ^W: AVFoundation on macOS, V4L2 on Linux, none elsewhere
 ifeq ($(shell uname -s),Darwin)
 OBJS   += camera_mac.o
 LDLIBS += -framework AVFoundation -framework CoreMedia -framework CoreVideo \
@@ -34,6 +34,8 @@ LDLIBS += -framework AVFoundation -framework CoreMedia -framework CoreVideo \
 LDFLAGS += -Wl,-sectcreate,__TEXT,__info_plist,Info.plist
 camera_mac.o: camera_mac.m sdl_bomb.h
 	$(CC) -O2 -fobjc-arc -Wall -c -o $@ camera_mac.m
+else ifeq ($(shell uname -s),Linux)
+OBJS   += camera_v4l2.o
 else
 OBJS   += camera_none.o
 endif

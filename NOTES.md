@@ -201,8 +201,16 @@ and glyph sequences as before.
     grayscale at 320×200, auto-levelled with a contrast curve, and written
     into the current glyph slot.
   - The image rug is re-driven on each frame while it shows that slot.
-  - Linux has a stub (`camera_none.c`) for now. V4L2 would be the way to add
-    it.
+  - **Linux:** V4L2 (`camera_v4l2.c`). It picks the first `/dev/video*`
+    capture device whose name matches `-camera`, takes YUYV frames into
+    memory-mapped buffers, and uses the brightness (Y) bytes. `camera_grab`
+    polls without waiting, so a slow camera can't stall the animation.
+    - Verified: it builds without warnings on Ubuntu 24.04 and Debian trixie,
+      and reports a clear error when there's no device.
+    - Not verified: real capture, because Docker on a Mac has no camera
+      devices (and no `vivid` test driver). It needs a try on a Linux machine
+      with a webcam.
+  - Other platforms use the stub, `camera_none.c`.
 - **Mode switching:** both switch to the image rug (`s`) if bomb is in
   another mode. bomb's automatic mode may later move on, as it does with any
   glyph.

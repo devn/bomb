@@ -148,8 +148,10 @@ tempo. See NOTES.md. Still open: system audio capture and stereo.
 
 ### Phase 3: New inputs and controls
 
-- **Done (2026-12-07), macOS only:** webcam as a glyph source (Ctrl-W) and
-  typed words as glyphs (Tab). A Linux camera (V4L2) is still to do.
+- **Done (2026-12-07):** webcam as a glyph source (Ctrl-W) and typed words as
+  glyphs (Tab). The camera works on macOS (AVFoundation) and Linux (V4L2,
+  added 2026-12-08). The Linux camera builds and handles missing devices, but
+  real capture still needs testing on a Linux machine with a webcam.
 - **Webcam as a glyph source (M).** Feed live frames into the image modes
   (`s`, `F`) as if they were files in `suck/`.
   Faces and hands melting into the patterns is very much in bomb's spirit.

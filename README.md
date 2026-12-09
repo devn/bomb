@@ -27,7 +27,8 @@ New in this version:
   the colours. Ctrl-B switches back to the classic response; Ctrl-T is tap
   tempo.
 - **Tab:** type a word and it becomes a glyph, melting into the patterns.
-- **Ctrl-W:** melt the live camera picture into the patterns (macOS for now).
+- **Ctrl-W:** melt the live camera picture into the patterns (macOS and
+  Linux).
 
 Useful options:
 

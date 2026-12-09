@@ -268,7 +268,9 @@ the image rug.  Start bomb with
 -camera NAME to pick a camera by part
 of its name (eg -camera C920).  The
 first time, macOS asks whether your
-terminal may use the camera.
+terminal may use the camera.  On Linux
+you need access to /dev/video*
+(usually the 'video' group).
 
 Both switch to the image rug (s) if
 bomb is in another mode.  Press v to go
