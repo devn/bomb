@@ -201,6 +201,10 @@ and glyph sequences as before.
     grayscale at 320×200, auto-levelled with a contrast curve, and written
     into the current glyph slot.
   - The image rug is re-driven on each frame while it shows that slot.
+  - **Verified on macOS (2026-12-08)** with a USB webcam
+    (`-camera C920`): about 10 frames a second reach bomb. After Ctrl-W the
+    room and the person are recognisable in the image rug, then they melt
+    into texture. A second Ctrl-W turns the camera off.
   - **Linux:** V4L2 (`camera_v4l2.c`). It picks the first `/dev/video*`
     capture device whose name matches `-camera`, takes YUYV frames into
     memory-mapped buffers, and uses the brightness (Y) bytes. `camera_grab`
@@ -217,7 +221,8 @@ and glyph sequences as before.
 - **Camera permission:** `src/Info.plist` is embedded in the binary so macOS
   can explain why bomb wants the camera and microphone. macOS only asks when
   bomb is started from a terminal app. A program started by a background
-  process (such as an agent's shell) is refused without being asked.
+  process (such as an agent's shell) is refused without being asked until
+  camera access has been granted once. After that, it works from there too.
 
 ### Controls added
 
