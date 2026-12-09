@@ -2,3 +2,5 @@ src/*.o
 src/bomb
 src/dribble/
 *.swp
+src/tests/test_*
+!src/tests/test_*.c
