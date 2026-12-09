@@ -155,6 +155,78 @@ and glyph sequences as before.
 19. **`-help`** printed "unknown option" and then started bomb anyway. `-help`,
     `--help` and `-h` now print the usage and exit.
 
+## Sound bands, beats, camera and typed words (2026-12-07)
+
+### Better sound response (`src/sdl_audio.c`)
+
+- **Frequency bands:** each frame, a 2048-point FFT of the latest audio
+  (Hann window) is split into bass (40–150 Hz), mids (150 Hz–2 kHz) and highs
+  (2–8 kHz). Each band is shown 0–99 against its own slowly falling peak, so
+  quiet and loud material both use the full range.
+- **What drives what** (Ctrl-B switches back to the classic overall
+  loudness):
+  - **Bass** is the level bomb uses for speed, so the texture follows the kick
+    and bass line.
+  - **Beats** flash the palette (`pulse_cmap_white`), with a bigger flash
+    every 4th beat (`pulse_cmap_rotate`). bomb's own `step_cmap()` fades it
+    back.
+  - **Mids** slide the palette by up to 8 entries, so the colours shimmer.
+  - **Highs** widen the pen in flame mode, around its own size.
+- **Beat detection:** the bass level against a slow average (energy ratio
+  1.4, plus an absolute floor), at most one beat per 280 ms. Beats are timed
+  by samples captured, which is exact, rather than by frames, which jitter.
+- **Tempo:** the mean of the middle half of the last 8 beat intervals, which
+  ignores missed or extra beats.
+- **Tap tempo (Ctrl-T):** sets the tempo and the speed oscillation
+  (`rule.speed_beat_speed`). While the sound input gives no beats, the palette
+  pulses on the tapped beat.
+- **Level scale fixed** (roadmap fix 4): RMS/362, matching the Windows
+  version, so the manual's "peaks of 30 to 70" applies again.
+- **Tested** with signals fed through the real capture path:
+  - Tones at 60 Hz, 1 kHz and 4 kHz each light only their own band.
+  - A full-scale sine reads 63, against the Windows figure of 64.
+  - A 120 bpm kick with hi-hats: 16 of 16 beats, 120.2 bpm.
+  - A 140 bpm kick over a sustained bass line: 140.4 bpm.
+  - Steady noise plus a tone: no false beats.
+  - Not yet tried with real music through a microphone.
+
+### Live glyphs (`src/glyphs.c`, `src/camera_mac.m`)
+
+- **Typed words (Tab):** a prompt at the bottom of the screen. Return renders
+  the text with the 5×8 font, as large as fits on up to 3 lines, softens it
+  with a blur scaled to the letter size, and writes it into the current glyph
+  slot. Esc cancels.
+- **Camera (Ctrl-W, `-camera NAME`):**
+  - AVFoundation on macOS. Frames are cropped to 16:10, mirrored, turned to
+    grayscale at 320×200, auto-levelled with a contrast curve, and written
+    into the current glyph slot.
+  - The image rug is re-driven on each frame while it shows that slot.
+  - Linux has a stub (`camera_none.c`) for now. V4L2 would be the way to add
+    it.
+- **Mode switching:** both switch to the image rug (`s`) if bomb is in
+  another mode. bomb's automatic mode may later move on, as it does with any
+  glyph.
+- **Camera permission:** `src/Info.plist` is embedded in the binary so macOS
+  can explain why bomb wants the camera and microphone. macOS only asks when
+  bomb is started from a terminal app. A program started by a background
+  process (such as an agent's shell) is refused without being asked.
+
+### Controls added
+
+The new controls sit on keys bomb never sees, so they work in every organ:
+Tab, Ctrl-W, Ctrl-B and Ctrl-T. The manual (`manual.txt`, shown by `?`) has a
+new "live glyphs" section and a rewritten "sound input" section.
+
+### Testing
+
+- **Fuzzing:** ASan and UBSan, with sound input fed from a generated 120 bpm
+  file through SDL's disk audio driver and a stand-in camera. 8 runs of 5,000
+  frames, with every key including the new ones, mouse clicks and the help
+  keys. No memory errors and no undefined-behaviour reports.
+- **A bug found and fixed along the way:** `set_remap` divided 0 by 0 for a
+  mask of 0. This was introduced by the earlier fix that made it fill
+  `remap[mask]`.
+
 ## Continuous integration
 
 `.github/workflows/build.yml` builds on Ubuntu and macOS for every push and
@@ -164,6 +236,8 @@ The same steps pass locally on macOS and in Ubuntu 24.04 and Debian trixie
 containers. They haven't run on GitHub yet, because nothing has been pushed.
 
 ## Ideas for new features
+
+These have been turned into a phased plan in [ROADMAP.md](ROADMAP.md).
 
 ### Input
 

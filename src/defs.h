@@ -333,8 +333,10 @@ int sdl_getkey(void);
 void sdl_set_cmap(int first, int n, int *cmap);
 void sdl_flush(void);
 void sdl_display_manual(void);
+void sdl_frame(int frame);
 extern int sdl_fullscreen, sdl_scale;
 extern char *sdl_sound_device;
+extern char *sdl_camera_device;
 extern int mouse_x, mouse_y, mouse_down;
 #endif
 

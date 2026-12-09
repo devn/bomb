@@ -430,7 +430,7 @@ void set_remap(int mask, int rm) {
 	int x;
     for (x = 0; x <= mask && x < max_heat; x++) {
 	     int r;
-	     r = rm
+	     r = (rm && mask)    /* mask 0: avoid 0/0 */
 			 ? (int)(255 * x / (double)mask)
 			 : x;
 		 r = r & 255;
@@ -2770,6 +2770,9 @@ bomb_work()
 	  }
 	}
 
+#if sdl_bomb
+        sdl_frame(frame);
+#endif
 #if mac_bomb
         if (0) {
             Rect r;
@@ -3133,6 +3136,10 @@ char *endptr;
        argc--, argv++;
        sdl_sound_device = *argv;
      }
+     else if (strcmp(*argv, "-camera") == 0 && argc > 1) {
+       argc--, argv++;
+       sdl_camera_device = *argv;
+     }
      else if ((strcmp(*argv, "-magnify") == 0 ||
                strcmp(*argv, "-multiply") == 0) && argc > 1) {
        argc--, argv++;
@@ -3243,6 +3250,9 @@ char *endptr;
 	       "\n"
 	       "  -sounddev name   audio input to listen to (part of the device\n"
 	       "                   name, e.g. -sounddev webcam).  default: system input.\n"
+	       "\n"
+	       "  -camera name     camera for ^W (part of its name, e.g. -camera C920).\n"
+	       "                   default: the system's default camera.\n"
 	       "\n"
 	       "  -randomstart   do not melt the splash page - start with random mode.\n"
 	       "\n"

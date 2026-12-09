@@ -1,6 +1,7 @@
 /*
     bomb - automatic interactive visual stimulation
-    SDL2 platform layer: window, palette, keyboard, mouse, and audio input.
+    SDL2 platform layer: window, palette, keyboard, mouse, help screen and
+    on-screen text.  audio input is in sdl_audio.c, live glyphs in glyphs.c.
 
     This program is free software; you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -14,12 +15,13 @@
 #if sdl_bomb
 
 #include <SDL.h>
+#include <stdarg.h>
 #include <unistd.h>
+#include "sdl_bomb.h"
 
 int mouse_x, mouse_y, mouse_down;
 int sdl_fullscreen = 0;
 int sdl_scale = 2;
-char *sdl_sound_device = NULL;  /* -sounddev: substring of input device name */
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
@@ -43,9 +45,21 @@ static int help_nlines = 0;
 #define CELL_H 9
 #define HELP_ROWS (200 / CELL_H - 1)   /* last row is the key hint */
 
-/* audio input level processing (see get_sound) */
-static int sound_gain = 0;           /* up/down arrows */
-static int sound_level, max_power, min_power;
+/* typing a word to use as a glyph (tab) */
+static int word_entry = 0;
+static char word_buf[40];
+
+/* a short note shown at the bottom of the screen (sdl_message) */
+static char message_text[60];
+static Uint32 message_until = 0;
+
+void sdl_message(const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(message_text, sizeof(message_text), fmt, ap);
+  va_end(ap);
+  message_until = SDL_GetTicks() + 3000;
+}
 
 static void push_key(int k) {
   int next = (kb1 + 1) % KB_SIZE;
@@ -169,12 +183,46 @@ static void draw_overlays(void) {
                ? 100 * help_top / (help_nlines - HELP_ROWS) : 100);
     draw_text(2, 200 - CELL_H + 1, buf, 0xffffd060);
   }
-  /* ^F: audio level, peak, bias (ambient level), frame rate, gain */
+  /* ^F: audio level, peak, bias (ambient level), frame rate, gain;
+     then the frequency bands and tempo */
   if (display_fps) {
+    int y = help_visible ? 200 - 3 * CELL_H : 1;
+    char tempo[24] = "";
+    if (tempo_bpm > 0)
+      snprintf(tempo, sizeof(tempo), "%3.0f bpm%s", tempo_bpm,
+               tempo_from_taps ? " tap" : "");
     snprintf(buf, sizeof(buf), "%03d %03d %03d %5.1f fps  gain %+d",
              sound_level, max_power, min_power, fps, sound_gain);
-    if (!help_visible) dim_rows(0, CELL_H);
-    draw_text(2, help_visible ? 200 - 2 * CELL_H : 1, buf, 0xff80ff80);
+    if (!help_visible) dim_rows(0, 2 * CELL_H);
+    draw_text(2, y, buf, 0xff80ff80);
+    snprintf(buf, sizeof(buf), "B%02d M%02d H%02d  %s  %s%s",
+             band_level[BAND_BASS], band_level[BAND_MID],
+             band_level[BAND_HIGH], tempo,
+             bands_enabled ? "bands" : "classic",
+             camera_active ? "  cam" : "");
+    draw_text(2, y + CELL_H, buf, 0xff80ff80);
+  }
+  if (word_entry) {
+    snprintf(buf, sizeof(buf), "word: %s_", word_buf);
+    dim_rows(200 - 2 * CELL_H - 2, 200);
+    draw_text(2, 200 - 2 * CELL_H, buf, 0xffffffff);
+    draw_text(2, 200 - CELL_H, "return: use as glyph   esc: cancel",
+              0xffffd060);
+  } else if (SDL_GetTicks() < message_until && !help_visible) {
+    dim_rows(200 - CELL_H - 1, 200);
+    draw_text(2, 200 - CELL_H, message_text, 0xffffd060);
+  }
+}
+
+static void word_key(SDL_Keycode s) {
+  int n = strlen(word_buf);
+  if (s == SDLK_ESCAPE) {
+    word_entry = 0;
+  } else if (s == SDLK_RETURN || s == SDLK_KP_ENTER) {
+    word_entry = 0;
+    if (n) glyph_set_word(word_buf);
+  } else if (s == SDLK_BACKSPACE && n) {
+    word_buf[n - 1] = 0;
   }
 }
 
@@ -189,19 +237,35 @@ static void pump_events(void) {
       /* printable characters, already shifted ('?', 'A', '!', ...) */
       if (!(SDL_GetModState() & (KMOD_CTRL | KMOD_GUI))) {
         unsigned char c = (unsigned char) e.text.text[0];
-        if ('?' == c) sdl_toggle_help();
+        int n = strlen(word_buf);
+        if (word_entry) {
+          if (c >= 32 && c < 127 && n < (int) sizeof(word_buf) - 1) {
+            word_buf[n] = c;
+            word_buf[n + 1] = 0;
+          }
+        } else if ('?' == c) sdl_toggle_help();
         else if (c >= 32 && c < 127) push_key(c);
       }
       break;
     case SDL_KEYDOWN: {
       SDL_Keycode s = e.key.keysym.sym;
       Uint16 mod = e.key.keysym.mod;
-      if (mod & KMOD_GUI) {
+      if (word_entry && !(mod & KMOD_GUI)) {
+        word_key(s);
+      } else if (mod & KMOD_GUI) {
         /* cmd-q quits, cmd-f / cmd-enter toggle fullscreen */
         if (s == SDLK_q) push_key(3);
         else if (s == SDLK_f || s == SDLK_RETURN) toggle_fullscreen();
       } else if (mod & KMOD_CTRL) {
-        if (s >= SDLK_a && s <= SDLK_z) push_key(s - SDLK_a + 1);
+        /* new controls, on keys bomb doesn't see so they work in every
+           organ: ^B bands, ^T tap tempo, ^W webcam */
+        if (s == SDLK_b) sdl_toggle_bands();
+        else if (s == SDLK_t) sdl_tap_tempo();
+        else if (s == SDLK_w) glyph_toggle_camera();
+        else if (s >= SDLK_a && s <= SDLK_z) push_key(s - SDLK_a + 1);
+      } else if (s == SDLK_TAB) {
+        word_entry = 1;         /* type a word to use as a glyph */
+        word_buf[0] = 0;
       } else if (s == SDLK_F1 || s == SDLK_HELP) {
         sdl_toggle_help();
       } else if (help_visible && s == SDLK_ESCAPE) {
@@ -322,118 +386,10 @@ void sdl_display_manual(void) {
   sdl_toggle_help();
 }
 
-/* ---- audio input ---------------------------------------------------- */
-
-#define SND_BUF_SIZE 0x10000
-static unsigned char snd_ring[SND_BUF_SIZE + 512];
-unsigned char *bomb_sound_buf = snd_ring;
-int sound_buf_last = 0;
-int sound_buf_end = SND_BUF_SIZE;
-static Sint16 snd_ring16[SND_BUF_SIZE];   /* full-resolution samples */
-static volatile int snd_write_pos = 0;
-static SDL_AudioDeviceID snd_dev = 0;
-
-/* capture 16-bit samples so quiet inputs survive until the gain is
-   applied; bomb_sound_buf keeps an unsigned 8-bit copy for the rules */
-static void snd_callback(void *userdata, Uint8 *stream, int len) {
-  Sint16 *in = (Sint16 *) stream;
-  int i, n = len / 2, p = snd_write_pos;
-  for (i = 0; i < n; i++) {
-    snd_ring16[p] = in[i];
-    snd_ring[p] = (unsigned char) ((in[i] >> 8) + 128);
-    p = (p + 1) % SND_BUF_SIZE;
-  }
-  snd_write_pos = p;
-}
-
-void init_sound() {
-  SDL_AudioSpec want, have;
-  sound_present = 0;
-  memset(snd_ring, 128, sizeof(snd_ring));
-  if (nosound) return;
-  if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0) {
-    fprintf(stderr, "audio init failed (%s), disabling sound input.\n",
-            SDL_GetError());
-    return;
-  }
-  SDL_zero(want);
-  want.freq = 44100;
-  want.format = AUDIO_S16SYS;
-  want.channels = 1;
-  want.samples = 1024;
-  want.callback = snd_callback;
-  {
-    /* pick the input device: -sounddev substring match, else system default */
-    const char *name = NULL;
-    int i, n = SDL_GetNumAudioDevices(1);
-    if (sdl_sound_device) {
-      for (i = 0; i < n; i++) {
-        const char *d = SDL_GetAudioDeviceName(i, 1);
-        if (d && SDL_strcasestr(d, sdl_sound_device)) { name = d; break; }
-      }
-      if (!name) {
-        fprintf(stderr, "no audio input matching \"%s\". available:\n",
-                sdl_sound_device);
-        for (i = 0; i < n; i++)
-          fprintf(stderr, "  %s\n", SDL_GetAudioDeviceName(i, 1));
-        return;
-      }
-    }
-    snd_dev = SDL_OpenAudioDevice(name, 1, &want, &have, 0);
-    if (snd_dev)
-      printf("sound input: %s\n", name ? name : "system default");
-  }
-  if (!snd_dev) {
-    fprintf(stderr, "no audio input (%s), disabling sound input.\n",
-            SDL_GetError());
-    return;
-  }
-  SDL_PauseAudioDevice(snd_dev, 0);
-  sound_present = 1;
-}
-
-#define power_history_len 50
-
-/* returns the input level above the recent minimum (the ambient level),
-   scaled by 1.2^gain.  this follows the windows version. */
-int get_sound() {
-  static int last = 0;
-  static int power_history[power_history_len];
-  static int power_index = 0;
-  int i, n, pos, level;
-  double s2 = 0;
-  if (!sound_present) return 0;
-  SDL_LockAudioDevice(snd_dev);
-  pos = snd_write_pos;
-  SDL_UnlockAudioDevice(snd_dev);
-  n = pos - last;
-  if (n < 0) n += SND_BUF_SIZE;
-  if (0 == n) return sound_level;
-  for (i = 0; i < n; i++) {
-    /* in 8-bit units, so levels stay on the original 0..128 scale */
-    double s = snd_ring16[(last + i) % SND_BUF_SIZE] / 256.0;
-    s2 += s * s;
-  }
-  last = pos;
-  sound_buf_last = pos;
-  level = (int) (pow(1.2, (double) sound_gain) * sqrt(s2 / n));
-
-  power_history[power_index++] = level;
-  if (power_history_len == power_index) power_index = 0;
-  max_power = 0;
-  min_power = level;
-  for (i = 0; i < power_history_len; i++) {
-    if (power_history[i] > max_power) max_power = power_history[i];
-    if (power_history[i] < min_power) min_power = power_history[i];
-  }
-  sound_level = level - min_power;
-  max_power -= min_power;
-  return sound_level;
-}
-
-void exit_sound() {
-  if (snd_dev) SDL_CloseAudioDevice(snd_dev);
-  snd_dev = 0;
+/* called by bomb_work once per frame */
+void sdl_frame(int frame) {
+  sdl_sound_frame(frame);
+  glyph_frame(frame);
 }
 
 #endif /* sdl_bomb */

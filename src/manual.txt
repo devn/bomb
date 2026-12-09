@@ -20,6 +20,7 @@
       other organs
       color controls
       image library
+      live glyphs
       sound input
 
 
@@ -29,9 +30,9 @@
 If you run Bomb and leave it alone (ie
 don't touch the keyboard), it will go
 into automatic mode (automode).  Select
-an audio source with the regular windows
-control panel, relax, and enjoy.  Use
-Control-C or ESC to exit.
+an audio source (see sound input below),
+relax, and enjoy.  Use ESC or cmd-Q to
+exit, and cmd-F or F11 for fullscreen.
 
 A collection of about 20 parameters
 control how the image on the screen
@@ -248,27 +249,68 @@ images by name.
 
 
 
+     >>>>> live glyphs <<<<<
+
+Two more sources of glyphs work in any
+organ:
+
+  TAB   type a word, then RETURN
+  ^W    camera on/off
+
+TAB opens a prompt at the bottom of the
+screen.  Type a word or a few words,
+press RETURN, and they become the
+current glyph, as big as they fit.  ESC
+cancels.
+
+^W melts the live camera picture into
+the image rug.  Start bomb with
+-camera NAME to pick a camera by part
+of its name (eg -camera C920).  The
+first time, macOS asks whether your
+terminal may use the camera.
+
+Both switch to the image rug (s) if
+bomb is in another mode.  Press v to go
+back to the bundled glyphs.
+
+
+
      >>>>> sound input <<<<<
 
-Bomb opens the default audio input
-device.  The regular Windows "Sounds and
-Multimedia" control panel has a "Sound
-Recording" panel where the device can be
-set to the microphone, CD-audio,
-line-in, or line-out (depending on your
-hardware and operating system).  You
-should set the recording level on the
-high side because Bomb has its own level
-control.
+Bomb listens to the default audio
+input.  Choose another with -sounddev
+NAME, using part of its name (eg
+-sounddev webcam); a name that doesn't
+match lists the inputs.  To react to
+music playing on the computer itself,
+use a loopback device such as BlackHole.
 
 The up and down arrow keys adjust the
-audio levels while Bomb is running (they
+input gain while Bomb is running (they
 scroll while the help file is
 displayed).  Use Control-F to display
 the audio level, the peak level, the
-bias leval (the ambient sound level) and
-the frame rate (from left to right).
-Peaks of 30 to 70 are usually fine.
+bias level (the ambient sound level)
+and the frame rate, and on the second
+line the bass, mid and high bands and
+the tempo.  Peaks of 30 to 70 are
+usually fine.
+
+Bomb splits the sound into three bands:
+
+  bass  speed of the texture
+  beats flash the colors
+  mids  make the colors shimmer
+  highs widen the pen in flame mode
+
+^B switches between the bands and the
+classic response (overall loudness).
+
+^T is tap tempo: tap it along with the
+music.  With no sound input, the colors
+then pulse on the beat you tapped.
+
 
 
      >>>>> the end <<<<<

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>org.draves.bomb</string>
+	<key>CFBundleName</key>
+	<string>bomb</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>bomb listens to sound and turns it into moving pictures.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>bomb can melt the live camera picture into its patterns (control-W).</string>
+</dict>
+</plist>

@@ -1,0 +1,40 @@
+/*
+    bomb - shared declarations for the SDL version (sdl.c, sdl_audio.c,
+    glyphs.c, camera_*.c).  This program is free software, covered by the
+    GPL version 2 or later; see COPYING.txt.
+*/
+
+#ifndef SDL_BOMB_H
+#define SDL_BOMB_H
+
+/* sdl.c */
+void sdl_message(const char *fmt, ...);   /* show a short note on screen */
+
+/* sdl_audio.c: audio input and analysis */
+extern int sound_gain;                    /* up/down arrows */
+extern int sound_level, max_power, min_power;
+#define BAND_BASS 0
+#define BAND_MID  1
+#define BAND_HIGH 2
+extern int band_level[3];                 /* 0..99, adaptive */
+extern int bands_enabled;                 /* ^B */
+extern double tempo_bpm;                  /* 0 if unknown */
+extern int tempo_from_taps;               /* tempo was tapped (^T) */
+void sdl_toggle_bands(void);
+void sdl_tap_tempo(void);
+void sdl_sound_frame(int frame);          /* once per frame */
+
+/* glyphs.c: live camera and typed words as glyph images */
+extern int camera_active;
+extern char *sdl_camera_device;           /* -camera: substring of name */
+void glyph_toggle_camera(void);
+void glyph_set_word(const char *text);
+void glyph_frame(int frame);              /* once per frame */
+
+/* camera_mac.m / camera_none.c: platform camera capture */
+int camera_open(const char *match, char *name, int name_len,
+                char *err, int err_len);
+int camera_grab(unsigned char *gray, int w, int h);  /* 1 if new frame */
+void camera_close(void);
+
+#endif

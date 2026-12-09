@@ -2,6 +2,8 @@
 #   make          build ./bomb
 #   ./bomb        run (from this directory, or anywhere: data is found next to the binary)
 
+.DEFAULT_GOAL := bomb
+
 CC      ?= cc
 SDL_CFLAGS := $(shell sdl2-config --cflags)
 SDL_LIBS   := $(shell sdl2-config --libs)
@@ -18,17 +20,30 @@ CFLAGS  += -Wall -Wno-implicit-int -Wno-implicit-function-declaration \
            -Wno-unknown-pragmas -Wno-main-return-type
 LDLIBS  += $(SDL_LIBS) -lm
 
-SRCS = bomb.c sdl.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
+SRCS = bomb.c sdl.c sdl_audio.c glyphs.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
        image.c image_rule.c image_seq.c libifs.c match.c quad.c rd.c rotor.c \
        rug.c rug_multi.c rug_rug.c shade.c slip.c sound.c static.c wave.c zio.c
 OBJS = $(SRCS:.c=.o)
 
-bomb: $(OBJS)
+# camera capture for ^W: AVFoundation on macOS, none elsewhere (yet)
+ifeq ($(shell uname -s),Darwin)
+OBJS   += camera_mac.o
+LDLIBS += -framework AVFoundation -framework CoreMedia -framework CoreVideo \
+          -framework Foundation
+# embed Info.plist so macOS can say why bomb wants the camera and mic
+LDFLAGS += -Wl,-sectcreate,__TEXT,__info_plist,Info.plist
+camera_mac.o: camera_mac.m sdl_bomb.h
+	$(CC) -O2 -fobjc-arc -Wall -c -o $@ camera_mac.m
+else
+OBJS   += camera_none.o
+endif
+
+bomb: $(OBJS) $(wildcard Info.plist)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
 
-$(OBJS): defs.h bomb.h
+$(OBJS): defs.h bomb.h sdl_bomb.h
 
 clean:
-	rm -f bomb $(OBJS)
+	rm -f bomb *.o
 
 .PHONY: clean
