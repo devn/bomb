@@ -128,7 +128,10 @@ Ordered so each phase builds on the one before.
 ### Phase 2: Better sound response
 
 **Done (2026-12-07):** frequency bands, beat and tempo detection, and tap
-tempo. See NOTES.md. Still open: system audio capture and stereo.
+tempo. **Done (2026-12-09):** listen mode (dynamics, density, tone, notes and
+sections, via aubio) and sound patch files. See NOTES.md. Still open: system
+audio capture, stereo, an on-screen patch editor and MIDI mapping of patch
+routes.
 
 - **Frequency bands (M).** Run an FFT on each audio block and split it into
   bass, mids and highs. Map bass to speed (today's single beat), mids to colour

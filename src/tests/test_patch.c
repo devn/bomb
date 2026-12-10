@@ -202,6 +202,46 @@ static void test_patch_sum_and_clamp(void) {
   puts("PASS test_patch_sum_and_clamp");
 }
 
+#include <unistd.h>
+#include <utime.h>
+#include <stdlib.h>
+
+static void write_file(const char *path, const char *text, long when) {
+  FILE *f = fopen(path, "w");
+  struct utimbuf t;
+  assert(f);
+  fputs(text, f);
+  fclose(f);
+  t.actime = t.modtime = when;
+  utime(path, &t);
+}
+
+static void test_patch_reload(void) {
+  char path[] = "/tmp/bomb_patch_XXXXXX";
+  int fd = mkstemp(path);
+  long mtime = 0;
+  patch_t p, q;
+  assert(fd >= 0);
+  close(fd);
+  write_file(path,
+    "intensity speed 0.8 sq 1.5\nintensity bright 0.6\nbrightness tint 1\n"
+    "density texture 0.7\nnote splash 0.9\nsection change 1\n", 1000000);
+  assert(patch_file_changed(path, &mtime) == 1);
+  assert(patch_load_file(path, &p, err, sizeof(err)) == 0 && p.n == 6);
+  assert(!strncmp(p.name, "bomb_patch_", 11));      /* the basename */
+  assert(patch_file_changed(path, &mtime) == 0);    /* unchanged */
+  write_file(path, "mid cycle 0.5\nbogus line here\nhigh pen 1\n", 1000100);
+  assert(patch_file_changed(path, &mtime) == 1);
+  assert(patch_load_file(path, &p, err, sizeof(err)) == 1 && p.n == 2);
+  assert(strstr(err, "line 2"));
+  unlink(path);
+  assert(patch_file_changed(path, &mtime) == -1);
+  q = p;
+  assert(patch_load_file(path, &p, err, sizeof(err)) == -1);
+  assert(p.n == q.n);                                /* kept the old patch */
+  puts("PASS test_patch_reload");
+}
+
 int main(void) {
   test_patch_parse_ok();
   test_patch_parse_errors();
@@ -211,5 +251,6 @@ int main(void) {
   test_patch_eval_dip_and_centre();
   test_patch_eval_events();
   test_patch_sum_and_clamp();
+  test_patch_reload();
   return 0;
 }

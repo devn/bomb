@@ -3173,6 +3173,11 @@ char *endptr;
        argc--, argv++;
        sdl_sound_device = *argv;
      }
+     else if (strcmp(*argv, "-patch") == 0 && argc > 1) {
+       argc--, argv++;
+       if (!sound_load_patch_file(*argv))
+	 fprintf(stderr, "starting in bands\n");
+     }
      else if (strcmp(*argv, "-listen") == 0) {
        if (analysis_has_aubio()) sound_start_listen();
        else fprintf(stderr, "listen mode needs aubio; starting in bands\n");
@@ -3294,6 +3299,9 @@ char *endptr;
 	       "\n"
 	       "  -listen          start in listen mode: bomb follows the dynamics,\n"
 	       "                   tone and notes of any music (^B cycles modes).\n"
+	       "\n"
+	       "  -patch file      start with a sound patch from a text file (see the\n"
+	       "                   manual, ?).  bomb reloads it when the file changes.\n"
 	       "\n"
 	       "  -camera name     camera for ^W (part of its name, e.g. -camera C920).\n"
 	       "                   default: the system's default camera.\n"

@@ -25,7 +25,9 @@ int sound_gain = 0;
 int sound_level, max_power, min_power;
 int band_level[3];
 /* sound patches: NULL is classic (Draves's loudness path) */
-static patch_t p_bands, p_listen;
+static patch_t p_bands, p_listen, p_file;
+static const char *patch_path = 0;   /* -patch FILE */
+static long patch_mtime = 0;
 static int patches_ready = 0;
 patch_t *sound_patch = &p_bands;
 int patch_speed_active = 0;     /* the patch drives speed (get_beat) */
@@ -283,7 +285,8 @@ const char *sound_patch_name(void) {
   return sound_patch ? sound_patch->name : "classic";
 }
 
-/* ^B: classic -> bands -> listen -> classic */
+/* ^B: classic -> bands -> listen -> the -patch file -> classic.
+   listen is skipped without aubio, the file when there is none */
 void sound_cycle_patch(void) {
   ensure_patches();
   if (!sound_patch) set_patch(&p_bands);
@@ -291,11 +294,52 @@ void sound_cycle_patch(void) {
     if (analysis_has_aubio()) set_patch(&p_listen);
     else {
       sdl_message("listen mode needs aubio");
-      set_patch(0);
+      set_patch(patch_path ? &p_file : 0);
       return;
     }
-  } else set_patch(0);
+  } else if (sound_patch == &p_listen && patch_path) set_patch(&p_file);
+  else set_patch(0);
   sdl_message("sound: %s", sound_patch_name());
+}
+
+/* -patch FILE: returns 0 if it can't be read */
+int sound_load_patch_file(const char *path) {
+  char err[160];
+  int bad;
+  ensure_patches();
+  bad = patch_load_file(path, &p_file, err, sizeof(err));
+  if (bad < 0) { fprintf(stderr, "patch: %s\n", err); return 0; }
+  if (bad > 0) fprintf(stderr, "patch: %s (%d bad lines skipped)\n", err, bad);
+  patch_path = path;
+  patch_file_changed(path, &patch_mtime);
+  set_patch(&p_file);
+  return 1;
+}
+
+/* once a second: reload the patch file when it changes on disk */
+static void poll_patch_file(void) {
+  static Uint32 last = 0;
+  static int missing = 0;
+  Uint32 now = SDL_GetTicks();
+  char err[160];
+  patch_t tmp;
+  int c, bad;
+  if (!patch_path || now - last < 1000) return;
+  last = now;
+  c = patch_file_changed(patch_path, &patch_mtime);
+  if (c < 0) {
+    if (!missing) sdl_message("patch: can't read %s", patch_path);
+    missing = 1;
+    return;
+  }
+  missing = 0;
+  if (c == 0) return;
+  bad = patch_load_file(patch_path, &tmp, err, sizeof(err));
+  if (bad < 0) { sdl_message("patch: %s", err); return; }
+  p_file = tmp;                       /* valid routes, even with bad lines */
+  if (sound_patch == &p_file) set_patch(&p_file);
+  if (bad) sdl_message("patch: %s", err);
+  else sdl_message("patch reloaded: %d routes", p_file.n);
 }
 
 void sound_start_listen(void) { ensure_patches(); set_patch(&p_listen); }
@@ -413,6 +457,7 @@ void sdl_sound_frame(int frame) {
   int audio_beats = sound_present && now - last_audio_beat_ticks < 2000;
 
   ensure_patches();
+  poll_patch_file();
   if (beat_pending) sdl_beat_count++;
   beat_pending = 0;
 

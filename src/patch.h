@@ -30,6 +30,12 @@ typedef struct {
 int  patch_parse(const char *text, const char *name, patch_t *p,
                  char *err, int errlen);
 int  patch_builtin(const char *name, patch_t *p); /* classic, bands, listen */
+/* reads and parses a patch file, named after its basename.  returns -1 if
+   it can't be read (p untouched), else the number of bad lines */
+int  patch_load_file(const char *path, patch_t *p, char *err, int errlen);
+/* 1 if the file's modification time differs from *mtime (and updates it),
+   0 if unchanged, -1 if it can't be read */
+int  patch_file_changed(const char *path, long *mtime);
 int  patch_has_dest(const patch_t *p, int dest);
 void patch_reset(patch_t *p);
 void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,

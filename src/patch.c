@@ -236,3 +236,45 @@ void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
   for (i = 0; i < D_N; i++)
     o->cont[i] = clamp(o->cont[i], dest_kind(i) ? 0 : -1, 1);
 }
+
+/* ---- patch files ------------------------------------------------------ */
+
+#include <sys/stat.h>
+
+int patch_load_file(const char *path, patch_t *p, char *err, int errlen) {
+  FILE *f = fopen(path, "rb");
+  char *text;
+  const char *base;
+  long len;
+  int bad;
+  if (!f) {
+    if (err && errlen > 0) snprintf(err, errlen, "can't read %s", path);
+    return -1;
+  }
+  fseek(f, 0, SEEK_END);
+  len = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  if (len < 0 || len > 1 << 20) {     /* a patch is small; refuse junk */
+    fclose(f);
+    if (err && errlen > 0) snprintf(err, errlen, "%s is too large", path);
+    return -1;
+  }
+  text = malloc(len + 1);
+  if (!text) { fclose(f); return -1; }
+  len = (long) fread(text, 1, len, f);
+  text[len] = 0;
+  fclose(f);
+  base = strrchr(path, '/');
+  base = base ? base + 1 : path;
+  bad = patch_parse(text, base, p, err, errlen);
+  free(text);
+  return bad;
+}
+
+int patch_file_changed(const char *path, long *mtime) {
+  struct stat st;
+  if (stat(path, &st) != 0) return -1;
+  if ((long) st.st_mtime == *mtime) return 0;
+  *mtime = (long) st.st_mtime;
+  return 1;
+}

@@ -22,6 +22,7 @@
       image library
       live glyphs
       sound input
+      patch files
 
 
 
@@ -310,19 +311,85 @@ line the bass, mid and high bands and
 the tempo.  Peaks of 30 to 70 are
 usually fine.
 
-Bomb splits the sound into three bands:
+^B cycles the sound modes:
 
-  bass  speed of the texture
-  beats flash the colors
-  mids  make the colors shimmer
-  highs widen the pen in flame mode
+  classic  overall loudness, as in
+           the original Bomb
+  bands    bass, mid and high:
+             bass  speed of texture
+             beats flash the colors
+             mids  colors shimmer
+             highs flame pen width
+  listen   follows how any music is
+           played, not just a beat
+           (jazz too; needs aubio)
+  file     your patch, if you gave
+           -patch FILE
 
-^B switches between the bands and the
-classic response (overall loudness).
+Bomb starts in bands.  -listen starts
+in listen mode.
+
+In listen mode:
+
+  loudness  speed, and how bright
+            and colorful it gets
+  busyness  fine detail when the
+            playing is dense
+  tone      warm colors for dark
+            sounds, cool for bright
+  notes     ink splashes; low notes
+            land low, high notes high
+  sections  when the music changes
+            character, the colors
+            change (and in auto mode
+            the organ too)
+
+The left and right arrow keys set the
+sensitivity, -5 to +5: how strongly
+the sound mode reacts, and how easily
+a sound counts as a note.  Control-F's
+third line shows loudness (int),
+busyness (den), tone (bri), pitch
+(pit), a star on each note, and the
+sensitivity.
 
 ^T is tap tempo: tap it along with the
 music.  With no sound input, the colors
 then pulse on the beat you tapped.
+
+
+     >>>>> patch files <<<<<
+
+A patch is a text file connecting what
+Bomb hears to what it does, one route
+per line:
+
+  source dest amount [curve [smooth]]
+
+amount is -1 to 1; curve is lin, sq
+or sqrt; smooth is seconds (0-30);
+# starts a comment.  For example:
+
+  intensity speed 0.8 sq 1.5
+  brightness tint 1.0 lin 3
+  note splash 0.9
+  section change 1.0
+
+Sources, all 0 to 1: level intensity
+density brightness pitch bass mid high.
+Events: note onset beat section.  A
+note route can add min=0.6 to skip
+quiet notes.
+
+Destinations: speed cycle pen texture
+(added up), bright sat (dim as the
+source falls), tint (warm below 0.5,
+cool above).  Event destinations:
+splash flash imprint change.
+
+Run bomb -patch FILE.  Bomb reloads
+the file whenever it changes, so you
+can tune it while it plays.
 
 
 

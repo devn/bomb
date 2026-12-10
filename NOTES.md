@@ -284,6 +284,50 @@ new "live glyphs" section and a rewritten "sound input" section.
   mask of 0. This was introduced by the earlier fix that made it fill
   `remap[mask]`.
 
+## Listen mode and sound patches (2026-12-09)
+
+- **What it does:** listen mode follows how music is played rather than a
+  kick drum, so jazz and other music without a steady beat look alive. Loudness
+  drives speed, brightness and saturation; how busy the playing is drives fine
+  texture; tone (spectral centroid) tints the palette warm or cool; each note
+  splashes ink at a height set by its pitch; and a lasting change in the
+  music's character (a section) changes the palette, and in auto mode the
+  organ too.
+- **How it's built:**
+  - `analysis.c` turns the input into 0–1 features and events. Loudness and
+    tone come from bomb's own FFT; notes, onsets, pitch, density and sections
+    need aubio (optional, detected with pkg-config).
+  - `patch.c` holds patches: routes from a source to a destination with an
+    amount, curve and smoothing. classic (no routes), bands and listen are
+    built in; `-patch FILE` loads one from text and reloads it on change.
+  - `sound_dest.c` applies the result. Palette effects are a filter applied
+    when the palette is drawn (`sdl.c`), so they never build up.
+  - With a speed route, `get_beat()` returns the patch's speed directly,
+    skipping the ambient subtraction and low-pass that would flatten slow
+    changes. Classic and bands keep the old path.
+  - In listen mode the camera/word imprints and flashes don't come from bass
+    beats (which fire at random on jazz); imprints follow strong notes and
+    sections.
+  - Section changes replace bomb's timed changes in auto mode, with a timed
+    change after 3 minutes as a safety net. Under manual control only the
+    palette changes.
+- **Controls:** Ctrl-B cycles classic, bands, listen and the patch file. Left
+  and Right set the sensitivity (−5 to +5). Ctrl-F's third line shows
+  intensity, density, brightness, pitch, a star per note and the sensitivity.
+- **Clean input on macOS:** BlackHole 2ch with a Multi-Output Device, then
+  `./bomb -listen -sounddev BlackHole`.
+- **Tested:**
+  - `make test`: unit tests for the analysis (generated swells, noise,
+    melodies, section changes, a note flood under ASan, timing), the patch
+    parser and evaluation, and the destinations (palette filter, splash
+    bounds in every symmetry, protected modes, event dispatch, bands
+    equivalence).
+  - Analysis cost: about 0.8 s per 60 s of audio, about 0.2 ms per frame.
+  - Ctrl-B, the arrows, `-listen` and `-patch` driven in a headless harness,
+    with and without aubio.
+  - Live music through the webcam mic and through BlackHole; the intensity,
+    brightness and pitch formulas were tuned against it.
+
 ## Continuous integration
 
 `.github/workflows/build.yml` builds on Ubuntu and macOS for every push and
