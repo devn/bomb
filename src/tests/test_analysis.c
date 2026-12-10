@@ -309,4 +309,5 @@ int main(int argc, char **argv) {
 #else
   puts("SKIP aubio tests (built without aubio)");
 #endif
+  return 0;
 }
