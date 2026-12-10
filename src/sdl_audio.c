@@ -367,6 +367,16 @@ static void high_effect(int amount) {
   rule.bsize = written;
 }
 
+int sound_sens = 0;      /* -5..5: how strongly sound patches react */
+
+void sound_adjust_sens(int delta) {
+  sound_sens += delta;
+  if (sound_sens < -5) sound_sens = -5;
+  if (sound_sens > 5) sound_sens = 5;
+  analysis_set_sensitivity(sound_sens);
+  sdl_message("sensitivity %+d", sound_sens);
+}
+
 int sdl_note_glow = 0;   /* frames left to show a note on the ^F line */
 
 void sdl_sound_frame(int frame) {

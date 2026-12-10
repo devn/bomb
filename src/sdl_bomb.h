@@ -37,7 +37,9 @@ void glyph_frame(int frame);              /* once per frame */
 int camera_open(const char *match, char *name, int name_len,
                 char *err, int err_len);
 int camera_grab(unsigned char *gray, int w, int h);  /* 1 if new frame */
-int camera_failed(char *err, int err_len); /* 1 if starting failed later */
+int camera_failed(char *err, int err_len);
+extern int sound_sens;
+void sound_adjust_sens(int delta); /* 1 if starting failed later */
 void camera_close(void);
 
 #endif

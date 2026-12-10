@@ -206,10 +206,10 @@ static void draw_overlays(void) {
       const analysis_t *a = analysis_get();
       extern int sdl_note_glow;
       if (!help_visible) dim_rows(2 * CELL_H, 3 * CELL_H);
-      snprintf(buf, sizeof(buf), "int %d den %d bri %d pit %d %s",
+      snprintf(buf, sizeof(buf), "int %d den %d bri %d pit %d %s  sens %+d",
                (int) (9.99 * a->intensity), (int) (9.99 * a->density),
                (int) (9.99 * a->brightness), (int) (9.99 * a->pitch),
-               sdl_note_glow ? "*" : " ");
+               sdl_note_glow ? "*" : " ", sound_sens);
       draw_text(2, y + 2 * CELL_H, buf, 0xff80ff80);
     }
   }
@@ -294,6 +294,10 @@ static void pump_events(void) {
         sound_gain++;           /* audio input gain, as on windows */
       } else if (s == SDLK_DOWN) {
         sound_gain--;
+      } else if (s == SDLK_LEFT) {
+        sound_adjust_sens(-1);  /* sensitivity of sound patches */
+      } else if (s == SDLK_RIGHT) {
+        sound_adjust_sens(1);
       } else if (s == SDLK_RETURN || s == SDLK_KP_ENTER) {
         push_key('\n');         /* ends a typed-in parameter value */
       } else if (s == SDLK_F11) {
