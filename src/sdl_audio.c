@@ -16,6 +16,7 @@
 
 #include <SDL.h>
 #include "sdl_bomb.h"
+#include "analysis.h"
 
 char *sdl_sound_device = NULL;  /* -sounddev: substring of input device name */
 
@@ -225,6 +226,7 @@ static void detect_beat(double bass, double now) {
   last_beat_ms = now;
   last_audio_beat_ticks = SDL_GetTicks();
   beat_pending = 1;
+  analysis_note_beat();
 }
 
 /* ^T: tap along with the music.  sets the tempo and, when no sound input
@@ -279,13 +281,23 @@ int get_sound() {
   n = pos - last;
   if (n < 0) n += SND_BUF_SIZE;
   if (0 == n) return sound_level;
+  gain = pow(1.2, (double) sound_gain);
   for (i = 0; i < n; i++) {
     double s = snd_ring16[(last + i) % SND_BUF_SIZE] / LEVEL_SCALE;
     s2 += s * s;
   }
+  /* the analysis hears the input after the gain (Up/Down) */
+  {
+    short chunk[512];
+    int k = 0;
+    for (i = 0; i < n; i++) {
+      double v = snd_ring16[(last + i) % SND_BUF_SIZE] * gain;
+      chunk[k++] = (short) (v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+      if (k == 512 || i == n - 1) { analysis_feed(chunk, k); k = 0; }
+    }
+  }
   last = pos;
   sound_buf_last = pos;
-  gain = pow(1.2, (double) sound_gain);
   broad = gain * sqrt(s2 / n);
 
   analyze_bands(pos, bands);
@@ -298,6 +310,8 @@ int get_sound() {
     band_level[b] = (int) (99.0 * v / band_peak[b]);
     bands[b] = v;
   }
+  analysis_set_bands(band_level[0] / 99.0, band_level[1] / 99.0,
+                     band_level[2] / 99.0);
   samples_total += n;
   detect_beat(bands[BAND_BASS], samples_total * 1000.0 / SND_RATE);
 
@@ -353,8 +367,12 @@ static void high_effect(int amount) {
   rule.bsize = written;
 }
 
+int sdl_note_glow = 0;   /* frames left to show a note on the ^F line */
+
 void sdl_sound_frame(int frame) {
   Uint32 now = SDL_GetTicks();
+  if (analysis_get()->n_notes > 0) sdl_note_glow = 6;
+  else if (sdl_note_glow > 0) sdl_note_glow--;
   int audio_beats = sound_present && now - last_audio_beat_ticks < 2000;
 
   if (beat_pending) sdl_beat_count++;
@@ -374,6 +392,7 @@ void sdl_sound_frame(int frame) {
       beat_effect();
     }
   }
+  analysis_clear_events();
 }
 
 #endif /* sdl_bomb */

@@ -17,6 +17,7 @@
 #include <SDL.h>
 #include <stdarg.h>
 #include <unistd.h>
+#include "analysis.h"
 #include "sdl_bomb.h"
 
 int mouse_x, mouse_y, mouse_down;
@@ -201,6 +202,16 @@ static void draw_overlays(void) {
              bands_enabled ? "bands" : "classic",
              camera_active ? "  cam" : word_active ? "  word" : "");
     draw_text(2, y + CELL_H, buf, 0xff80ff80);
+    {
+      const analysis_t *a = analysis_get();
+      extern int sdl_note_glow;
+      if (!help_visible) dim_rows(2 * CELL_H, 3 * CELL_H);
+      snprintf(buf, sizeof(buf), "int %d den %d bri %d pit %d %s",
+               (int) (9.99 * a->intensity), (int) (9.99 * a->density),
+               (int) (9.99 * a->brightness), (int) (9.99 * a->pitch),
+               sdl_note_glow ? "*" : " ");
+      draw_text(2, y + 2 * CELL_H, buf, 0xff80ff80);
+    }
   }
   if (word_entry) {
     snprintf(buf, sizeof(buf), "word: %s_", word_buf);

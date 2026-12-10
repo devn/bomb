@@ -74,14 +74,29 @@ static void test_analysis_swell(void) {
   puts("PASS test_analysis_swell");
 }
 
+/* steady loud music (constant level) must read as intense, not zero */
+static void test_analysis_steady(void) {
+  int i;
+  unsigned seed = 11;
+  fresh();
+  for (i = 0; i < CHUNKS(20); i++) {
+    gen_noise(buf, HOP, 15000, &seed);
+    analysis_feed(buf, HOP);
+    check_ranges(analysis_get());
+  }
+  printf("  steady loud: intensity %.2f\n", analysis_get()->intensity);
+  assert(analysis_get()->intensity >= 0.6);
+  puts("PASS test_analysis_steady");
+}
+
 static void test_analysis_brightness(void) {
   int i, n = CHUNKS(10), m = 0;
-  double st = 0, low = 0, high = 0;
+  double st[4] = {0, 0, 0, 0}, low = 0, high = 0;
   unsigned seed = 1;
   fresh();
   for (i = 0; i < 2 * n; i++) {
-    if (i < n) gen_lowpass_noise(buf, HOP, 8000, 300, &st, &seed);
-    else gen_highpass_noise(buf, HOP, 8000, 4000, &st, &seed);
+    if (i < n) gen_lowpass_noise(buf, HOP, 8000, 300, st, &seed);
+    else gen_highpass_noise(buf, HOP, 8000, 4000, st, &seed);
     analysis_feed(buf, HOP);
     check_ranges(analysis_get());
     if (i >= n - CHUNKS(3) && i < n) low += analysis_get()->brightness, m++;
@@ -206,6 +221,22 @@ static void test_analysis_section(void) {
   puts("PASS test_analysis_section");
 }
 
+static void test_analysis_section_warmup(void) {
+  int i, count = 0;
+  long t = 0;
+  unsigned seed = 13;
+  fresh();
+  for (i = 0; i < CHUNKS(25); i++) {
+    texture(1, &t, &seed);   /* density ramps up from 0 at the start */
+    step();
+    count += analysis_get()->section;
+    analysis_clear_events();
+  }
+  printf("  sections in the first 25 s: %d\n", count);
+  assert(count == 0);
+  puts("PASS test_analysis_section_warmup");
+}
+
 static void test_analysis_section_cooldown(void) {
   int i, count = 0;
   long t = 0;
@@ -264,6 +295,7 @@ int main(int argc, char **argv) {
 #endif
   test_analysis_silence();
   test_analysis_swell();
+  test_analysis_steady();
   test_analysis_brightness();
   test_analysis_clipping();
   test_analysis_bands_passthrough();
@@ -271,6 +303,7 @@ int main(int argc, char **argv) {
   test_analysis_density();
   test_analysis_notes_pitch();
   test_analysis_section();
+  test_analysis_section_warmup();
   test_analysis_section_cooldown();
   test_analysis_note_flood();
 #else

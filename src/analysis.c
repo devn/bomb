@@ -124,13 +124,17 @@ static void update_intensity(double rms) {
   if (lo_db > env_db) lo_db = env_db;
   if (hi_db < env_db) hi_db = env_db;
   {
-    double range = hi_db - lo_db, lo = lo_db;
-    if (range < 12.0) range = 12.0;
-    an.intensity = clamp01((env_db - lo) / range);
+    /* half relative to the recent range (at least 12 dB wide, ending at
+       the recent peak), half absolute (-50 dBFS -> 0, -10 dBFS -> 1), so
+       steady loud music reads high and a quiet piece still moves */
+    double lo = lo_db < hi_db - 12.0 ? lo_db : hi_db - 12.0;
+    double rel = clamp01((env_db - lo) / (hi_db - lo));
+    double absl = clamp01((env_db + 50.0) / 40.0);
+    an.intensity = clamp01(0.5 * rel + 0.5 * absl);
   }
 }
 
-/* power-weighted spectral centroid, log-scaled: 200 Hz -> 0, 8 kHz -> 1 */
+/* spectral centroid, log-scaled: 200 Hz -> 0, 8 kHz -> 1 */
 static void update_brightness(void) {
   int i, k0, k1;
   double sw = 0, s = 0, c, b;
@@ -140,11 +144,11 @@ static void update_brightness(void) {
   k1 = (int) (16000.0 * WIN / rate);
   if (k1 > WIN / 2) k1 = WIN / 2;
   for (i = k0; i < k1; i++) {
-    double m = (double) fre[i] * fre[i] + (double) fim[i] * fim[i];  /* power */
+    double m = sqrt((double) fre[i] * fre[i] + (double) fim[i] * fim[i]);
     s += m;
     sw += m * i;
   }
-  if (s < 1e-6) return;                      /* hold through silence */
+  if (s < 1e-3) return;                      /* hold through silence */
   c = sw / s * rate / WIN;
   b = clamp01(log(c / 200.0) / log(8000.0 / 200.0));
   an.brightness += (b - an.brightness) * coef(1.5);
@@ -224,7 +228,7 @@ static long hop_no = 0;
 /* sections: short and long means of (intensity, density, brightness) */
 static double short_m[3], long_m[3];
 static int means_started = 0;
-static long over_since = -1, last_section = 0;
+static long over_since = -1, last_section = 0, first_sound = 0;
 
 static double onset_threshold(void) { return 0.3 * pow(1.3, -sens); }
 
@@ -292,7 +296,7 @@ static void update_sections(void) {
   if (!means_started) {
     for (i = 0; i < 3; i++) short_m[i] = long_m[i] = v[i];
     means_started = 1;
-    last_section = hop_no;
+    last_section = first_sound = hop_no;
   }
   for (i = 0; i < 3; i++) {
     short_m[i] += (v[i] - short_m[i]) * coef(4.0);
@@ -302,7 +306,8 @@ static void update_sections(void) {
   d = sqrt(d);
   if (d <= threshold) { over_since = -1; return; }
   if (over_since < 0) over_since = hop_no;
-  if ((hop_no - over_since) * HOP >= 2 * rate &&
+  if ((hop_no - first_sound) * HOP >= 25 * rate &&
+      (hop_no - over_since) * HOP >= 2 * rate &&
       (hop_no - last_section) * HOP >= 20 * rate) {
     an.section = 1;
     last_section = hop_no;
@@ -327,12 +332,13 @@ static void aubio_hop(const float *h) {
     if (notes_v->data[0] > 0 && an.n_notes < AN_MAX_NOTES) {
       an.notes[an.n_notes].pitch = clamp01((notes_v->data[0] - 36.0) / 60.0);
       an.notes[an.n_notes].vel = clamp01(notes_v->data[1] / 127.0);
+      an.pitch = an.notes[an.n_notes].pitch;   /* a note sets the pitch */
       an.n_notes++;
     }
   }
   if (pitch_o) {
     aubio_pitch_do(pitch_o, in_v, pitch_v);
-    if (aubio_pitch_get_confidence(pitch_o) > 0.6 && pitch_v->data[0] > 0) {
+    if (aubio_pitch_get_confidence(pitch_o) > 0.4 && pitch_v->data[0] > 0) {
       double p = clamp01((pitch_v->data[0] - 36.0) / 60.0);
       an.pitch += (p - an.pitch) * coef(0.2);
       an.pitch = clamp01(an.pitch);

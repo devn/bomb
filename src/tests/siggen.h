@@ -34,26 +34,28 @@ static void gen_noise(short *buf, int n, double amp, unsigned *seed) {
   for (i = 0; i < n; i++) buf[i] = sg_clip(amp * sg_rand(seed));
 }
 
-/* one-pole low-passed noise; state carries the filter */
+/* noise through 4 cascaded one-pole low-passes (24 dB/octave), like a
+   dark instrument; state must point at 4 doubles */
 static void gen_lowpass_noise(short *buf, int n, double amp, double cutoff,
                               double *state, unsigned *seed) {
   double a = 1 - exp(-2 * M_PI * cutoff / SG_RATE);
-  int i;
+  int i, k;
   for (i = 0; i < n; i++) {
-    *state += a * (sg_rand(seed) - *state);
-    buf[i] = sg_clip(amp * 3 * *state);
+    double x = sg_rand(seed);
+    for (k = 0; k < 4; k++) { state[k] += a * (x - state[k]); x = state[k]; }
+    buf[i] = sg_clip(amp * 4 * x);
   }
 }
 
-/* white noise minus its low-passed self: a crude high-pass */
+/* noise minus its 4-pole low-passed self: a bright, hissy signal */
 static void gen_highpass_noise(short *buf, int n, double amp, double cutoff,
                                double *state, unsigned *seed) {
   double a = 1 - exp(-2 * M_PI * cutoff / SG_RATE);
-  int i;
+  int i, k;
   for (i = 0; i < n; i++) {
-    double x = sg_rand(seed);
-    *state += a * (x - *state);
-    buf[i] = sg_clip(amp * (x - *state));
+    double x = sg_rand(seed), y = x;
+    for (k = 0; k < 4; k++) { state[k] += a * (y - state[k]); y = state[k]; }
+    buf[i] = sg_clip(amp * (x - y));
   }
 }
 
