@@ -4,3 +4,8 @@ src/dribble/
 *.swp
 src/tests/test_*
 !src/tests/test_*.c
+src/bomb-tune.txt
+src/bomb-tune.log
+src/bomb-ctl
+src/bomb-status
+src/btrack/*.o

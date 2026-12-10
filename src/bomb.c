@@ -23,6 +23,9 @@ static char *bomb_c_id = "@(#) $Id: bomb.c,v 1.1.1.1 2002/12/08 20:49:40 spotspo
 #include "image.h"
 #include "image_db.h"
 #include "bomb.h"
+#if sdl_bomb
+#include "tune.h"
+#endif
 #include "match.h"
 #include "sound.h"
 
@@ -270,6 +273,26 @@ void pulse_cmap_rotate() {
       current_cmap[3*i+1] = current_cmap[(3*i+0+91)%(3*256)];
       current_cmap[3*i+2] = current_cmap[(3*i+0+92)%(3*256)];
    }
+}
+
+/* a gentler pulse_cmap_white: the same band of colours, tinted toward
+   white by strength (0..1), with soft edges */
+void pulse_cmap_soft(double strength) {
+   int i, c;
+   if (strength > 1) strength = 1;
+   for (i = 1; i < 30; i++) {
+      double edge = i < 10 ? i / 10.0 : i < 20 ? 1.0 : (30 - i) / 10.0;
+      double a = strength * edge;
+      for (c = 0; c < 3; c++)
+	 current_cmap[3*i+c] = (int) (current_cmap[3*i+c] * (1 - a) + 255 * a);
+   }
+}
+
+/* a new palette, faded in (iris uses this on its scene changes) */
+void fade2cmap(cmap_t *p);
+void bomb_new_palette(void) {
+   distrib(distrib_new, 0, &cmap, 0);
+   fade2cmap(&cmap);
 }
 
 void pulse_cmap_black() {
@@ -1219,6 +1242,7 @@ rule_symmetry(int rule)
     case rule_acidlife2: r = sym_mirror4; break;
     case rule_acidlife1: r = sym_mirror2; break;
     case rule_fuse:
+    case rule_iris:
     case rule_slip: r = sym_frame_buffer; break;
     case rule_static: /* false, but useful */
     default:
@@ -1688,6 +1712,7 @@ void step_rule_quad(int frame, rule_t *p, image8_t *fb);
 void step_rule_rug_image(int frame, rule_t *p, image8_t *fb);
 void step_rule_slip(int frame, rule_t *p, image8_t *fb);
 void step_rule_fuse(int frame, rule_t *p, image8_t *fb);
+void step_rule_iris(int frame, rule_t *p, image8_t *fb);
 void step_rule_rug_multi(int frame, rule_t *p, image8_t *fb);
 void step_rule_rd(int frame, rule_t *p, image8_t *fb);
 void step_rule_rd2(int frame, rule_t *p, image8_t *fb);
@@ -2617,6 +2642,11 @@ bomb_work()
 	  delayed_fill = 1;
 	}
       }
+#if sdl_bomb
+      /* sound first, right before the organ steps and the frame is drawn,
+	 so a hit shows on this frame rather than after the next sleep */
+      sdl_frame(frame);
+#endif
   
       step_cmap();
 	  
@@ -2641,6 +2671,13 @@ bomb_work()
       }
 #endif
 
+#if sdl_bomb
+      {
+      /* -tune can make a view's organ step less (or more) often than the
+	 screen redraws */
+      int organ_steps = tune_organ_steps(fps);
+      while (organ_steps-- > 0)
+#endif
       switch (rule.rule) {
        case rule_rug:
 	 step_rule_rug(frame, &rule, &fb);
@@ -2690,6 +2727,9 @@ bomb_work()
        case rule_fuse:
 	 step_rule_fuse(frame, &rule, &fb);
 	 break;
+       case rule_iris:
+	 step_rule_iris(frame, &rule, &fb);
+	 break;
        case rule_rug_multi:
 	 step_rule_rug_multi(frame, &rule, &fb);
 	 break;
@@ -2708,6 +2748,9 @@ bomb_work()
 	 step_rule_rug(frame, &rule, &fb);
 	 break;
       }
+#if sdl_bomb
+      }
+#endif
 
       frame++;
       timer = timer - adjust_speed(dtime);
@@ -2787,6 +2830,10 @@ bomb_work()
 
 #if sdl_bomb
       if (section_pending) do_section_change();
+      if (tune_pending_rule >= 0) {
+	 rule.rule = tune_pending_rule;
+	 tune_pending_rule = -1;
+      }
 #endif
       change_rules(old_rule, rule.rule, &fb);
 
@@ -2813,6 +2860,14 @@ bomb_work()
              s = get_beat(0);
 			 // rule.drift_speed = s;
              if (sound_present) {
+#if sdl_bomb
+               /* a patch's speed is steady, not a brief beat bump, so it
+                  pushes about a tenth as hard: 0..5 at full loudness */
+               extern int patch_speed_active;
+               if (patch_speed_active)
+                 rule.speed = rule.speed_base - (rule.speed_beat_size * s / 40);
+               else
+#endif
                rule.speed = rule.speed_base - (rule.speed_beat_size * s / 3);
            } else if (0 == rule.speed_beat_speed) {
                rule.speed = rule.speed_base;  /* avoid dividing by zero */
@@ -2822,9 +2877,6 @@ bomb_work()
 	  }
 	}
 
-#if sdl_bomb
-        sdl_frame(frame);
-#endif
 #if mac_bomb
         if (0) {
             Rect r;
@@ -3193,6 +3245,19 @@ char *endptr;
        if (!sound_load_patch_file(*argv))
 	 fprintf(stderr, "starting in bands\n");
      }
+     else if (strcmp(*argv, "-steprate") == 0 && argc > 1) {
+       extern double organ_rate;
+       argc--, argv++;
+       organ_rate = atof(*argv);
+     }
+     else if (strcmp(*argv, "-blend") == 0 && argc > 1) {
+       extern double sdl_blend_secs;
+       argc--, argv++;
+       sdl_blend_secs = atof(*argv);
+     }
+     else if (strcmp(*argv, "-tune") == 0) {
+       tune_start();
+     }
      else if (strcmp(*argv, "-listen") == 0) {
        if (analysis_has_aubio()) sound_start_listen();
        else fprintf(stderr, "listen mode needs aubio; starting in bands\n");
@@ -3312,6 +3377,11 @@ char *endptr;
 	       "  -sounddev name   audio input to listen to (part of the device\n"
 	       "                   name, e.g. -sounddev webcam).  default: system input.\n"
 	       "\n"
+	       "  -steprate N      organ steps per second (default 30; 0 = every frame)\n"
+	       "  -blend SECS      fluid transition between views, secs (default 1.8; 0 = cut)\n"
+	       "  -tune            step through the views to set how fast each moves\n"
+	       "                   ([ ] slower/faster, return ok, \\ music type);\n"
+	       "                   kept in bomb-tune.txt, logged to bomb-tune.log\n"
 	       "  -listen          start in listen mode: bomb follows the dynamics,\n"
 	       "                   tone and notes of any music (^B cycles modes).\n"
 	       "\n"

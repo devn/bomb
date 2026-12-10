@@ -6,6 +6,10 @@
 typedef struct {
   /* continuous, 0..1 */
   double level, intensity, density, brightness, pitch, bass, mid, high;
+  double tempo;              /* beats per minute: 60 -> 0, 180 -> 1 */
+  /* bands against their own last ~1.3 s: 0.5 = usual for
+     this song, 1 = twice as loud or more */
+  double bass_rel, mid_rel, high_rel;
   /* events since analysis_clear_events() */
   int n_notes;
   struct { double pitch, vel; } notes[AN_MAX_NOTES];
@@ -17,6 +21,9 @@ void analysis_reset(void);               /* forget all state (tests, input chang
 void analysis_feed(const short *s, int n);
 void analysis_set_bands(double bass, double mid, double high); /* 0..1 */
 void analysis_note_beat(void);           /* bomb's detector or a tap */
+void analysis_set_tempo(double bpm);     /* 0 = unknown; overrides aubio */
+double analysis_bpm(void);               /* aubio's estimate, 0 if none */
+double analysis_btrack_bpm(void);        /* BTrack's estimate, 0 if none */
 void analysis_set_sensitivity(int sens); /* -5..5 */
 const analysis_t *analysis_get(void);
 void analysis_clear_events(void);

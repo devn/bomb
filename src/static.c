@@ -27,6 +27,12 @@ static char *static_c_id = "@(#) $Id: static.c,v 1.1.1.1 2002/12/08 20:49:54 spo
 #define denom          8
 #define lost           (256 - ((256 * numer) / denom))
 
+/* with a listening sound patch, static follows the music: energy rests low
+   (scaled by loudness), drum hits kick it to 1 and it fades fast.  only a
+   share of the pixels light, at that brightness: quiet is dark and sparse,
+   hits crackle.  1 = classic full snow */
+double static_energy = 1.0;
+
 void
 step_rule_static(int frame, rule_t *p, image8_t *fb)
 {
@@ -51,6 +57,11 @@ step_rule_static(int frame, rule_t *p, image8_t *fb)
 		if (0 == s) s = 1;
 		if (255==s) s = 254;
 #endif
+	 if (static_energy < 1.0) {
+	    /* lit if a second random byte falls under the energy */
+	    int lit = ((r >> 4) & 255) < (int) (static_energy * 256);
+	    s = lit ? (int) (s * static_energy) : 0;
+	 }
 #if imprint_test
 	 if ((*s_image_board)[x][y]) {
 	    *(lp++) = (s * numer) / denom + lost/2;

@@ -57,7 +57,7 @@ static void test_patch_parse_errors(void) {
   bad("intensity speed 0.5 lin 99\n", 0);
   bad("note imprint 0.5 min=3\n", 0);
   big[0] = 0;
-  for (i = 0; i < 40; i++) strcat(big, "mid cycle 0.5\n");
+  for (i = 0; i < PATCH_MAX_ROUTES + 8; i++) strcat(big, "mid cycle 0.5\n");
   bad(big, PATCH_MAX_ROUTES);
   assert(patch_parse("", "t", &p, err, sizeof(err)) == 0 && p.n == 0);
   assert(patch_parse("mid cycle 0.5\r\nhigh pen 1\r\n", "t", &p, err,
@@ -79,16 +79,16 @@ static void test_patch_builtins(void) {
   assert(has_route(&p, SRC_HIGH, D_PEN, 1.0));
   assert(!patch_has_dest(&p, D_SPEED));
   assert(patch_builtin("listen", &p));
-  assert(p.n == 9);
-  i = has_route(&p, SRC_INTENSITY, D_SPEED, 0.8);
-  assert(i && p.r[i-1].curve == CURVE_SQ && fabs(p.r[i-1].smooth - 1.5) < 1e-9);
+  assert(p.n == 9);           /* the warp comes from the warp styles */
+  i = has_route(&p, SRC_INTENSITY, D_SPEED, 0.5);
+  assert(i && p.r[i-1].curve == CURVE_SQ && fabs(p.r[i-1].smooth - 3) < 1e-9);
   assert(has_route(&p, SRC_INTENSITY, D_BRIGHT, 0.6));
   assert(has_route(&p, SRC_INTENSITY, D_SAT, 0.5));
   assert(has_route(&p, SRC_BRIGHTNESS, D_TINT, 1.0));
-  assert(has_route(&p, SRC_DENSITY, D_TEXTURE, 0.7));
-  assert(has_route(&p, SRC_NOTE, D_SPLASH, 0.9));
+  assert(has_route(&p, SRC_DENSITY, D_TEXTURE, 0.3));
+  assert(has_route(&p, SRC_NOTE, D_SPLASH, 0.6));
   i = has_route(&p, SRC_NOTE, D_IMPRINT, 0.8);
-  assert(i && fabs(p.r[i-1].min - 0.6) < 1e-9);
+  assert(i && fabs(p.r[i-1].min - 0.75) < 1e-9);
   assert(has_route(&p, SRC_SECTION, D_IMPRINT, 1.0));
   assert(has_route(&p, SRC_SECTION, D_CHANGE, 1.0));
   for (i = 0; i < p.n; i++) assert(p.r[i].src != SRC_BEAT);
@@ -258,6 +258,73 @@ static void test_patch_reset_starts_at_target(void) {
   puts("PASS test_patch_reset_starts_at_target");
 }
 
+/* per-view sections: shared routes, a section's route replacing a shared
+   one with the same source and destination (0 = off), extras, and rates */
+static int fired(const patch_out_t *o, int dest, double *strength) {
+  int i;
+  for (i = 0; i < o->nfire; i++)
+    if (o->fire[i].dest == dest) { if (strength) *strength = o->fire[i].strength; return 1; }
+  return 0;
+}
+
+static void test_patch_views(void) {
+  patch_t p;
+  patch_out_t o;
+  analysis_t a;
+  char err[100];
+  double st = 0;
+  int rug = patch_view_index("rug"), acid = patch_view_index("acidlife1");
+  int stat = patch_view_index("static");
+  assert(rug == 0 && acid == 4 && stat == 2);
+  assert(patch_view_index("nonesuch") < 0);
+  assert(patch_parse("rate 30\nonset splash 0.8\n"
+                     "[acidlife1]\nrate 15\nonset splash 0\nbeat flash 0.3\n"
+                     "[static]\nrate 12\n", "v", &p, err, sizeof err) == 0);
+  memset(&a, 0, sizeof a);
+  a.onset = 1; a.beat = 1;
+  patch_set_view(&p, rug);
+  patch_eval(&p, &a, 0, 1.0 / 60, &o);
+  assert(fired(&o, D_SPLASH, 0) && !fired(&o, D_FLASH, 0));
+  patch_set_view(&p, acid);
+  patch_eval(&p, &a, 0, 1.0 / 60, &o);
+  assert(!fired(&o, D_SPLASH, 0));                /* replaced by 0: off */
+  assert(fired(&o, D_FLASH, &st) && fabs(st - 0.3) < 1e-9);
+  assert(!patch_has_dest(&p, D_SPLASH) && patch_has_dest(&p, D_FLASH));
+  assert(patch_view_rate(&p, rug) == 30);
+  assert(patch_view_rate(&p, acid) == 15);
+  assert(patch_view_rate(&p, stat) == 12);
+  /* a bad section name is a bad line */
+  assert(patch_parse("[nonesuch]\nonset splash 1\n", "v", &p, err, sizeof err) == 1);
+  /* no rate given: 0, meaning bomb's default */
+  assert(patch_parse("onset splash 1\n", "v", &p, err, sizeof err) == 0);
+  assert(patch_view_rate(&p, rug) == 0);
+  puts("PASS test_patch_views");
+}
+
+/* the warp layer's destinations: zoom, rot (centred: 0.5 = still), warp
+   and echo, all continuous */
+static void test_patch_warp_dests(void) {
+  patch_t p;
+  patch_out_t o;
+  analysis_t a;
+  char err[100];
+  assert(patch_parse("bass_rel zoom 0.3\nbrightness rot 1.0\n"
+                     "mid_rel warp 0.4\nintensity echo 0.8\n", "w", &p, err,
+                     sizeof err) == 0);
+  assert(patch_parse("beat zoom 1\n", "w", &p, err, sizeof err) == 1);
+  assert(patch_parse("bass_rel zoom 0.3\nbrightness rot 1.0\n"
+                     "mid_rel warp 0.4\nintensity echo 0.8\n", "w", &p, err,
+                     sizeof err) == 0);
+  memset(&a, 0, sizeof a);
+  a.bass_rel = 1; a.brightness = 0.5; a.mid_rel = 0.5; a.intensity = 0.5;
+  patch_eval(&p, &a, 0, 1.0 / 60, &o);
+  assert(o.has[D_ZOOM] && fabs(o.cont[D_ZOOM] - 0.3) < 1e-9);
+  assert(o.has[D_ROT] && fabs(o.cont[D_ROT] - 0.5) < 1e-9);   /* centred */
+  assert(o.has[D_WARP] && fabs(o.cont[D_WARP] - 0.2) < 1e-9);
+  assert(o.has[D_ECHO] && fabs(o.cont[D_ECHO] - 0.4) < 1e-9);
+  puts("PASS test_patch_warp_dests");
+}
+
 int main(void) {
   test_patch_parse_ok();
   test_patch_parse_errors();
@@ -269,5 +336,7 @@ int main(void) {
   test_patch_sum_and_clamp();
   test_patch_reload();
   test_patch_reset_starts_at_target();
+  test_patch_views();
+  test_patch_warp_dests();
   return 0;
 }

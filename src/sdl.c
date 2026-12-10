@@ -9,6 +9,7 @@
     (at your option) any later version.
 */
 
+#include <math.h>
 #include "defs.h"
 #include "sound.h"
 
@@ -16,8 +17,12 @@
 
 #include <SDL.h>
 #include <stdarg.h>
+#include <string.h>
 #include <unistd.h>
 #include "analysis.h"
+#include "bomb.h"
+#include "iris.h"
+#include "tune.h"
 #include "sdl_bomb.h"
 
 int mouse_x, mouse_y, mouse_down;
@@ -29,6 +34,201 @@ static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static Uint32 lut[256];
 static Uint32 pixels[320 * 200];
+
+/* the warp layer: each frame the previous output is
+   zoomed, turned and wobbled, then blended in under the view's new frame,
+   so its bright parts leave trails that flow.  the view itself is not
+   touched: this is only how its picture is shown */
+extern double warp_zoom, warp_rot, warp_amt, warp_echo;
+static Uint32 warp_prev[320 * 200];
+static int warp_live = 0;
+static Uint32 warp_tick = 0;
+static double warp_clock = 0;
+
+static void warp_pass(Uint32 *px) {
+  int x, y;
+  double dt, zf, ang, ca, sa, amp, m;
+  Uint32 now = SDL_GetTicks();
+  dt = warp_tick ? (now - warp_tick) / 1000.0 : 1.0 / 60;
+  warp_tick = now;
+  if (dt > 0.05) dt = 0.05;
+  if (warp_echo < 0.01 || rule.rule == rule_iris) {
+    warp_live = 0;
+    return;
+  }
+  if (!warp_live) {                    /* start from the picture as it is */
+    memcpy(warp_prev, px, sizeof(warp_prev));
+    warp_live = 1;
+  }
+  warp_clock += dt;
+  zf = exp((0.05 + 3.0 * warp_zoom) * dt);   /* up to ~3x a second */
+  ang = 1.5 * warp_rot * dt;                 /* up to 1.5 radians a second */
+  ca = cos(ang) / zf; sa = sin(ang) / zf;
+  amp = 12.0 * warp_amt;                     /* wobble, in pixels */
+  m = warp_echo > 0.92 ? 0.92 : warp_echo;   /* share of the old picture */
+  {
+    int mi = (int) (m * 256), fade = 252;    /* trails fade, ~1.5% a frame */
+    for (y = 0; y < 200; y++) {
+      double cy = y - 99.5;
+      double wy = amp * sin(y * 0.045 + warp_clock * 1.7);
+      for (x = 0; x < 320; x++) {
+        double cx = x - 159.5;
+        double sx = 159.5 + ca * cx - sa * cy + wy;
+        double sy = 99.5 + sa * cx + ca * cy +
+                    amp * cos(x * 0.035 + warp_clock * 1.3);
+        Uint32 n = px[y * 320 + x], w, o = 0;
+        int ix, iy, fx, fy, c;
+        if (sx < 0) sx = 0; if (sx > 318.99) sx = 318.99;
+        if (sy < 0) sy = 0; if (sy > 198.99) sy = 198.99;
+        ix = (int) sx; iy = (int) sy;
+        fx = (int) ((sx - ix) * 256); fy = (int) ((sy - iy) * 256);
+        {
+          const Uint32 *s0 = warp_prev + iy * 320 + ix, *s1 = s0 + 320;
+          for (c = 0; c < 24; c += 8) {
+            int a = (s0[0] >> c) & 255, b = (s0[1] >> c) & 255;
+            int d = (s1[0] >> c) & 255, e = (s1[1] >> c) & 255;
+            int top = a * 256 + (b - a) * fx, bot = d * 256 + (e - d) * fx;
+            int wv = ((top * 256 + (bot - top) * fy) >> 16) * fade >> 8;
+            int nv = (n >> c) & 255;
+            /* real feedback: the warped old picture mixed into the new */
+            o |= (Uint32) ((nv * (256 - mi) + wv * mi) >> 8) << c;
+          }
+        }
+        w = 0xff000000 | o;
+        px[y * 320 + x] = w;
+      }
+    }
+  }
+  memcpy(warp_prev, px, sizeof(warp_prev));
+}
+
+/* fluid transitions: when the view changes, the old view's last frame
+   turns liquid.  each frame it is carried along a flow taken from the new
+   view's own shapes (swirling along its contours, pouring toward its
+   bright parts) while the new view grows through it, brightest (or
+   darkest) structures first.  swirl direction, swirl against pour and
+   which parts lead change every time; bass hits push the flow */
+double sdl_blend_secs = 1.8;           /* -blend: average length; 0 = cut */
+static Uint32 last_rgb[320 * 200];     /* the previous frame, no overlays */
+static float gr[320 * 200], gg[320 * 200], gb[320 * 200];   /* the liquid */
+static float tr_[320 * 200], tg_[320 * 200], tb_[320 * 200];
+static float lum[320 * 200];           /* the new view's brightness, 0..1 */
+static Uint32 ghost_px[320 * 200];     /* liquid with per-pixel alpha */
+static SDL_Texture *ghost_tex = NULL;
+static double ghost_t = 0;             /* 1 just changed .. 0 gone */
+static double ghost_len = 1.2, g_swirl = 1, g_pour = 0.5;
+static int g_lead_dark = 0;
+static Uint32 ghost_tick = 0, ghost_last = 0;
+static int ghost_rule = -1;
+extern double sound_bass_now(void);
+
+static void ghost_begin(void) {
+  if (ghost_rule >= 0 && rule.rule != ghost_rule && sdl_blend_secs > 0) {
+    int i;
+    if (!ghost_tex) {
+      SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+      ghost_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                                    SDL_TEXTUREACCESS_STREAMING, 320, 200);
+      SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+      if (ghost_tex) SDL_SetTextureBlendMode(ghost_tex, SDL_BLENDMODE_BLEND);
+    }
+    if (ghost_tex) {
+      for (i = 0; i < 320 * 200; i++) {
+        Uint32 c = last_rgb[i];
+        gr[i] = (float) ((c >> 16) & 255);
+        gg[i] = (float) ((c >> 8) & 255);
+        gb[i] = (float) (c & 255);
+      }
+      ghost_len = sdl_blend_secs * (0.75 + 0.5 * (rand() % 1000) / 1000.0);
+      g_swirl = (rand() % 2 ? 1 : -1) * (0.6 + 0.8 * (rand() % 1000) / 1000.0);
+      g_pour = (rand() % 1000) / 1000.0 * 1.2 - 0.3;   /* a little away .. toward */
+      g_lead_dark = rand() % 4 == 0;
+      ghost_t = 1;
+      ghost_tick = ghost_last = SDL_GetTicks();
+    }
+  }
+  ghost_rule = rule.rule;
+}
+
+/* one step of the liquid, then its alpha against the new frame (in
+   last_rgb by now) */
+static void ghost_flow(void) {
+  int x, y, i;
+  double p, dt, push;
+  Uint32 now = SDL_GetTicks();
+  if (ghost_t <= 0 || !ghost_tex) return;
+  ghost_t = 1 - (now - ghost_tick) / (1000.0 * ghost_len);
+  dt = (now - ghost_last) / 1000.0;
+  ghost_last = now;
+  if (ghost_t <= 0) { ghost_t = 0; return; }
+  if (dt > 0.05) dt = 0.05;
+  p = 1 - ghost_t;
+  for (i = 0; i < 320 * 200; i++) {
+    Uint32 c = last_rgb[i];
+    lum[i] = (((c >> 16) & 255) * 0.3f + ((c >> 8) & 255) * 0.6f + (c & 255) * 0.1f) / 255.0f;
+  }
+  /* flow speed in pixels per second: builds up, bass shoves */
+  push = (60 + 240 * p) * (1 + 1.5 * sound_bass_now()) * dt;
+  for (y = 0; y < 200; y++)
+    for (x = 0; x < 320; x++) {
+      int xm = x > 0 ? x - 1 : x, xp = x < 319 ? x + 1 : x;
+      int ym = y > 0 ? y - 1 : y, yp = y < 199 ? y + 1 : y;
+      float dx = lum[y * 320 + xp] - lum[y * 320 + xm];
+      float dy = lum[yp * 320 + x] - lum[ym * 320 + x];
+      /* direction from the shapes, speed from push: soft-normalised so
+         faint, low-contrast views flow as well as bold ones */
+      float g = (float) sqrt(dx * dx + dy * dy) + 0.03f;
+      dx /= g; dy /= g;
+      /* along the contours (swirl) plus up the slope (pour) */
+      float vx = (float) (push * (g_swirl * dy + g_pour * dx));
+      float vy = (float) (push * (-g_swirl * dx + g_pour * dy));
+      float sx = x - vx, sy = y - vy, fx, fy;
+      int ix, iy, k;
+      if (sx < 0) sx = 0; if (sx > 318.999f) sx = 318.999f;
+      if (sy < 0) sy = 0; if (sy > 198.999f) sy = 198.999f;
+      ix = (int) sx; iy = (int) sy; fx = sx - ix; fy = sy - iy;
+      k = iy * 320 + ix;
+#define BL(a) ((a[k] * (1 - fx) + a[k + 1] * fx) * (1 - fy) + \
+               (a[k + 320] * (1 - fx) + a[k + 321] * fx) * fy)
+      tr_[y * 320 + x] = BL(gr);
+      tg_[y * 320 + x] = BL(gg);
+      tb_[y * 320 + x] = BL(gb);
+#undef BL
+    }
+  memcpy(gr, tr_, sizeof(gr)); memcpy(gg, tg_, sizeof(gg)); memcpy(gb, tb_, sizeof(gb));
+  /* the new view comes through where it is bright (or dark) first */
+  for (i = 0; i < 320 * 200; i++) {
+    float key = g_lead_dark ? 1 - lum[i] : lum[i];
+    float a = (float) (1.0 - (p * 1.6 + key * 0.6 - 0.3));    /* sweeps */
+    int ia;
+    if (a > 1) a = 1;
+    if (a < 0) a = 0;
+    a = a * a * (3 - 2 * a);
+    ia = (int) (a * 255);
+    ghost_px[i] = ((Uint32) ia << 24) | ((Uint32) gr[i] << 16) |
+                  ((Uint32) gg[i] << 8) | (Uint32) gb[i];
+  }
+  SDL_UpdateTexture(ghost_tex, NULL, ghost_px, 320 * sizeof(Uint32));
+}
+
+static void ghost_draw(void) {
+  if (ghost_t <= 0 || !ghost_tex) return;
+  SDL_RenderCopy(renderer, ghost_tex, NULL, NULL);
+}
+
+/* keep this frame (without overlays) for the next transition */
+static void ghost_keep(void) {
+  int x, y;
+  for (y = 0; y < 200; y++) {
+    u_char *src = fb.p + y * fb.stride;
+    Uint32 *dst = last_rgb + y * 320;
+    for (x = 0; x < 320; x++) dst[x] = lut[src[x]];
+  }
+}
+/* Iris draws above 320x200: its own texture, with the overlays on top */
+static SDL_Texture *iris_tex = 0, *overlay_tex = 0;
+static Uint32 *iris_argb = 0;
+static int overlay_only = 0;
 
 #define KB_SIZE 64
 static int key_buffer[KB_SIZE];
@@ -62,6 +262,7 @@ void sdl_message(const char *fmt, ...) {
   message_until = SDL_GetTicks() + 3000;
 }
 
+void sdl_push_key(int k);
 static void push_key(int k) {
   int next = (kb1 + 1) % KB_SIZE;
   if (k <= 0 || next == kb0) return;
@@ -166,7 +367,8 @@ static void dim_rows(int y0, int y1) {
   if (y0 < 0) y0 = 0;
   if (y1 > 200) y1 = 200;
   for (i = y0 * 320; i < y1 * 320; i++)
-    pixels[i] = 0xff000000 | ((pixels[i] >> 2) & 0x3f3f3f);
+    pixels[i] = overlay_only ? 0xc0000000
+              : 0xff000000 | ((pixels[i] >> 2) & 0x3f3f3f);
 }
 
 static void draw_overlays(void) {
@@ -189,9 +391,16 @@ static void draw_overlays(void) {
   if (display_fps) {
     int y = help_visible ? 200 - 3 * CELL_H : 1;
     char tempo[24] = "";
-    if (tempo_bpm > 0)
-      snprintf(tempo, sizeof(tempo), "%3.0f bpm%s", tempo_bpm,
-               tempo_from_taps ? " tap" : "");
+    {
+      /* the tempo listen mode uses: tapped, else BTrack's, else aubio's,
+         else bomb's own kick timing */
+      double bpm = tempo_from_taps ? tempo_bpm
+                 : analysis_btrack_bpm() > 0 ? analysis_btrack_bpm()
+                 : analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
+      if (bpm > 0)
+        snprintf(tempo, sizeof(tempo), "%3.0f bpm%s", bpm,
+                 tempo_from_taps ? " tap" : "");
+    }
     snprintf(buf, sizeof(buf), "%03d %03d %03d %5.1f fps  gain %+d",
              sound_level, max_power, min_power, fps, sound_gain);
     if (!help_visible) dim_rows(0, 2 * CELL_H);
@@ -206,12 +415,20 @@ static void draw_overlays(void) {
       const analysis_t *a = analysis_get();
       extern int sdl_note_glow;
       if (!help_visible) dim_rows(2 * CELL_H, 3 * CELL_H);
-      snprintf(buf, sizeof(buf), "int %d den %d bri %d pit %d %s  sens %+d",
+      extern const char *warp_style_name(void);
+      snprintf(buf, sizeof(buf), "int %d den %d bri %d pit %d %s sens %+d %s",
                (int) (9.99 * a->intensity), (int) (9.99 * a->density),
                (int) (9.99 * a->brightness), (int) (9.99 * a->pitch),
-               sdl_note_glow ? "*" : " ", sound_sens);
+               sdl_note_glow ? "*" : " ", sound_sens, warp_style_name());
       draw_text(2, y + 2 * CELL_H, buf, 0xff80ff80);
     }
+  }
+  if (tune_active && !help_visible && !word_entry) {
+    char l1[80], l2[80];
+    tune_status(l1, l2, sizeof(l1), fps);
+    dim_rows(200 - 3 * CELL_H - 2, 200 - CELL_H - 1);
+    draw_text(2, 200 - 3 * CELL_H, l1, 0xffffffff);
+    draw_text(2, 200 - 2 * CELL_H, l2, 0xffffd060);
   }
   if (word_entry) {
     snprintf(buf, sizeof(buf), "word: %s_", word_buf);
@@ -249,11 +466,14 @@ static void pump_events(void) {
       if (!(SDL_GetModState() & (KMOD_CTRL | KMOD_GUI))) {
         unsigned char c = (unsigned char) e.text.text[0];
         int n = strlen(word_buf);
+        const char *tm;
         if (word_entry) {
           if (c >= 32 && c < 127 && n < (int) sizeof(word_buf) - 1) {
             word_buf[n] = c;
             word_buf[n + 1] = 0;
           }
+        } else if (tune_active && (tm = tune_key(c, fps)) != 0) {
+          sdl_message("%s", tm);
         } else if ('?' == c) sdl_toggle_help();
         else if (c >= 32 && c < 127) push_key(c);
       }
@@ -277,6 +497,12 @@ static void pump_events(void) {
       } else if (s == SDLK_TAB) {
         word_entry = 1;         /* type a word to use as a glyph */
         word_buf[0] = 0;
+      } else if (s == SDLK_F3) {
+        extern void warp_style_next(void);
+        warp_style_next();
+      } else if (s == SDLK_F2) {
+        bomb_set_rule(rule_iris);   /* the kaleidoscope tunnel */
+        sdl_message("iris %dx%d", iris_w, iris_h);
       } else if (s == SDLK_F1 || s == SDLK_HELP) {
         sdl_toggle_help();
       } else if (help_visible && s == SDLK_ESCAPE) {
@@ -298,6 +524,10 @@ static void pump_events(void) {
         sound_adjust_sens(-1);  /* sensitivity of sound patches */
       } else if (s == SDLK_RIGHT) {
         sound_adjust_sens(1);
+      } else if (tune_active && (s == SDLK_RETURN || s == SDLK_KP_ENTER ||
+                                 s == SDLK_BACKSPACE)) {
+        const char *m = tune_key(s == SDLK_BACKSPACE ? '\b' : '\n', fps);
+        if (m) sdl_message("%s", m);
       } else if (s == SDLK_RETURN || s == SDLK_KP_ENTER) {
         push_key('\n');         /* ends a typed-in parameter value */
       } else if (s == SDLK_F11) {
@@ -395,19 +625,57 @@ static void build_lut(void) {
            | ((c[3*i+1] & 255) << 8) | (c[3*i+2] & 255);
 }
 
+static int flush_iris(void) {
+  const unsigned char *src = iris_pixels();
+  int i, n = iris_w * iris_h;
+  if (rule.rule != rule_iris || !src) return 0;
+  if (!iris_tex) {
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+    iris_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                                 SDL_TEXTUREACCESS_STREAMING, iris_w, iris_h);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+    overlay_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                                    SDL_TEXTUREACCESS_STREAMING, 320, 200);
+    iris_argb = malloc(sizeof(Uint32) * n);
+    if (!iris_tex || !overlay_tex || !iris_argb) return 0;
+    SDL_SetTextureBlendMode(overlay_tex, SDL_BLENDMODE_BLEND);
+  }
+  for (i = 0; i < n; i++) iris_argb[i] = lut[src[i]];
+  SDL_UpdateTexture(iris_tex, NULL, iris_argb, iris_w * sizeof(Uint32));
+  memset(pixels, 0, sizeof(pixels));
+  overlay_only = 1;
+  draw_overlays();
+  overlay_only = 0;
+  SDL_UpdateTexture(overlay_tex, NULL, pixels, 320 * sizeof(Uint32));
+  SDL_RenderClear(renderer);
+  SDL_RenderCopy(renderer, iris_tex, NULL, NULL);
+  ghost_draw();
+  SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
+  SDL_RenderPresent(renderer);
+  pump_events();
+  return 1;
+}
+
 void sdl_flush(void) {
   int x, y;
   build_lut();
+  ghost_begin();
+  if (rule.rule == rule_iris) { ghost_keep(); ghost_flow(); }
+  if (flush_iris()) return;
   for (y = 0; y < 200; y++) {
     u_char *src = fb.p + y * fb.stride;
     Uint32 *dst = pixels + y * 320;
     for (x = 0; x < 320; x++)
       dst[x] = lut[src[x]];
   }
+  warp_pass(pixels);
+  memcpy(last_rgb, pixels, sizeof(last_rgb));
+  ghost_flow();
   draw_overlays();
   SDL_UpdateTexture(texture, NULL, pixels, 320 * sizeof(Uint32));
   SDL_RenderClear(renderer);
   SDL_RenderCopy(renderer, texture, NULL, NULL);
+  ghost_draw();
   SDL_RenderPresent(renderer);
   pump_events();
 }
@@ -423,3 +691,5 @@ void sdl_frame(int frame) {
 }
 
 #endif /* sdl_bomb */
+
+void sdl_push_key(int k) { push_key(k); }

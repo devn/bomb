@@ -15,6 +15,8 @@ static int n_white, n_rotate, n_change, n_imprint;
 static double last_imprint;
 void pulse_cmap_white() { n_white++; }
 void pulse_cmap_rotate() { n_rotate++; }
+int n_soft = 0;
+void pulse_cmap_soft(double s) { n_soft++; }
 void sound_section_change(void) { n_change++; }
 void glyph_imprint(double s) { n_imprint++; last_imprint = s; }
 static int fake_sym = sym_one;

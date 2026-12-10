@@ -15,6 +15,7 @@
 */
 
 #include "defs.h"
+#include "iris.h"
 #include "bomb.h"
 #include "image.h"
 #include "image_db.h"
@@ -235,6 +236,10 @@ static void drive_static(void) {
    board the mode computes (a quarter for the 4-way symmetric modes) */
 static void imprint(double strength) {
   int sym = rule_symmetry(rule.rule);
+  if (rule.rule == rule_iris) {     /* pressed in at the tunnel's middle */
+    iris_imprint(live, GW, GH, strength);
+    return;
+  }
   int w = XSIZE, h = YSIZE, x, y, m = rule.mask > 0 ? rule.mask : 255;
   board_t *b = &board[dbuf];
   if (sym == sym_tile4 || sym == sym_mirror4 || sym == sym_tile4_stack2) {

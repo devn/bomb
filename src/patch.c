@@ -20,9 +20,10 @@
 
 static const char *src_names[SRC_N] = {
   "level", "intensity", "density", "brightness", "pitch",
-  "bass", "mid", "high", "note", "onset", "beat", "section" };
+  "bass", "mid", "high", "tempo", "bass_rel", "mid_rel", "high_rel", "always", "note", "onset", "beat", "section" };
 static const char *dest_names[D_N] = {
   "speed", "bright", "sat", "tint", "cycle", "pen", "texture",
+  "zoom", "rot", "warp", "echo",
   "splash", "flash", "imprint", "change" };
 static const char *curve_names[3] = { "lin", "sq", "sqrt" };
 
@@ -82,12 +83,73 @@ static const char *parse_line(char *s, route_t *r) {
   return 0;
 }
 
+const char *patch_view_names[PATCH_VIEWS] = {
+  "rug", "rug2", "static", "rotorug", "acidlife1", "acidlife2",
+  "rug_anneal", "rug_anneal2", "rug_rug", "rug_brain", "shade", "wave",
+  "rug_image", "slip", "fuse", "rug_multi", "rd", "rd2", "quad", "rug3",
+  "iris" };
+
+int patch_view_index(const char *name) {
+  int i;
+  for (i = 0; i < PATCH_VIEWS; i++)
+    if (!strcmp(name, patch_view_names[i])) return i;
+  return -1;
+}
+
+void patch_set_view(patch_t *p, int view) { p->view = view; }
+
+double patch_view_rate(const patch_t *p, int view) {
+  if (view >= 0 && view < PATCH_VIEWS && p->rate[view] > 0) return p->rate[view];
+  return p->base_rate;
+}
+
+/* whether route i applies to the view showing: a shared route, unless the
+   view's section has one with the same source and destination */
+static int active(const patch_t *p, int i) {
+  const route_t *r = &p->r[i];
+  int j;
+  if (r->view >= 0) return r->view == p->view;
+  if (p->view < 0) return 1;
+  for (j = 0; j < p->n; j++)
+    if (p->r[j].view == p->view && p->r[j].src == r->src &&
+        p->r[j].dest == r->dest) return 0;
+  return 1;
+}
+
+/* "[name]" starts a view's section, "rate N" sets steps per second: returns
+   1 if the line was one of these, with *why set if it was bad */
+static int parse_section(char *line, int *section, patch_t *p, const char **why) {
+  char name[40], *s = line;
+  double v;
+  while (*s == ' ' || *s == '\t') s++;
+  *why = 0;
+  if (*s == '[') {
+    if (sscanf(s, "[%39[^]]]", name) != 1) { *why = "bad section"; return 1; }
+    if ((*section = patch_view_index(name)) < 0) {
+      *section = -2;                /* skip its routes too */
+      *why = "unknown view";
+    }
+    return 1;
+  }
+  if (!strncmp(s, "rate", 4) && (s[4] == ' ' || s[4] == '\t')) {
+    if (sscanf(s + 4, "%lf", &v) != 1 || v < 0 || v > 200) {
+      *why = "rate must be 0 to 200 steps per second";
+      return 1;
+    }
+    if (*section >= 0) p->rate[*section] = v;
+    else if (*section == -1) p->base_rate = v;
+    return 1;
+  }
+  return 0;
+}
+
 int patch_parse(const char *text, const char *name, patch_t *p,
                 char *err, int errlen) {
   char line[256];
-  int bad = 0, lineno = 0;
+  int bad = 0, lineno = 0, section = -1;
   const char *s = text, *e;
   memset(p, 0, sizeof(*p));
+  p->view = -1;
   snprintf(p->name, sizeof(p->name), "%s", name ? name : "patch");
   if (err && errlen > 0) err[0] = 0;
   while (s && *s) {
@@ -104,13 +166,19 @@ int patch_parse(const char *text, const char *name, patch_t *p,
     s = e ? e + 1 : 0;
     if ((hash = strchr(line, '#'))) *hash = 0;
     if ((hash = strchr(line, '\r'))) *hash = 0;
+    if (parse_section(line, &section, p, &why)) {
+      if (why) note_err(err, errlen, &bad, lineno, why);
+      continue;
+    }
     why = parse_line(line, &r);
     if (why) { note_err(err, errlen, &bad, lineno, why); continue; }
     if (r.dest < 0) continue;                                  /* blank */
+    if (section == -2) continue;           /* inside an unknown section */
     if (p->n == PATCH_MAX_ROUTES) {
-      note_err(err, errlen, &bad, lineno, "too many routes (32 at most)");
+      note_err(err, errlen, &bad, lineno, "too many routes (128 at most)");
       continue;
     }
+    r.view = section;
     p->r[p->n++] = r;
   }
   return bad;
@@ -123,13 +191,13 @@ static const char *builtin_bands =
   "high pen 1.0 lin 0\n";
 
 static const char *builtin_listen =
-  "intensity  speed   0.8 sq  1.5\n"
+  "intensity  speed   0.5 sq  3\n"
   "intensity  bright  0.6 lin 2\n"
   "intensity  sat     0.5 lin 2\n"
   "brightness tint    1.0 lin 3\n"
-  "density    texture 0.7 lin 1\n"
-  "note       splash  0.9\n"
-  "note       imprint 0.8 min=0.6\n"
+  "density    texture 0.3 lin 2\n"
+  "note       splash  0.6 min=0.4\n"
+  "note       imprint 0.8 min=0.75\n"
   "section    imprint 1.0\n"
   "section    change  1.0\n";
 
@@ -145,7 +213,8 @@ int patch_builtin(const char *name, patch_t *p) {
 
 int patch_has_dest(const patch_t *p, int dest) {
   int i;
-  for (i = 0; i < p->n; i++) if (p->r[i].dest == dest) return 1;
+  for (i = 0; i < p->n; i++)
+    if (p->r[i].dest == dest && p->r[i].amount != 0 && active(p, i)) return 1;
   return 0;
 }
 
@@ -164,6 +233,11 @@ static double source_value(const analysis_t *a, int src) {
   case SRC_BASS: return a->bass;
   case SRC_MID: return a->mid;
   case SRC_HIGH: return a->high;
+  case SRC_TEMPO: return a->tempo;
+  case SRC_BASS_REL: return a->bass_rel;
+  case SRC_MID_REL: return a->mid_rel;
+  case SRC_HIGH_REL: return a->high_rel;
+  case SRC_ALWAYS: return 1.0;           /* a base amount for a destination */
   }
   return 0;
 }
@@ -194,7 +268,7 @@ static void fire(patch_out_t *o, int dest, double strength, double pitch) {
    centred (tint): 0.5 plus amount x (source - 0.5) */
 static int dest_kind(int d) {
   if (d == D_BRIGHT || d == D_SAT) return 1;
-  if (d == D_TINT) return 2;
+  if (d == D_TINT || d == D_ROT) return 2;
   return 0;
 }
 
@@ -208,6 +282,7 @@ void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
   for (i = 0; i < p->n; i++) {
     route_t *r = &p->r[i];
     double amt = r->amount * scale;
+    if (!active(p, i)) continue;
     if (!is_event_src(r->src)) {
       double target = curve(r->curve, source_value(a, r->src));
       if (!r->primed) {            /* start at the current value */
@@ -225,6 +300,7 @@ void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
       o->has[r->dest] = 1;
       continue;
     }
+    if (amt == 0) continue;               /* turned off for this view */
     switch (r->src) {
     case SRC_NOTE:
       for (k = 0; k < a->n_notes; k++)

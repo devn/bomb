@@ -17,6 +17,8 @@
 #include <SDL.h>
 #include "sdl_bomb.h"
 #include "analysis.h"
+#include "iris.h"
+#include "tune.h"
 #include "patch.h"
 
 char *sdl_sound_device = NULL;  /* -sounddev: substring of input device name */
@@ -26,6 +28,7 @@ int sound_level, max_power, min_power;
 int band_level[3];
 /* sound patches: NULL is classic (Draves's loudness path) */
 static patch_t p_bands, p_listen, p_file;
+static void warp_styles(double dt);
 static const char *patch_path = 0;   /* -patch FILE */
 static char startup_msg[200] = "";   /* shown on the first frame */
 static long patch_mtime = 0;
@@ -83,7 +86,7 @@ void init_sound() {
   want.freq = SND_RATE;
   want.format = AUDIO_S16SYS;
   want.channels = 1;
-  want.samples = 1024;
+  want.samples = 256;            /* ~6 ms: hits must show at once */
   want.callback = snd_callback;
   {
     /* pick the input device: -sounddev substring match, else system default */
@@ -242,7 +245,7 @@ static void detect_beat(double bass, double now) {
   last_beat_ms = now;
   last_audio_beat_ticks = SDL_GetTicks();
   beat_pending = 1;
-  analysis_note_beat();
+  if (!analysis_has_aubio()) analysis_note_beat();  /* aubio tracks its own */
 }
 
 /* ^T: tap along with the music.  sets the tempo and, when no sound input
@@ -498,14 +501,149 @@ void sdl_sound_frame(int frame) {
   if (sound_patch) {
     patch_out_t out;
     double dt = fps > 1 ? 1.0 / fps : 1.0 / 60;
-    patch_eval(sound_patch, analysis_get(), sound_sens, dt, &out);
+    patch_set_view(sound_patch, rule.rule);   /* its [view] section applies */
+    {
+      /* static's energy (see static.c): listening patches only */
+      extern double static_energy;
+      static double kick = 0;
+      const analysis_t *a = analysis_get();
+      if (sound_patch == &p_bands) static_energy = 1.0;
+      else {
+        /* only the beat (not every drum hit), a gentle lift that eases
+           off over a quarter second */
+        if (a->beat) kick = 0.25;
+        kick *= 1.0 - dt / 0.25 > 0 ? 1.0 - dt / 0.25 : 0;
+        static_energy = 0.1 + 0.4 * a->intensity + kick;
+        if (static_energy > 0.999) static_energy = 0.999;
+      }
+    }
+    patch_speed_active = patch_has_dest(sound_patch, D_SPEED);
+    /* listening patches react two notches gentler than the dial says:
+       0 is a calm default, +5 still reaches strong.  bands stays as it was */
+    patch_eval(sound_patch, analysis_get(),
+               sound_patch == &p_bands ? sound_sens : sound_sens - 2, dt, &out);
     sound_dest_apply(&out, dt);
+    warp_styles(dt);
     if (out.has[D_SPEED]) {
       patch_speed_value = (int) (60 * out.cont[D_SPEED] + 0.5);
       if (patch_speed_value < 0) patch_speed_value = 0;
     }
   }
+  {
+    static int last_beat_count = 0;
+    /* iris rings on the tracked beat grid when there is a tracker: bomb's
+       own kick timing fires on every syncopated kick */
+    iris_listen(analysis_get(), analysis_has_aubio() ? analysis_get()->beat
+                                : sdl_beat_count != last_beat_count);
+    /* aubio tracks the tempo itself; a tapped tempo, or bomb's own
+       tracker when there's no aubio, overrides it */
+    if (tempo_from_taps || !analysis_has_aubio()) analysis_set_tempo(tempo_bpm);
+    tune_frame(analysis_get(), fps);
+    tune_poll(fps);
+    last_beat_count = sdl_beat_count;
+  }
   analysis_clear_events();
 }
 
 #endif /* sdl_bomb */
+
+/* steps per second the sound patch asks for in this view; 0 = default */
+double sound_view_rate(int view) {
+  return sound_patch ? patch_view_rate(sound_patch, view) : 0;
+}
+
+/* how far the bass is above its usual level right now, 0..1 (for the
+   transitions' flow) */
+double sound_bass_now(void) {
+  double b = (analysis_get()->bass_rel - 0.5) * 2;
+  return b < 0 ? 0 : b > 1 ? 1 : b;
+}
+
+/* ---- warp styles ------------------------------------------------------
+   five ways the warp layer can dress any view (F3 cycles them).  in auto
+   mode they change at musical moments, a new section, a drop, now and
+   then a phrase, with a pick that suits the music.  listening patches
+   only: classic and bands are left as they were */
+extern double warp_zoom, warp_rot, warp_amt, warp_echo;
+extern int auto_mode, self_play_enabled;
+enum { WS_NONE, WS_SMEAR, WS_FLOW, WS_LIQUID, WS_SPIRAL, WS_N };
+static const char *ws_names[WS_N] = { "none", "smear", "flow", "liquid", "spiral" };
+static int warp_style = WS_FLOW;
+static double ws_since = 0, ws_avg_int = 0.5, ws_bass = 0.5, ws_mid = 0.5;
+static int ws_beats = 0;
+
+const char *warp_style_name(void) { return ws_names[warp_style]; }
+
+void warp_style_next(void) {
+  warp_style = (warp_style + 1) % WS_N;
+  ws_since = 0;
+  sdl_message("warp: %s", ws_names[warp_style]);
+}
+
+/* a pick that suits what is playing, weighted, never the same twice */
+static int ws_pick(const analysis_t *a) {
+  double w[WS_N], sum = 0, r;
+  int i;
+  w[WS_NONE]   = 0.3 + 1.5 * (1 - a->intensity) * (1 - a->intensity);
+  w[WS_SMEAR]  = 0.6 + 0.8 * (1 - a->density);
+  w[WS_FLOW]   = 0.5 + 2.0 * ws_bass;
+  w[WS_LIQUID] = 0.4 + 2.0 * a->density;
+  w[WS_SPIRAL] = 0.4 + 1.5 * a->brightness * (1 - a->density);
+  w[warp_style] = 0;
+  for (i = 0; i < WS_N; i++) sum += w[i];
+  r = (rand() % 10000) / 10000.0 * sum;
+  for (i = 0; i < WS_N; i++) if ((r -= w[i]) < 0) return i;
+  return WS_SMEAR;
+}
+
+static void warp_styles(double dt) {
+  const analysis_t *a = analysis_get();
+  double k = 1 - exp(-dt / 0.15), sc = pow(1.3, sound_sens - 2), drop;
+  int chance;
+  if (!sound_patch || sound_patch == &p_bands) return;
+  ws_since += dt;
+  ws_bass += (a->bass_rel - ws_bass) * k;
+  ws_mid += (a->mid_rel - ws_mid) * k;
+  /* a drop: the bass surges well above the last few seconds' loudness */
+  drop = a->bass_rel > 0.9 && a->intensity > ws_avg_int + 0.25;
+  ws_avg_int += (a->intensity - ws_avg_int) * (1 - exp(-dt / 4.0));
+  ws_beats += a->beat;
+  chance = ws_beats >= 16;
+  if (chance) ws_beats = 0;
+  if (self_play_enabled && auto_mode && ws_since > 8 &&
+      (a->section || drop || (chance && rand() % 3 == 0))) {
+    warp_style = ws_pick(a);
+    ws_since = 0;
+  }
+  /* each style's base and how the music moves it; the patch's own warp
+     routes, if any, add on top */
+  {
+    /* fades away as the music goes silent (intensity gates to 0), so a
+       pause shows the plain view */
+    double g = a->intensity * 3 > 1 ? 1 : a->intensity * 3;
+    double e0 = warp_echo, z0 = warp_zoom, w0 = warp_amt, r0 = warp_rot;
+  switch (warp_style) {
+  case WS_NONE: break;
+  case WS_SMEAR:
+    warp_echo += 0.6;
+    break;
+  case WS_FLOW:
+    warp_echo += 0.6;
+    warp_zoom += 0.24 + 0.35 * sc * ws_bass;
+    break;
+  case WS_LIQUID:
+    warp_echo += 0.6;
+    warp_amt += 0.47 + 0.47 * sc * ws_mid;
+    break;
+  case WS_SPIRAL:
+    warp_echo += 0.6;
+    warp_zoom += 0.3;
+    warp_rot += 0.47 + 0.94 * sc * (a->brightness - 0.5);
+    break;
+  }
+    warp_echo = e0 + (warp_echo - e0) * g;
+    warp_zoom = z0 + (warp_zoom - z0) * g;
+    warp_amt = w0 + (warp_amt - w0) * g;
+    warp_rot = r0 + (warp_rot - r0) * g;
+  }
+}

@@ -30,6 +30,12 @@ static unsigned speck_seed = 12345;
 /* the rotor pen: one base size shared by pen and texture */
 static int pen_base = -1, pen_written = -1;
 static int nflash = 0;
+static double splash_wait = 0, imprint_wait = 0;  /* rate limits */
+int sound_splash_count = 0;    /* for -tune's status */
+/* the warp layer (drawn in sdl.c): zoom and warp 0..1, rot -1..1, echo
+   0..1 (0 = off: the picture shows as the view drew it) */
+double warp_zoom = 0, warp_rot = 0, warp_amt = 0, warp_echo = 0;
+int sound_hit_frame = 0;       /* something landed this frame */
 static int input_present = 1;
 
 void sound_dest_reset(void) {
@@ -130,7 +136,14 @@ static void rotor_pen(int has_pen, int amount, int has_tex, double v) {
   rule.bsize = b;
 }
 
-static void flash_effect(void) {
+/* full strength is bands' flash: a white band, and every 4th beat a
+   palette jump.  below that, a soft tint with no jump */
+void pulse_cmap_soft(double strength);
+static void flash_effect(double strength) {
+  if (strength < 0.95) {
+    pulse_cmap_soft(strength);
+    return;
+  }
   if (0 == (++nflash & 3))
     pulse_cmap_rotate();      /* every 4th: a bigger flash */
   else
@@ -196,14 +209,32 @@ void sound_dest_apply(const patch_out_t *o, double dt) {
   rotor_pen(o->has[D_PEN], (int) (o->cont[D_PEN] * 99 + 0.5),
             o->has[D_TEXTURE], o->cont[D_TEXTURE]);
   if (o->has[D_TEXTURE]) texture(o->cont[D_TEXTURE]);
+  warp_echo = o->has[D_ECHO] && input_present ? o->cont[D_ECHO] : 0;
+  warp_zoom = o->has[D_ZOOM] ? o->cont[D_ZOOM] : 0;
+  warp_rot = o->has[D_ROT] ? (o->cont[D_ROT] - 0.5) * 2 : 0;
+  warp_amt = o->has[D_WARP] ? o->cont[D_WARP] : 0;
   splash_x += dt / 8.0;               /* crosses the screen in 8 s */
   if (splash_x >= 1.0) splash_x -= 1.0;
+  splash_wait -= dt;
+  imprint_wait -= dt;
   for (i = 0; i < o->nfire; i++) {
     double s = o->fire[i].strength;
     switch (o->fire[i].dest) {
-    case D_SPLASH: splash(s, o->fire[i].pitch); break;
-    case D_FLASH: flash_effect(); break;
-    case D_IMPRINT: glyph_imprint(s); break;
+    case D_SPLASH:                    /* at most 6 a second: busy playing */
+      if (splash_wait <= 0) {         /* shouldn't turn into noise */
+        splash(s, o->fire[i].pitch);
+        splash_wait = 1.0 / 6;
+        sound_splash_count++;
+        sound_hit_frame = 1;
+      }
+      break;
+    case D_FLASH: flash_effect(s); sound_hit_frame = 1; break;
+    case D_IMPRINT:                   /* at most 2 a second */
+      if (imprint_wait <= 0) {
+        glyph_imprint(s);
+        imprint_wait = 0.5;
+      }
+      break;
     case D_CHANGE: sound_section_change(); break;
     }
   }

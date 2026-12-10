@@ -29,7 +29,30 @@ endif
 CFLAGS += $(AUBIO_CFLAGS)
 LDLIBS += $(AUBIO_LIBS)
 
-SRCS = bomb.c sdl.c sdl_audio.c glyphs.c analysis.c patch.c sound_dest.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
+# BTrack (optional, vendored in btrack/): beat tracking for listen mode,
+# needs FFTW and libsamplerate.  bomb is then linked as C++.
+CXX ?= c++
+ifeq ($(shell $(PKG_CONFIG) --exists fftw3 samplerate 2>/dev/null && echo yes),yes)
+BTRACK_CFLAGS := -DUSE_FFTW $(shell $(PKG_CONFIG) --cflags fftw3 samplerate)
+BTRACK_LIBS   := $(shell $(PKG_CONFIG) --libs fftw3 samplerate)
+BTRACK_OBJS   := btrack_c.o btrack/BTrack.o btrack/OnsetDetectionFunction.o
+CFLAGS += -DHAVE_BTRACK
+LDLIBS += $(BTRACK_LIBS) $(if $(filter Darwin,$(shell uname -s)),-lc++,-lstdc++)
+endif
+CXXFLAGS ?= -O2
+CXXFLAGS += -std=c++11 $(BTRACK_CFLAGS) -w
+# some macOS command line tools installs have a stray, nearly empty
+# usr/include/c++/v1 that hides the SDK's C++ headers: use the SDK's
+ifeq ($(shell uname -s),Darwin)
+ifneq ($(shell echo '\#include <vector>' | $(CXX) -x c++ -std=c++11 -fsyntax-only - 2>/dev/null && echo ok),ok)
+CXXFLAGS += -nostdinc++ -isystem $(shell xcrun --show-sdk-path)/usr/include/c++/v1
+endif
+endif
+
+btrack_c.o btrack/BTrack.o btrack/OnsetDetectionFunction.o: %.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+SRCS = bomb.c sdl.c sdl_audio.c glyphs.c iris.c tune.c analysis.c patch.c sound_dest.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
        image.c image_rule.c image_seq.c libifs.c match.c quad.c rd.c rotor.c \
        rug.c rug_multi.c rug_rug.c shade.c slip.c sound.c static.c wave.c zio.c
 OBJS = $(SRCS:.c=.o)
@@ -49,13 +72,13 @@ else
 OBJS   += camera_none.o
 endif
 
-bomb: $(OBJS) $(wildcard Info.plist)
-	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
+bomb: $(OBJS) $(BTRACK_OBJS) $(wildcard Info.plist)
+	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(BTRACK_OBJS) $(LDLIBS)
 
 $(OBJS): defs.h bomb.h sdl_bomb.h
 
 clean:
-	rm -rf bomb *.o tests/test_analysis tests/test_analysis_fast tests/test_patch tests/test_dest tests/*.dSYM
+	rm -rf bomb *.o btrack/*.o tests/test_analysis tests/test_analysis_fast tests/test_patch tests/test_dest tests/*.dSYM
 
 .PHONY: clean
 

@@ -68,24 +68,33 @@ static void test_analysis_swell(void) {
     }
   }
   printf("  swell: 20s %.2f  30s %.2f  end %.2f\n", at20, at30, at39);
-  assert(at20 >= 0.8);
+  assert(at20 >= 0.7);       /* a build reads high */
   assert(at30 < at20);
-  assert(at39 <= 0.3);
+  assert(at39 <= 0.35);      /* back down: below the song's recent level */
   puts("PASS test_analysis_swell");
 }
 
-/* steady loud music (constant level) must read as intense, not zero */
-static void test_analysis_steady(void) {
+/* loudness is relative to the song's own recent past:
+   steady music reads as middling whatever its level, so a quiet track and
+   a loudly mastered one at a steady level read the same */
+static double steady_intensity(int amp) {
   int i;
   unsigned seed = 11;
   fresh();
   for (i = 0; i < CHUNKS(20); i++) {
-    gen_noise(buf, HOP, 15000, &seed);
+    gen_noise(buf, HOP, amp, &seed);
     analysis_feed(buf, HOP);
     check_ranges(analysis_get());
   }
-  printf("  steady loud: intensity %.2f\n", analysis_get()->intensity);
-  assert(analysis_get()->intensity >= 0.6);
+  return analysis_get()->intensity;
+}
+
+static void test_analysis_steady(void) {
+  double loud = steady_intensity(15000), quiet = steady_intensity(1500);
+  printf("  steady: loud %.2f quiet %.2f\n", loud, quiet);
+  assert(loud > 0.35 && loud < 0.65);
+  assert(quiet > 0.35 && quiet < 0.65);
+  assert(fabs(loud - quiet) < 0.1);
   puts("PASS test_analysis_steady");
 }
 
@@ -111,6 +120,70 @@ static void test_analysis_muted_is_calm(void) {
     if (i > CHUNKS(15)) assert(analysis_get()->intensity < 0.15);
   }
   puts("PASS test_analysis_muted_is_calm");
+}
+
+/* silence rests: bright, high noise with a tempo, then 3 s of silence ->
+   brightness back to neutral, tempo to zero, no onsets or beats */
+static void test_analysis_silence_rests(void) {
+  int i, events = 0;
+  double st[4] = {0, 0, 0, 0};
+  unsigned seed = 5;
+  fresh();
+  analysis_set_tempo(150);
+  for (i = 0; i < CHUNKS(10); i++) {
+    gen_highpass_noise(buf, HOP, 8000, 4000, st, &seed);
+    analysis_feed(buf, HOP);
+  }
+  assert(analysis_get()->brightness > 0.7);
+  memset(buf, 0, sizeof(buf));
+  analysis_clear_events();
+  for (i = 0; i < CHUNKS(3); i++) {
+    analysis_feed(buf, HOP);
+    if (i > CHUNKS(0.5)) {
+      events += analysis_get()->onset + analysis_get()->beat;
+      analysis_clear_events();
+    }
+  }
+  printf("  after 3 s silence: brightness %.2f tempo %.2f events %d\n",
+         analysis_get()->brightness, analysis_get()->tempo, events);
+  assert(fabs(analysis_get()->brightness - 0.5) < 0.1);
+  assert(analysis_get()->tempo < 0.1);
+  assert(events == 0);
+  puts("PASS test_analysis_silence_rests");
+}
+
+/* bands relative to their own recent past:
+   steady bass reads normal (0.5) whatever its level; a bass hit after a
+   quiet stretch reads high */
+static double steady_bass_rel(int amp) {
+  int i;
+  double st[4] = {0, 0, 0, 0};
+  unsigned seed = 3;
+  fresh();
+  for (i = 0; i < CHUNKS(5); i++) {
+    gen_lowpass_noise(buf, HOP, amp, 120, st, &seed);
+    analysis_feed(buf, HOP);
+    check_ranges(analysis_get());
+  }
+  return analysis_get()->bass_rel;
+}
+
+static void test_analysis_bands_relative(void) {
+  int i;
+  double st[4] = {0, 0, 0, 0}, peak = 0;
+  unsigned seed = 3;
+  double loud = steady_bass_rel(12000), quiet = steady_bass_rel(1200);
+  printf("  steady bass_rel: loud %.2f quiet %.2f\n", loud, quiet);
+  assert(fabs(loud - 0.5) < 0.12 && fabs(quiet - 0.5) < 0.12);
+  /* quiet bass, then a hit four times as loud */
+  for (i = 0; i < CHUNKS(0.3); i++) {
+    gen_lowpass_noise(buf, HOP, 4800, 120, st, &seed);
+    analysis_feed(buf, HOP);
+    if (analysis_get()->bass_rel > peak) peak = analysis_get()->bass_rel;
+  }
+  printf("  bass hit: bass_rel peak %.2f\n", peak);
+  assert(peak > 0.8);
+  puts("PASS test_analysis_bands_relative");
 }
 
 static void test_analysis_brightness(void) {
@@ -321,6 +394,8 @@ int main(int argc, char **argv) {
   test_analysis_swell();
   test_analysis_steady();
   test_analysis_muted_is_calm();
+  test_analysis_silence_rests();
+  test_analysis_bands_relative();
   test_analysis_brightness();
   test_analysis_clipping();
   test_analysis_bands_passthrough();
