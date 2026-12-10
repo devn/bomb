@@ -130,7 +130,10 @@ static void update_intensity(double rms) {
     double lo = lo_db < hi_db - 12.0 ? lo_db : hi_db - 12.0;
     double rel = clamp01((env_db - lo) / (hi_db - lo));
     double absl = clamp01((env_db + 50.0) / 40.0);
-    an.intensity = clamp01(0.5 * rel + 0.5 * absl);
+    /* the relative half fades out below -40 dBFS, so a muted input or
+       room noise (which becomes its own "recent peak") reads calm */
+    double gate = clamp01((env_db + 60.0) / 20.0);
+    an.intensity = clamp01(0.5 * rel * gate + 0.5 * absl);
   }
 }
 

@@ -23,6 +23,8 @@ int rule_symmetry(int r) { return fake_sym; }
 void sound_dest_apply(const patch_out_t *o, double dt);
 void sound_dest_reset(void);
 void sound_palette_filter(const int *in, int *out);
+int sound_imprint_due(int mode, int beat_changed, unsigned ms_since_last);
+void sound_dest_set_input(int present);
 
 static int orig[256 * 3];
 
@@ -187,6 +189,58 @@ static void test_dest_cycle_pen_match_bands(void) {
   puts("PASS test_dest_cycle_pen_match_bands");
 }
 
+static void test_dest_pen_texture_bounded(void) {
+  patch_out_t o;
+  int k, maxb = 0;
+  setup();
+  rule.rule = rule_rotorug;
+  rule.bsize = 10;
+  for (k = 0; k < 2000; k++) {
+    blank(&o);
+    o.has[D_PEN] = 1; o.cont[D_PEN] = 1.0;
+    o.has[D_TEXTURE] = 1; o.cont[D_TEXTURE] = 1.0;
+    sound_dest_apply(&o, 1.0 / 60);
+    if (rule.bsize > maxb) maxb = rule.bsize;
+    assert(rule.bsize >= 1);
+  }
+  printf("  pen+texture: largest pen %d (base 10)\n", maxb);
+  assert(maxb <= 10 * 3 * 3 / 2 + 1);
+  /* switching patches puts the pen back */
+  sound_dest_reset();
+  assert(rule.bsize == 10);
+  puts("PASS test_dest_pen_texture_bounded");
+}
+
+/* when to imprint the camera picture or word:
+   mode 0 classic, 1 patch with an imprint route, 2 patch without one */
+static void test_dest_imprint_due(void) {
+  assert(sound_imprint_due(0, 1, 0) == 6);      /* classic: beat, 0.6 */
+  assert(sound_imprint_due(0, 0, 1001) == 4);   /* classic: 1 s, 0.4 */
+  assert(sound_imprint_due(0, 0, 500) == 0);
+  assert(sound_imprint_due(1, 1, 0) == 0);      /* the patch does beats */
+  assert(sound_imprint_due(1, 0, 1001) == 4);   /* but still 1 s fallback */
+  assert(sound_imprint_due(2, 1, 0) == 0);
+  assert(sound_imprint_due(2, 0, 1001) == 4);
+  puts("PASS test_dest_imprint_due");
+}
+
+/* with no sound input, the palette is left as bomb's own */
+static void test_dest_no_input_neutral(void) {
+  int out[768], i;
+  patch_out_t o;
+  setup();
+  sound_dest_set_input(0);
+  blank(&o);
+  o.has[D_BRIGHT] = 1; o.cont[D_BRIGHT] = 0.4;
+  o.has[D_SAT] = 1; o.cont[D_SAT] = 0.5;
+  o.has[D_TINT] = 1; o.cont[D_TINT] = 1.0;
+  sound_dest_apply(&o, 1.0 / 60);
+  sound_palette_filter(current_cmap, out);
+  for (i = 0; i < 768; i++) assert(out[i] == current_cmap[i]);
+  sound_dest_set_input(1);
+  puts("PASS test_dest_no_input_neutral");
+}
+
 int main(void) {
   test_dest_palette_identity();
   test_dest_palette_no_accumulate();
@@ -195,5 +249,8 @@ int main(void) {
   test_dest_splash_skips_board2_modes();
   test_dest_events_dispatch();
   test_dest_cycle_pen_match_bands();
+  test_dest_pen_texture_bounded();
+  test_dest_imprint_due();
+  test_dest_no_input_neutral();
   return 0;
 }

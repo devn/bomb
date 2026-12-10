@@ -89,6 +89,30 @@ static void test_analysis_steady(void) {
   puts("PASS test_analysis_steady");
 }
 
+/* a muted input that isn't digitally silent (-60 dBFS room noise) is calm,
+   at the start and after a break following loud music */
+static void test_analysis_muted_is_calm(void) {
+  int i;
+  unsigned seed = 21;
+  fresh();
+  for (i = 0; i < CHUNKS(10); i++) {
+    gen_noise(buf, HOP, 57, &seed);           /* about -60 dBFS RMS */
+    analysis_feed(buf, HOP);
+  }
+  printf("  muted at start: intensity %.2f\n", analysis_get()->intensity);
+  assert(analysis_get()->intensity < 0.15);
+  for (i = 0; i < CHUNKS(20); i++) {
+    gen_noise(buf, HOP, 15000, &seed);
+    analysis_feed(buf, HOP);
+  }
+  for (i = 0; i < CHUNKS(300); i++) {
+    gen_noise(buf, HOP, 57, &seed);
+    analysis_feed(buf, HOP);
+    if (i > CHUNKS(15)) assert(analysis_get()->intensity < 0.15);
+  }
+  puts("PASS test_analysis_muted_is_calm");
+}
+
 static void test_analysis_brightness(void) {
   int i, n = CHUNKS(10), m = 0;
   double st[4] = {0, 0, 0, 0}, low = 0, high = 0;
@@ -296,6 +320,7 @@ int main(int argc, char **argv) {
   test_analysis_silence();
   test_analysis_swell();
   test_analysis_steady();
+  test_analysis_muted_is_calm();
   test_analysis_brightness();
   test_analysis_clipping();
   test_analysis_bands_passthrough();

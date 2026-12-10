@@ -16,6 +16,7 @@ typedef struct {
   int src, dest, curve;
   double amount, smooth, min;
   double state;                     /* smoothing state */
+  int primed;                       /* state holds a value */
 } route_t;
 
 typedef struct { char name[32]; int n; route_t r[PATCH_MAX_ROUTES]; } patch_t;

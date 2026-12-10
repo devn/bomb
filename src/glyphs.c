@@ -411,13 +411,15 @@ void glyph_frame(int frame) {
      with a sound patch, imprints come through the patch (imprint route);
      a patch without one keeps the once-a-second imprint */
   now = SDL_GetTicks();
-  if (patch_imprint_mode() == 0 && sdl_beat_count != last_beats) {
+  {
+    int due = sound_imprint_due(patch_imprint_mode(),
+                                sdl_beat_count != last_beats,
+                                now - last_imprint);
     last_beats = sdl_beat_count;
-    imprint(0.6);
-    last_imprint = now;
-  } else if (patch_imprint_mode() != 1 && now - last_imprint > 1000) {
-    imprint(0.4);
-    last_imprint = now;
+    if (due) {
+      imprint(due / 10.0);
+      last_imprint = now;
+    }
   }
 }
 

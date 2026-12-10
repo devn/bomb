@@ -151,7 +151,7 @@ int patch_has_dest(const patch_t *p, int dest) {
 
 void patch_reset(patch_t *p) {
   int i;
-  for (i = 0; i < p->n; i++) p->r[i].state = 0;
+  for (i = 0; i < p->n; i++) p->r[i].state = 0, p->r[i].primed = 0;
 }
 
 static double source_value(const analysis_t *a, int src) {
@@ -210,7 +210,10 @@ void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
     double amt = r->amount * scale;
     if (!is_event_src(r->src)) {
       double target = curve(r->curve, source_value(a, r->src));
-      if (r->smooth > 0)
+      if (!r->primed) {            /* start at the current value */
+        r->state = target;
+        r->primed = 1;
+      } else if (r->smooth > 0)
         r->state += (target - r->state) * (1 - exp(-dt / r->smooth));
       else
         r->state = target;

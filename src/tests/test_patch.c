@@ -104,6 +104,7 @@ static void test_patch_eval_smoothing(void) {
   memset(&a, 0, sizeof(a));
   assert(patch_parse("intensity bright 1.0 lin 1.0\n", "t", &p, err,
                      sizeof(err)) == 0);
+  patch_eval(&p, &a, 0, 1.0 / 60, &o);      /* primes at 0 */
   a.intensity = 1.0;
   for (i = 0; i < 60; i++) patch_eval(&p, &a, 0, 1.0 / 60, &o);
   printf("  smoothing: after 1 s %.3f\n", o.cont[D_BRIGHT]);
@@ -242,6 +243,21 @@ static void test_patch_reload(void) {
   puts("PASS test_patch_reload");
 }
 
+/* after a reset (switching patches, reloading), smoothed routes start at
+   the current source value instead of ramping up from 0 */
+static void test_patch_reset_starts_at_target(void) {
+  patch_t p;
+  analysis_t a;
+  patch_out_t o;
+  memset(&a, 0, sizeof(a));
+  patch_parse("intensity speed 1.0 lin 2\n", "t", &p, err, sizeof(err));
+  a.intensity = 0.8;
+  patch_reset(&p);
+  patch_eval(&p, &a, 0, 1.0 / 60, &o);
+  assert(fabs(o.cont[D_SPEED] - 0.8) < 1e-9);
+  puts("PASS test_patch_reset_starts_at_target");
+}
+
 int main(void) {
   test_patch_parse_ok();
   test_patch_parse_errors();
@@ -252,5 +268,6 @@ int main(void) {
   test_patch_eval_events();
   test_patch_sum_and_clamp();
   test_patch_reload();
+  test_patch_reset_starts_at_target();
   return 0;
 }

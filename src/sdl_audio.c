@@ -27,6 +27,7 @@ int band_level[3];
 /* sound patches: NULL is classic (Draves's loudness path) */
 static patch_t p_bands, p_listen, p_file;
 static const char *patch_path = 0;   /* -patch FILE */
+static char startup_msg[200] = "";   /* shown on the first frame */
 static long patch_mtime = 0;
 static int patches_ready = 0;
 patch_t *sound_patch = &p_bands;
@@ -271,6 +272,7 @@ void sdl_tap_tempo(void) {
 
 void sound_dest_reset(void);
 void sound_dest_apply(const patch_out_t *o, double dt);
+void sound_dest_set_input(int present);
 
 static void set_patch(patch_t *p) {
   ensure_patches();
@@ -308,8 +310,17 @@ int sound_load_patch_file(const char *path) {
   int bad;
   ensure_patches();
   bad = patch_load_file(path, &p_file, err, sizeof(err));
-  if (bad < 0) { fprintf(stderr, "patch: %s\n", err); return 0; }
-  if (bad > 0) fprintf(stderr, "patch: %s (%d bad lines skipped)\n", err, bad);
+  if (bad < 0) {
+    fprintf(stderr, "patch: %s\n", err);
+    snprintf(startup_msg, sizeof(startup_msg), "patch: %s", err);
+    return 0;
+  }
+  if (bad > 0) {
+    fprintf(stderr, "patch: %s (%d bad lines skipped)\n", err, bad);
+    snprintf(startup_msg, sizeof(startup_msg), "patch: %s", err);
+  } else if (p_file.n == 0)
+    snprintf(startup_msg, sizeof(startup_msg), "patch: %s has no routes",
+             p_file.name);
   patch_path = path;
   patch_file_changed(path, &patch_mtime);
   set_patch(&p_file);
@@ -339,6 +350,7 @@ static void poll_patch_file(void) {
   p_file = tmp;                       /* valid routes, even with bad lines */
   if (sound_patch == &p_file) set_patch(&p_file);
   if (bad) sdl_message("patch: %s", err);
+  else if (p_file.n == 0) sdl_message("patch: %s has no routes", p_file.name);
   else sdl_message("patch reloaded: %d routes", p_file.n);
 }
 
@@ -350,7 +362,8 @@ int patch_imprint_mode(void) {   /* 0 classic, 1 patch imprints, 2 patch without
 }
 
 int patch_change_active(void) {
-  return sound_patch && patch_has_dest(sound_patch, D_CHANGE);
+  /* without a sound input no section ever fires: keep bomb's timed changes */
+  return sound_present && sound_patch && patch_has_dest(sound_patch, D_CHANGE);
 }
 
 /* ---- the level bomb uses ------------------------------------------- */
@@ -458,6 +471,15 @@ void sdl_sound_frame(int frame) {
 
   ensure_patches();
   poll_patch_file();
+  if (startup_msg[0]) { sdl_message("%s", startup_msg); startup_msg[0] = 0; }
+  sound_dest_set_input(sound_present);
+  {
+    static int warned = 0;
+    if (sound_patch && sound_patch != &p_bands && !sound_present && !warned) {
+      sdl_message("%s: no sound input", sound_patch_name());
+      warned = 1;
+    }
+  }
   if (beat_pending) sdl_beat_count++;
   beat_pending = 0;
 

@@ -1700,11 +1700,23 @@ void step_rule_rd2(int frame, rule_t *p, image8_t *fb);
 int patch_change_active(void);
 static time_t last_look_change = 0;
 
+static volatile int section_pending = 0;
+
+/* called from the sound frame; the change itself happens in bomb_work just
+   before change_rules, so the board is converted to the new rule */
 void sound_section_change(void) {
+   section_pending = 1;
+}
+
+static void do_section_change(void) {
+   section_pending = 0;
    last_look_change = time(0);
    if (auto_mode) {
       distrib(distrib_new | rule_lock, &rule, 0, 0);
-      if (R%2) {
+      if (rule.rule == rule_acidlife1) {   /* as self_play does */
+	 cmap.cmap = cmap_split;
+	 fade2cmap(&cmap);
+      } else if (R%2) {
 	 distrib(distrib_new, 0, &cmap, 0);
 	 fade2cmap(&cmap);
       }
@@ -2773,6 +2785,9 @@ bomb_work()
       flipper = (frame >> 9) & 0x3;
       flipper2 = (frame >> 10) & 0x3;
 
+#if sdl_bomb
+      if (section_pending) do_section_change();
+#endif
       change_rules(old_rule, rule.rule, &fb);
 
       if (delayed_fill) {

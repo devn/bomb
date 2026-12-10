@@ -31,6 +31,7 @@ void sound_cycle_patch(void);
 void glyph_imprint(double strength);
 void sound_section_change(void);
 void sound_palette_filter(const int *in, int *out);
+int sound_imprint_due(int mode, int beat_changed, unsigned ms_since_last);
 void sdl_tap_tempo(void);
 void sdl_sound_frame(int frame);          /* once per frame */
 

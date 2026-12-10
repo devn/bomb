@@ -27,16 +27,31 @@ void sound_section_change(void);
 static double f_bright = 1.0, f_sat = 1.0, f_tint = 0.5;
 static double splash_x = 0;           /* 0..1, drifts across the screen */
 static unsigned speck_seed = 12345;
+/* the rotor pen: one base size shared by pen and texture */
 static int pen_base = -1, pen_written = -1;
-static int tex_base = -1, tex_written = -1;
 static int nflash = 0;
+static int input_present = 1;
 
 void sound_dest_reset(void) {
   f_bright = 1.0;
   f_sat = 1.0;
   f_tint = 0.5;
+  if (pen_base > 0 && rule.rule == rule_rotorug && rule.bsize == pen_written)
+    rule.bsize = pen_base;          /* put the pen back */
   pen_base = pen_written = -1;
-  tex_base = tex_written = -1;
+}
+
+/* with no sound input the palette is left alone, so a show started without
+   a microphone isn't dark and gray */
+void sound_dest_set_input(int present) { input_present = present; }
+
+/* when to imprint the camera picture or word, as strength x 10 (0 = not
+   now).  mode 0 is classic (each beat, else once a second); with a patch
+   (1, 2) the patch handles events, and once a second stays as a fallback */
+int sound_imprint_due(int mode, int beat_changed, unsigned ms_since_last) {
+  if (mode == 0 && beat_changed) return 6;
+  if (ms_since_last > 1000) return 4;
+  return 0;
 }
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -98,11 +113,21 @@ static void cycle_effect(int amount) {
   }
 }
 
-static void pen_effect(int amount) {
+/* rotor pen size from both the pen (amount 0..99) and texture (jitter
+   -1..1 times v) routes, computed once from one base size */
+static void rotor_pen(int has_pen, int amount, int has_tex, double v) {
+  int b;
   if (rule.rule != rule_rotorug) { pen_base = -1; return; }
+  if (!has_pen && !(has_tex && v > 0)) return;
   if (pen_base < 0 || rule.bsize != pen_written) pen_base = rule.bsize;
-  pen_written = pen_base + pen_base * amount / 50;
-  rule.bsize = pen_written;
+  b = has_pen ? pen_base + pen_base * amount / 50 : pen_base;
+  if (has_tex && v > 0) {
+    speck_seed = speck_seed * 1103515245u + 12345u;
+    b += (int) (v * b / 2 * (((speck_seed >> 16) & 255) / 127.5 - 1.0));
+  }
+  if (b < 1) b = 1;
+  pen_written = b;
+  rule.bsize = b;
 }
 
 static void flash_effect(void) {
@@ -147,16 +172,7 @@ static void splash(double strength, double pitch) {
 /* fine detail: rotor pen jitter, or heat specks in the rug modes */
 static void texture(double v) {
   int w, h, i, n;
-  if (v <= 0 || protected_mode()) return;
-  if (rule.rule == rule_rotorug) {
-    if (tex_base < 0 || rule.bsize != tex_written) tex_base = rule.bsize;
-    speck_seed = speck_seed * 1103515245u + 12345u;
-    tex_written = tex_base + (int) (v * tex_base / 2 *
-                  (((speck_seed >> 16) & 255) / 127.5 - 1.0));
-    if (tex_written < 1) tex_written = 1;
-    rule.bsize = tex_written;
-    return;
-  }
+  if (v <= 0 || protected_mode() || rule.rule == rule_rotorug) return;
   if (rule.rule != rule_rug && rule.rule != rule_rug2 &&
       rule.rule != rule_rug3) return;
   region(&w, &h);
@@ -173,11 +189,12 @@ static void texture(double v) {
 
 void sound_dest_apply(const patch_out_t *o, double dt) {
   int i;
-  f_bright = o->has[D_BRIGHT] ? o->cont[D_BRIGHT] : 1.0;
-  f_sat = o->has[D_SAT] ? o->cont[D_SAT] : 1.0;
-  f_tint = o->has[D_TINT] ? o->cont[D_TINT] : 0.5;
+  f_bright = o->has[D_BRIGHT] && input_present ? o->cont[D_BRIGHT] : 1.0;
+  f_sat = o->has[D_SAT] && input_present ? o->cont[D_SAT] : 1.0;
+  f_tint = o->has[D_TINT] && input_present ? o->cont[D_TINT] : 0.5;
   if (o->has[D_CYCLE]) cycle_effect((int) (o->cont[D_CYCLE] * 99 + 0.5));
-  if (o->has[D_PEN]) pen_effect((int) (o->cont[D_PEN] * 99 + 0.5));
+  rotor_pen(o->has[D_PEN], (int) (o->cont[D_PEN] * 99 + 0.5),
+            o->has[D_TEXTURE], o->cont[D_TEXTURE]);
   if (o->has[D_TEXTURE]) texture(o->cont[D_TEXTURE]);
   splash_x += dt / 8.0;               /* crosses the screen in 8 s */
   if (splash_x >= 1.0) splash_x -= 1.0;
