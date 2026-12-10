@@ -1,6 +1,7 @@
 /* tests for analysis.c: feed generated audio, check the features */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <assert.h>
 #include <math.h>
 #include "../analysis.h"
@@ -116,11 +117,163 @@ static void test_analysis_bands_passthrough(void) {
   puts("PASS test_analysis_bands_passthrough");
 }
 
-int main(void) {
+#ifdef HAVE_AUBIO
+#include <time.h>
+
+/* feed one chunk and return the analysis, clearing events as a frame would */
+static const analysis_t *step(void) {
+  analysis_feed(buf, HOP);
+  check_ranges(analysis_get());
+  return analysis_get();
+}
+
+static void test_analysis_density(void) {
+  int i, n = CHUNKS(8), m = 0;
+  double busy = 0, sparse = 0;
+  long t = 0;
+  fresh();
+  for (i = 0; i < 2 * n; i++) {
+    if (i < n) gen_tone_burst(buf, HOP, 440, 12000, 60, 65, &t);   /* 8/s */
+    else gen_tone_burst(buf, HOP, 440, 12000, 300, 700, &t);       /* 1/s */
+    step();
+    if (i >= n - CHUNKS(3) && i < n) busy += analysis_get()->density, m++;
+    if (i >= 2 * n - CHUNKS(3)) sparse += analysis_get()->density;
+    analysis_clear_events();
+  }
+  busy /= m; sparse /= m;
+  printf("  density: busy %.2f  sparse %.2f\n", busy, sparse);
+  assert(busy >= 0.6);
+  assert(sparse <= 0.3);
+  puts("PASS test_analysis_density");
+}
+
+static void test_analysis_notes_pitch(void) {
+  int i, k, notes = 0, nlo = 0, nhi = 0;
+  double lo = 0, hi = 0;
+  long t = 0;
+  fresh();
+  /* alternate 220 and 880 Hz notes, 3 per second (333 ms each) */
+  for (i = 0; i < CHUNKS(6); i++) {
+    long note = t / (SG_RATE / 3);
+    long t2 = t % (SG_RATE / 3);
+    double hz = (note & 1) ? 880 : 220;
+    gen_tone_burst(buf, HOP, hz, 12000, 250, 83, &t2);
+    t += HOP;
+    step();
+    for (k = 0; k < analysis_get()->n_notes; k++) {
+      double p = analysis_get()->notes[k].pitch;
+      notes++;
+      /* MIDI 57 (220 Hz) -> 0.35, MIDI 81 (880 Hz) -> 0.75 */
+      if (p < 0.55) lo += p, nlo++; else hi += p, nhi++;
+    }
+    analysis_clear_events();
+  }
+  printf("  notes: %d (low %d, high %d)\n", notes, nlo, nhi);
+  assert(notes >= 12);
+  assert(nlo > 0 && nhi > 0);
+  assert(hi / nhi - lo / nlo >= 0.3);
+  puts("PASS test_analysis_notes_pitch");
+}
+
+/* quiet, slow, low tone bursts vs loud, fast, bright noise bursts */
+static void texture(int loud, long *t, unsigned *seed) {
+  if (!loud) gen_tone_burst(buf, HOP, 150, 2000, 400, 600, t);
+  else {
+    int k;
+    gen_noise(buf, HOP, 20000, seed);
+    for (k = 0; k < HOP; k++, (*t)++)
+      if ((*t % (SG_RATE / 8)) > SG_RATE / 16) buf[k] /= 8;
+  }
+}
+
+static void test_analysis_section(void) {
+  int i, early = 0, late = 0;
+  long t = 0;
+  unsigned seed = 7;
+  fresh();
+  for (i = 0; i < CHUNKS(60); i++) {
+    texture(i >= CHUNKS(30), &t, &seed);
+    step();
+    if (analysis_get()->section) {
+      if (i < CHUNKS(30)) early++;
+      else if (i < CHUNKS(40)) late++;
+    }
+    analysis_clear_events();
+  }
+  printf("  sections: before %d, in 30-40 s %d\n", early, late);
+  assert(early == 0);
+  assert(late == 1);
+  puts("PASS test_analysis_section");
+}
+
+static void test_analysis_section_cooldown(void) {
+  int i, count = 0;
+  long t = 0;
+  unsigned seed = 9;
+  fresh();
+  for (i = 0; i < CHUNKS(60); i++) {
+    texture((i / CHUNKS(5)) & 1, &t, &seed);
+    step();
+    count += analysis_get()->section;
+    analysis_clear_events();
+  }
+  printf("  sections while alternating: %d\n", count);
+  assert(count <= 3);
+  puts("PASS test_analysis_section_cooldown");
+}
+
+static void test_analysis_note_flood(void) {
+  int i, k, fed = 0;
+  long t = 0;
+  unsigned seed = 3;
+  fresh();
+  for (i = 0; i < CHUNKS(2); i++) {
+    gen_noise(buf, HOP, 20000, &seed);
+    for (k = 0; k < HOP; k++, t++)
+      if ((t % (SG_RATE / 200)) > SG_RATE / 400) buf[k] = 0;
+    analysis_feed(buf, HOP);
+    fed += HOP;
+    assert(analysis_get()->n_notes <= AN_MAX_NOTES);
+    if (fed >= 735 * 50) { analysis_clear_events(); fed = 0; }
+  }
+  puts("PASS test_analysis_note_flood");
+}
+
+static void test_analysis_timing(void) {
+  int i;
+  unsigned seed = 5;
+  clock_t c0;
+  double secs;
+  fresh();
+  c0 = clock();
+  for (i = 0; i < CHUNKS(60); i++) {
+    gen_noise(buf, HOP, 10000, &seed);
+    analysis_feed(buf, HOP);
+    analysis_clear_events();
+  }
+  secs = (double) (clock() - c0) / CLOCKS_PER_SEC;
+  printf("  60 s of audio analysed in %.3f s\n", secs);
+  assert(secs < 3.6);   /* 1 ms per 16.7 ms frame */
+  puts("PASS test_analysis_timing");
+}
+#endif
+
+int main(int argc, char **argv) {
+#ifdef HAVE_AUBIO
+  if (argc > 1 && !strcmp(argv[1], "timing")) { test_analysis_timing(); return 0; }
+#endif
   test_analysis_silence();
   test_analysis_swell();
   test_analysis_brightness();
   test_analysis_clipping();
   test_analysis_bands_passthrough();
-  return 0;
+#ifdef HAVE_AUBIO
+  test_analysis_density();
+  test_analysis_notes_pitch();
+  test_analysis_section();
+  test_analysis_section_cooldown();
+  test_analysis_note_flood();
+#else
+  puts("SKIP aubio tests (built without aubio)");
+#endif
 }

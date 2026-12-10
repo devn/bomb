@@ -16,15 +16,29 @@ jobs:
 
       - name: Install SDL2 (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libaubio-dev pkg-config
 
       - name: Install SDL2 (macOS)
         if: runner.os == 'macOS'
-        run: brew install sdl2
+        run: brew install sdl2 aubio
 
       - name: Build
         working-directory: src
         run: make
+
+      - name: Unit tests
+        working-directory: src
+        run: make test
+
+      - name: Build and test without aubio
+        if: runner.os == 'Linux'
+        working-directory: src
+        run: |
+          make clean
+          make PKG_CONFIG=false
+          make test PKG_CONFIG=false
+          make clean
+          make
 
       - name: Smoke test
         working-directory: src

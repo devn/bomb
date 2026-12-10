@@ -203,3 +203,141 @@ int analysis_has_aubio(void) {
   return 0;
 #endif
 }
+
+/* ---- aubio: notes, onsets, pitch, density, sections ------------------ */
+
+#ifdef HAVE_AUBIO
+#include <aubio/aubio.h>
+
+static aubio_notes_t *notes_o;
+static aubio_onset_t *onset_o;
+static aubio_pitch_t *pitch_o;
+static fvec_t *in_v, *notes_v, *onset_v, *pitch_v;
+
+/* density: onset times (in hops) over the last DENS_SEC seconds */
+#define DENS_SEC 4.0
+#define DENS_MAX 256
+static long onset_hops[DENS_MAX];
+static int onset_head = 0, onset_count = 0;
+static long hop_no = 0;
+
+/* sections: short and long means of (intensity, density, brightness) */
+static double short_m[3], long_m[3];
+static int means_started = 0;
+static long over_since = -1, last_section = 0;
+
+static double onset_threshold(void) { return 0.3 * pow(1.3, -sens); }
+
+static void aubio_setup(void) {
+  in_v = new_fvec(HOP);
+  notes_v = new_fvec(3);
+  onset_v = new_fvec(1);
+  pitch_v = new_fvec(1);
+  notes_o = new_aubio_notes("default", WIN, HOP, rate);
+  onset_o = new_aubio_onset("specflux", WIN, HOP, rate);
+  pitch_o = new_aubio_pitch("yinfft", WIN, HOP, rate);
+  if (onset_o) {
+    aubio_onset_set_threshold(onset_o, onset_threshold());
+    aubio_onset_set_silence(onset_o, -70);
+  }
+  if (pitch_o) {
+    aubio_pitch_set_unit(pitch_o, "midi");
+    aubio_pitch_set_silence(pitch_o, -70);
+  }
+  if (notes_o) aubio_notes_set_silence(notes_o, -70);
+  onset_head = onset_count = 0;
+  hop_no = 0;
+  means_started = 0;
+  over_since = -1;
+  last_section = 0;
+}
+
+static void aubio_teardown(void) {
+  if (notes_o) del_aubio_notes(notes_o);
+  if (onset_o) del_aubio_onset(onset_o);
+  if (pitch_o) del_aubio_pitch(pitch_o);
+  if (in_v) del_fvec(in_v);
+  if (notes_v) del_fvec(notes_v);
+  if (onset_v) del_fvec(onset_v);
+  if (pitch_v) del_fvec(pitch_v);
+  notes_o = 0; onset_o = 0; pitch_o = 0;
+  in_v = notes_v = onset_v = pitch_v = 0;
+}
+
+static void update_density(int onset) {
+  long window = (long) (DENS_SEC * rate / HOP);
+  double per_sec, d;
+  if (onset) {
+    onset_hops[onset_head] = hop_no;
+    onset_head = (onset_head + 1) % DENS_MAX;
+    if (onset_count < DENS_MAX) onset_count++;
+  }
+  /* drop onsets older than the window */
+  while (onset_count > 0) {
+    int oldest = (onset_head - onset_count + DENS_MAX) % DENS_MAX;
+    if (hop_no - onset_hops[oldest] < window) break;
+    onset_count--;
+  }
+  per_sec = onset_count / DENS_SEC;
+  d = clamp01(per_sec / 8.0);
+  an.density += (d - an.density) * coef(0.5);
+  an.density = clamp01(an.density);
+}
+
+static void update_sections(void) {
+  double v[3], d = 0, threshold = 0.25 * pow(1.3, -sens);
+  int i;
+  if (an.level < 1e-4) return;              /* no sections in silence */
+  v[0] = an.intensity; v[1] = an.density; v[2] = an.brightness;
+  if (!means_started) {
+    for (i = 0; i < 3; i++) short_m[i] = long_m[i] = v[i];
+    means_started = 1;
+    last_section = hop_no;
+  }
+  for (i = 0; i < 3; i++) {
+    short_m[i] += (v[i] - short_m[i]) * coef(4.0);
+    long_m[i] += (v[i] - long_m[i]) * coef(30.0);
+    d += (short_m[i] - long_m[i]) * (short_m[i] - long_m[i]);
+  }
+  d = sqrt(d);
+  if (d <= threshold) { over_since = -1; return; }
+  if (over_since < 0) over_since = hop_no;
+  if ((hop_no - over_since) * HOP >= 2 * rate &&
+      (hop_no - last_section) * HOP >= 20 * rate) {
+    an.section = 1;
+    last_section = hop_no;
+    over_since = -1;
+    for (i = 0; i < 3; i++) long_m[i] = short_m[i];
+  }
+}
+
+static void aubio_hop(const float *h) {
+  int i, onset = 0;
+  if (!in_v) return;
+  hop_no++;
+  for (i = 0; i < HOP; i++) in_v->data[i] = h[i];
+  if (onset_o) {
+    aubio_onset_set_threshold(onset_o, onset_threshold());
+    aubio_onset_do(onset_o, in_v, onset_v);
+    if (onset_v->data[0] != 0) { onset = 1; an.onset = 1; }
+  }
+  update_density(onset);
+  if (notes_o) {
+    aubio_notes_do(notes_o, in_v, notes_v);
+    if (notes_v->data[0] > 0 && an.n_notes < AN_MAX_NOTES) {
+      an.notes[an.n_notes].pitch = clamp01((notes_v->data[0] - 36.0) / 60.0);
+      an.notes[an.n_notes].vel = clamp01(notes_v->data[1] / 127.0);
+      an.n_notes++;
+    }
+  }
+  if (pitch_o) {
+    aubio_pitch_do(pitch_o, in_v, pitch_v);
+    if (aubio_pitch_get_confidence(pitch_o) > 0.6 && pitch_v->data[0] > 0) {
+      double p = clamp01((pitch_v->data[0] - 36.0) / 60.0);
+      an.pitch += (p - an.pitch) * coef(0.2);
+      an.pitch = clamp01(an.pitch);
+    }
+  }
+  update_sections();
+}
+#endif

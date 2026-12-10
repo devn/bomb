@@ -20,6 +20,15 @@ CFLAGS  += -Wall -Wno-implicit-int -Wno-implicit-function-declaration \
            -Wno-unknown-pragmas -Wno-main-return-type
 LDLIBS  += $(SDL_LIBS) -lm
 
+# aubio (optional): note, onset and pitch detection for listen mode
+PKG_CONFIG ?= pkg-config
+ifeq ($(shell $(PKG_CONFIG) --exists aubio 2>/dev/null && echo yes),yes)
+AUBIO_CFLAGS := -DHAVE_AUBIO $(shell $(PKG_CONFIG) --cflags aubio)
+AUBIO_LIBS   := $(shell $(PKG_CONFIG) --libs aubio)
+endif
+CFLAGS += $(AUBIO_CFLAGS)
+LDLIBS += $(AUBIO_LIBS)
+
 SRCS = bomb.c sdl.c sdl_audio.c glyphs.c analysis.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
        image.c image_rule.c image_seq.c libifs.c match.c quad.c rd.c rotor.c \
        rug.c rug_multi.c rug_rug.c shade.c slip.c sound.c static.c wave.c zio.c
@@ -46,7 +55,7 @@ bomb: $(OBJS) $(wildcard Info.plist)
 $(OBJS): defs.h bomb.h sdl_bomb.h
 
 clean:
-	rm -f bomb *.o
+	rm -rf bomb *.o tests/test_analysis tests/test_analysis_fast tests/test_patch tests/test_dest tests/*.dSYM
 
 .PHONY: clean
 
@@ -54,10 +63,15 @@ clean:
 TEST_CFLAGS = -std=gnu89 -fwrapv -O1 -g -Wall -Wno-unused-function -I. $(AUBIO_CFLAGS)
 TESTS = tests/test_analysis
 
-tests/test_analysis: tests/test_analysis.c tests/siggen.h analysis.c analysis.h
-	$(CC) $(TEST_CFLAGS) -o $@ tests/test_analysis.c analysis.c $(AUBIO_LIBS) -lm
+# timing is measured on an optimised build without the sanitizers
+tests/test_analysis_fast: tests/test_analysis.c tests/siggen.h analysis.c analysis.h
+	$(CC) $(TEST_CFLAGS) -O2 -o $@ tests/test_analysis.c analysis.c $(AUBIO_LIBS) -lm
 
-test: $(TESTS)
+tests/test_analysis: tests/test_analysis.c tests/siggen.h analysis.c analysis.h
+	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_analysis.c analysis.c $(AUBIO_LIBS) -lm
+
+test: $(TESTS) $(if $(AUBIO_LIBS),tests/test_analysis_fast)
 	@for t in $(TESTS); do echo "== $$t"; ./$$t || exit 1; done
+	@if [ -n "$(AUBIO_LIBS)" ]; then ./tests/test_analysis_fast timing || exit 1; fi
 
 .PHONY: test
