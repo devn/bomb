@@ -38,13 +38,35 @@ void scope_next(void) {
 static unsigned char *pb;
 static int pstride, idx_base = 0, idx_run = 0;
 
-/* writes the next palette index along the shape, 2 pixels thick */
+/* the shape pulses: a beat or a strong hit lights it, and it fades in
+   about a third of a second, so between hits the view melts what's left */
+static double pulse = 0;
+static int blend256 = 0;                /* how far a dot pulls toward its index */
+
+void scope_listen(const analysis_t *a, double dt) {
+  if (a->beat) pulse = 1.0;
+  else if (a->onset && pulse < 0.6) pulse = 0.6;
+  pulse *= exp(-dt / 0.3);
+}
+
+/* pulls the pixel toward v the short way round the palette, so the shape
+   tints the pattern rather than covering it */
+static void mix(unsigned char *p, int v) {
+  int d = v - *p;
+  if (d > 128) d -= 256; else if (d < -128) d += 256;
+  v = (*p + ((d * blend256) >> 8)) & 255;
+  *p = (unsigned char) (v ? v : 1);
+}
+
+/* the next palette index along the shape; thicker on a strong pulse */
 static void dot(int x, int y) {
   int v = 1 + ((idx_base + (idx_run++ >> 1)) % 255);   /* never 0 */
   if (x < 0 || y < 0 || x >= 319 || y >= 199) return;
-  pb[y * pstride + x] = (unsigned char) v;
-  pb[y * pstride + x + 1] = (unsigned char) v;
-  pb[(y + 1) * pstride + x] = (unsigned char) v;
+  mix(pb + y * pstride + x, v);
+  if (pulse > 0.55) {
+    mix(pb + y * pstride + x + 1, v);
+    mix(pb + (y + 1) * pstride + x, v);
+  }
 }
 
 static void line(double x0, double y0, double x1, double y1) {
@@ -79,8 +101,9 @@ void scope_auto(const analysis_t *a) {
 void scope_draw(unsigned char *buf, int stride, int heard) {
   int i;
   float m = 0;
-  if (style == SC_OFF || !heard) return;
+  if (style == SC_OFF || !heard || pulse < 0.08) return;
   pb = buf; pstride = stride;
+  blend256 = (int) (256 * (0.25 + 0.6 * pulse));
   {
     /* the colours run along the shape, faster for faster music */
     float tempo = (float) analysis_get()->tempo;            /* 0..1 */

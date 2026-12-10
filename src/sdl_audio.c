@@ -542,6 +542,7 @@ void sdl_sound_frame(int frame) {
     tune_poll(fps);
     last_beat_count = sdl_beat_count;
   }
+  { void scope_listen(const analysis_t *a, double dt); scope_listen(analysis_get(), fps > 1 ? 1.0 / fps : 1.0 / 60); }
   analysis_clear_events();
 }
 
