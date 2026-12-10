@@ -95,6 +95,7 @@ variations:
   A  static       1
   F  fuse         4
   G  quad         1
+  F2 iris         1
 
 
 The lower row of keys (zxcvbn) randomize
@@ -331,27 +332,47 @@ in listen mode.
 
 In listen mode:
 
-  loudness  speed, and how bright
-            and colorful it gets
+  loudness  how bright and colorful
+            it gets; judged against
+            the song's own recent
+            level, so a loudly
+            mastered quiet song
+            still reads as quiet
+  tempo     how fast the patterns
+            move
+  drums     beats and hits splash
+            ink and flash softly;
+            beats come from the
+            drums only (BTrack), not
+            the keys or bass line
   busyness  fine detail when the
             playing is dense
   tone      warm colors for dark
             sounds, cool for bright
-  notes     ink splashes; low notes
-            land low, high notes high
   sections  when the music changes
             character, the colors
             change (and in auto mode
             the organ too)
+  silence   after half a second of
+            quiet everything rests:
+            neutral colors, slow,
+            no flashes
+
+Static (A) follows the music too in
+listen mode: dark when quiet, denser
+as it gets louder, a lift on beats.
 
 The left and right arrow keys set the
 sensitivity, -5 to +5: how strongly
 the sound mode reacts, and how easily
-a sound counts as a note.  Control-F's
+a sound counts as a note.  In listen
+mode and patch files 0 is the calmer
+middle of the range.  Control-F's
 third line shows loudness (int),
 busyness (den), tone (bri), pitch
-(pit), a star on each note, and the
-sensitivity.
+(pit), a star on each note, the
+sensitivity, the warp style and the
+sound shape.
 
 ^T is tap tempo: tap it along with the
 music.  With no sound input, the colors
@@ -376,20 +397,143 @@ or sqrt; smooth is seconds (0-30);
   section change 1.0
 
 Sources, all 0 to 1: level intensity
-density brightness pitch bass mid high.
-Events: note onset beat section.  A
-note route can add min=0.6 to skip
-quiet notes.
+density brightness pitch bass mid high
+tempo, bass_rel mid_rel high_rel (each
+band against its own last second or
+so: 0.5 is usual, 1 is twice as loud),
+and always (a steady 1).  Events: note
+onset beat section.  A note route can
+add min=0.6 to skip quiet notes.
 
 Destinations: speed cycle pen texture
 (added up), bright sat (dim as the
 source falls), tint (warm below 0.5,
-cool above).  Event destinations:
-splash flash imprint change.
+cool above).  The warp layer: zoom,
+rot (turns one way below 0.5, the
+other above), warp (wobble) and echo
+(how much of the trail shows).  Event
+destinations: splash flash imprint
+change.
+
+A line [NAME] starts a section for one
+view (names as in -tune's status, eg
+[rug] or [iris]).  Routes before the
+first section apply to every view; a
+route in a section replaces the shared
+route with the same source and
+destination, and amount 0 turns it off
+for that view.  rate N in a section
+sets that view's steps per second.
+
+  [static]
+  echo 0
+  rate 20
 
 Run bomb -patch FILE.  Bomb reloads
 the file whenever it changes, so you
 can tune it while it plays.
+
+
+
+     >>>>> the look <<<<<
+
+These work in every view, on top of
+whatever the organs are doing:
+
+  F2  iris
+  F3  warp style
+  F4  sound shape
+  F5  smooth / pixels
+  F6  vote up
+  F7  vote down
+
+Iris (F2) is a kaleidoscope tunnel
+drawn at high resolution.  Notes and
+drum hits drop sparks and rings that
+stream outward; loudness sets how fast
+you fall, tone the twist, busyness the
+number of folds.  Every 16 beats it
+picks a new scene.  Any other view key
+leaves it.
+
+F3 cycles the warp styles: none,
+smear, flow, liquid and spiral.  Each
+feeds the picture back into itself,
+zoomed, turned or rippled, so the
+patterns leave trails.  In auto mode
+bomb picks one at musical moments (a
+new section, a drop, the end of a
+phrase) to suit what is playing; in
+silence the warp fades away.
+
+F4 cycles the sound shapes: off, line,
+circle, bars and ring.  The waveform
+or spectrum is drawn into the picture
+in the palette's colors, so the
+organs melt it.  It lights up on
+beats and hits, and every so often
+fades in for a while and out again.
+Auto mode picks shapes too.
+
+F5 switches between pixels (the
+original 320x200 look) and smooth: the
+same patterns shown at high
+resolution, with sharp contours.  The
+organs still run at 320x200.  Start
+in it with -smooth.
+
+When the view changes, the old one
+melts into the new one along the new
+view's shapes.  -blend SECS sets the
+average length (default 1.8; 0 cuts
+straight over).
+
+The organs step 30 times a second
+whatever the frame rate.  -steprate N
+changes it (0 = every frame, as on
+the original machines).
+
+
+
+     >>>>> votes <<<<<
+
+F6 votes up what's on screen, F7
+votes it down.  Each vote adds a line
+to bomb-votes.jsonl in the current
+directory: the view, palette, the
+organ's settings, warp style, sound
+shape, sensitivity, and what bomb
+hears (tempo, loudness, busyness,
+tone).  Vote across different kinds
+of music, then compare the liked and
+disliked moments to find settings
+that work.
+
+
+
+     >>>>> tuning <<<<<
+
+bomb -tune holds one view at a time
+for setting how fast each moves:
+
+  \      music type: slow, medium,
+         intense
+  [ ]    slower / faster
+  RETURN keep this speed, next view
+  BKSP   previous view
+
+Speeds are kept in bomb-tune.txt and
+reused next time; each approval is
+logged to bomb-tune.log.
+
+While tuning, another program can
+drive bomb by appending commands to
+bomb-ctl, one per line; bomb writes
+what is on screen to bomb-status
+twice a second.  Commands: view NAME,
+rate N, music TYPE, set FIELD N,
+key C, auto on|off, patch FILE,
+say TEXT, approve NOTE.
 
 
 

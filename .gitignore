@@ -9,3 +9,4 @@ src/bomb-tune.log
 src/bomb-ctl
 src/bomb-status
 src/btrack/*.o
+src/bomb-votes.jsonl

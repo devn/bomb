@@ -525,6 +525,9 @@ static void pump_events(void) {
       } else if (s == SDLK_TAB) {
         word_entry = 1;         /* type a word to use as a glyph */
         word_buf[0] = 0;
+      } else if (s == SDLK_F6 || s == SDLK_F7) {
+        void tune_vote(int up);
+        tune_vote(s == SDLK_F6);
       } else if (s == SDLK_F5) {
         sdl_toggle_smooth();
       } else if (s == SDLK_F4) {

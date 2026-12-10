@@ -20,6 +20,7 @@
 #include "bomb.h"
 #include "analysis.h"
 #include "tune.h"
+#include "patch.h"
 #include <SDL.h>
 
 #define NVIEWS (rule_iris + 1)
@@ -371,4 +372,52 @@ void tune_poll(double fps) {
     command(line, fps);
   }
   fclose(f);
+}
+
+/* ---- votes (F6 up, F7 down, in any mode) ------------------------------
+   each vote appends one JSON line to bomb-votes.jsonl: what's on screen
+   and what bomb hears, so votes can be compared later */
+
+extern cmap_t cmap;
+extern patch_t *sound_patch;
+extern int sound_sens, sound_gain, sdl_smooth, camera_active, word_active;
+extern double tempo_bpm;
+const char *warp_style_name(void);
+const char *scope_name(void);
+void sdl_message(const char *fmt, ...);
+
+void tune_vote(int up) {
+  const analysis_t *a = analysis_get();
+  const char *view = rule.rule >= 0 && rule.rule < NVIEWS ? view_names[rule.rule] : "?";
+  double bpm = analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
+  char when[32];
+  time_t t = time(0);
+  FILE *f = fopen("bomb-votes.jsonl", "a");
+  strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%S", localtime(&t));
+  if (!f) { sdl_message("can't write bomb-votes.jsonl"); return; }
+  fprintf(f, "{\"time\":\"%s\",\"vote\":%d,\"view\":\"%s\",\"rule\":%d,"
+          "\"sound\":\"%s\",\"warp\":\"%s\",\"shape\":\"%s\",\"smooth\":%d,"
+          "\"sens\":%d,\"gain\":%d,\"camera\":%d,\"word\":%d,",
+          when, up ? 1 : -1, view, rule.rule,
+          sound_patch ? sound_patch->name : "classic", warp_style_name(),
+          scope_name(), sdl_smooth, sound_sens, sound_gain, camera_active,
+          word_active);
+  fprintf(f, "\"cmap\":%d,\"cmap_index\":%d,\"speed\":%d,\"mask\":%d,"
+          "\"remap\":%d,\"floor\":%d,\"drift\":%d,\"drift_speed\":%d,"
+          "\"brain\":%d,\"brain_shift\":%d,\"cycle_bkg\":%d,\"bsize\":%d,"
+          "\"speed_base\":%d,\"speed_beat_speed\":%d,\"speed_beat_size\":%d,"
+          "\"fastflip_rate\":%d,\"steps_per_s\":%.1f,",
+          cmap.cmap, cmap.index, rule.speed, rule.mask, rule.remap,
+          rule.floor, rule.drift, rule.drift_speed, rule.brain,
+          rule.brain_shift, rule.cycle_bkg, rule.bsize, rule.speed_base,
+          rule.speed_beat_speed, rule.speed_beat_size, rule.fastflip_rate,
+          view_rate());
+  fprintf(f, "\"bpm\":%.0f,\"intensity\":%.2f,\"density\":%.2f,"
+          "\"brightness\":%.2f,\"level\":%.2f,\"bass_rel\":%.2f,"
+          "\"mid_rel\":%.2f,\"high_rel\":%.2f}\n",
+          bpm, a->intensity, a->density, a->brightness, a->level,
+          a->bass_rel, a->mid_rel, a->high_rel);
+  fclose(f);
+  sdl_message("%s: %s, warp %s, shape %s", up ? "voted up" : "voted down",
+              view, warp_style_name(), scope_name());
 }
