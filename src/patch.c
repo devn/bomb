@@ -1,0 +1,220 @@
+/*
+    patch.c: sound patches.  A patch is a list of routes, each taking an
+    analysis source (analysis.c) to a bomb destination (sound_dest.c)
+    with an amount, a curve and a smoothing time.  Patches are built in
+    or read from a text file, one route per line:
+
+        source dest amount [curve [smooth]] [min=X]
+
+    This program is free software; you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation; either version 2 of the License, or
+    (at your option) any later version.
+*/
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include "patch.h"
+
+static const char *src_names[SRC_N] = {
+  "level", "intensity", "density", "brightness", "pitch",
+  "bass", "mid", "high", "note", "onset", "beat", "section" };
+static const char *dest_names[D_N] = {
+  "speed", "bright", "sat", "tint", "cycle", "pen", "texture",
+  "splash", "flash", "imprint", "change" };
+static const char *curve_names[3] = { "lin", "sq", "sqrt" };
+
+static int is_event_src(int s) { return s >= SRC_NOTE; }
+static int is_event_dest(int d) { return d >= D_SPLASH; }
+
+static int lookup(const char *w, const char **names, int n) {
+  int i;
+  for (i = 0; i < n; i++) if (!strcmp(w, names[i])) return i;
+  return -1;
+}
+
+static void note_err(char *err, int errlen, int *bad, int line,
+                     const char *what) {
+  if (!*bad && err && errlen > 0)
+    snprintf(err, errlen, "line %d: %s", line, what);
+  (*bad)++;
+}
+
+/* parses one line into r; returns NULL if fine, else what's wrong.
+   a blank line sets r->dest to -1 */
+static const char *parse_line(char *s, route_t *r) {
+  char *tok[8], *end;
+  int n = 0, i;
+  double v;
+  for (tok[n] = strtok(s, " \t"); tok[n] && n < 7; tok[++n] = strtok(0, " \t"))
+    ;
+  memset(r, 0, sizeof(*r));
+  if (n == 0) { r->dest = -1; return 0; }
+  if (n < 3) return "need: source dest amount";
+  if ((r->src = lookup(tok[0], src_names, SRC_N)) < 0) return "unknown source";
+  if ((r->dest = lookup(tok[1], dest_names, D_N)) < 0)
+    return "unknown destination";
+  if (is_event_src(r->src) != is_event_dest(r->dest))
+    return is_event_src(r->src) ? "an event source needs splash, flash, "
+                                  "imprint or change"
+                                : "splash, flash, imprint and change need an "
+                                  "event source";
+  r->amount = strtod(tok[2], &end);
+  if (*end || r->amount < -1 || r->amount > 1)
+    return "amount must be -1 to 1";
+  for (i = 3; i < n; i++) {
+    if (!strncmp(tok[i], "min=", 4)) {
+      v = strtod(tok[i] + 4, &end);
+      if (*end || v < 0 || v > 1) return "min must be 0 to 1";
+      r->min = v;
+    } else if (i == 3) {
+      if ((r->curve = lookup(tok[i], curve_names, 3)) < 0)
+        return "curve must be lin, sq or sqrt";
+    } else if (i == 4) {
+      v = strtod(tok[i], &end);
+      if (*end || v < 0 || v > 30) return "smoothing must be 0 to 30 seconds";
+      r->smooth = v;
+    } else
+      return "too many words";
+  }
+  return 0;
+}
+
+int patch_parse(const char *text, const char *name, patch_t *p,
+                char *err, int errlen) {
+  char line[256];
+  int bad = 0, lineno = 0;
+  const char *s = text, *e;
+  memset(p, 0, sizeof(*p));
+  snprintf(p->name, sizeof(p->name), "%s", name ? name : "patch");
+  if (err && errlen > 0) err[0] = 0;
+  while (s && *s) {
+    route_t r;
+    const char *why;
+    size_t len;
+    char *hash;
+    e = strchr(s, '\n');
+    len = e ? (size_t) (e - s) : strlen(s);
+    lineno++;
+    if (len >= sizeof(line)) len = sizeof(line) - 1;
+    memcpy(line, s, len);
+    line[len] = 0;
+    s = e ? e + 1 : 0;
+    if ((hash = strchr(line, '#'))) *hash = 0;
+    if ((hash = strchr(line, '\r'))) *hash = 0;
+    why = parse_line(line, &r);
+    if (why) { note_err(err, errlen, &bad, lineno, why); continue; }
+    if (r.dest < 0) continue;                                  /* blank */
+    if (p->n == PATCH_MAX_ROUTES) {
+      note_err(err, errlen, &bad, lineno, "too many routes (32 at most)");
+      continue;
+    }
+    p->r[p->n++] = r;
+  }
+  return bad;
+}
+
+static const char *builtin_bands =
+  "beat flash 1.0\n"
+  "beat imprint 0.6\n"
+  "mid cycle 1.0 lin 0\n"
+  "high pen 1.0 lin 0\n";
+
+static const char *builtin_listen =
+  "intensity  speed   0.8 sq  1.5\n"
+  "intensity  bright  0.6 lin 2\n"
+  "intensity  sat     0.5 lin 2\n"
+  "brightness tint    1.0 lin 3\n"
+  "density    texture 0.7 lin 1\n"
+  "note       splash  0.9\n"
+  "note       imprint 0.8 min=0.6\n"
+  "section    imprint 1.0\n"
+  "section    change  1.0\n";
+
+int patch_builtin(const char *name, patch_t *p) {
+  char err[100];
+  if (!strcmp(name, "classic")) return patch_parse("", name, p, err, 100) == 0;
+  if (!strcmp(name, "bands"))
+    return patch_parse(builtin_bands, name, p, err, 100) == 0;
+  if (!strcmp(name, "listen"))
+    return patch_parse(builtin_listen, name, p, err, 100) == 0;
+  return 0;
+}
+
+int patch_has_dest(const patch_t *p, int dest) {
+  int i;
+  for (i = 0; i < p->n; i++) if (p->r[i].dest == dest) return 1;
+  return 0;
+}
+
+void patch_reset(patch_t *p) {
+  int i;
+  for (i = 0; i < p->n; i++) p->r[i].state = 0;
+}
+
+static double source_value(const analysis_t *a, int src) {
+  switch (src) {
+  case SRC_LEVEL: return a->level;
+  case SRC_INTENSITY: return a->intensity;
+  case SRC_DENSITY: return a->density;
+  case SRC_BRIGHTNESS: return a->brightness;
+  case SRC_PITCH: return a->pitch;
+  case SRC_BASS: return a->bass;
+  case SRC_MID: return a->mid;
+  case SRC_HIGH: return a->high;
+  }
+  return 0;
+}
+
+static double curve(int c, double x) {
+  if (x < 0) x = 0;
+  if (c == CURVE_SQ) return x * x;
+  if (c == CURVE_SQRT) return sqrt(x);
+  return x;
+}
+
+static double clamp(double v, double lo, double hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+static void fire(patch_out_t *o, int dest, double strength, double pitch) {
+  if (o->nfire >= PATCH_MAX_FIRE) return;
+  o->fire[o->nfire].dest = dest;
+  o->fire[o->nfire].strength = clamp(strength, 0, 1);
+  o->fire[o->nfire].pitch = pitch;
+  o->nfire++;
+}
+
+void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
+                patch_out_t *o) {
+  double scale = pow(1.3, sens);
+  int i, k;
+  memset(o, 0, sizeof(*o));
+  for (i = 0; i < p->n; i++) {
+    route_t *r = &p->r[i];
+    double amt = r->amount * scale;
+    if (!is_event_src(r->src)) {
+      double target = curve(r->curve, source_value(a, r->src));
+      if (r->smooth > 0)
+        r->state += (target - r->state) * (1 - exp(-dt / r->smooth));
+      else
+        r->state = target;
+      o->cont[r->dest] += amt * r->state;
+      o->has[r->dest] = 1;
+      continue;
+    }
+    switch (r->src) {
+    case SRC_NOTE:
+      for (k = 0; k < a->n_notes; k++)
+        if (a->notes[k].vel >= r->min)
+          fire(o, r->dest, amt * a->notes[k].vel, a->notes[k].pitch);
+      break;
+    case SRC_ONSET: if (a->onset) fire(o, r->dest, amt, a->pitch); break;
+    case SRC_BEAT: if (a->beat) fire(o, r->dest, amt, a->pitch); break;
+    case SRC_SECTION: if (a->section) fire(o, r->dest, amt, a->pitch); break;
+    }
+  }
+  for (i = 0; i < D_N; i++) o->cont[i] = clamp(o->cont[i], -1, 1);
+}

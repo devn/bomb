@@ -29,7 +29,7 @@ endif
 CFLAGS += $(AUBIO_CFLAGS)
 LDLIBS += $(AUBIO_LIBS)
 
-SRCS = bomb.c sdl.c sdl_audio.c glyphs.c analysis.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
+SRCS = bomb.c sdl.c sdl_audio.c glyphs.c analysis.c patch.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
        image.c image_rule.c image_seq.c libifs.c match.c quad.c rd.c rotor.c \
        rug.c rug_multi.c rug_rug.c shade.c slip.c sound.c static.c wave.c zio.c
 OBJS = $(SRCS:.c=.o)
@@ -61,7 +61,7 @@ clean:
 
 # unit tests: plain C programs, no SDL
 TEST_CFLAGS = -std=gnu89 -fwrapv -O1 -g -Wall -Wno-unused-function -I. $(AUBIO_CFLAGS)
-TESTS = tests/test_analysis
+TESTS = tests/test_analysis tests/test_patch
 
 # timing is measured on an optimised build without the sanitizers
 tests/test_analysis_fast: tests/test_analysis.c tests/siggen.h analysis.c analysis.h
@@ -69,6 +69,9 @@ tests/test_analysis_fast: tests/test_analysis.c tests/siggen.h analysis.c analys
 
 tests/test_analysis: tests/test_analysis.c tests/siggen.h analysis.c analysis.h
 	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_analysis.c analysis.c $(AUBIO_LIBS) -lm
+
+tests/test_patch: tests/test_patch.c patch.c patch.h analysis.h
+	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_patch.c patch.c -lm
 
 test: $(TESTS) $(if $(AUBIO_LIBS),tests/test_analysis_fast)
 	@for t in $(TESTS); do echo "== $$t"; ./$$t || exit 1; done
