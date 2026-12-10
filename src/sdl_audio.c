@@ -17,13 +17,26 @@
 #include <SDL.h>
 #include "sdl_bomb.h"
 #include "analysis.h"
+#include "patch.h"
 
 char *sdl_sound_device = NULL;  /* -sounddev: substring of input device name */
 
 int sound_gain = 0;
 int sound_level, max_power, min_power;
 int band_level[3];
-int bands_enabled = 1;
+/* sound patches: NULL is classic (Draves's loudness path) */
+static patch_t p_bands, p_listen;
+static int patches_ready = 0;
+patch_t *sound_patch = &p_bands;
+int patch_speed_active = 0;     /* the patch drives speed (get_beat) */
+int patch_speed_value = 0;      /* 0..60, as loud beats give */
+
+static void ensure_patches(void) {
+  if (patches_ready) return;
+  patch_builtin("bands", &p_bands);
+  patch_builtin("listen", &p_listen);
+  patches_ready = 1;
+}
 double tempo_bpm = 0;
 int tempo_from_taps = 0;
 int sdl_beat_count = 0;         /* counts beats, heard or tapped */
@@ -254,10 +267,46 @@ void sdl_tap_tempo(void) {
     sdl_message("tap tempo: keep tapping");
 }
 
-void sdl_toggle_bands(void) {
-  bands_enabled = !bands_enabled;
-  sdl_message(bands_enabled ? "sound: bass, mid and high bands"
-                            : "sound: classic loudness");
+void sound_dest_reset(void);
+void sound_dest_apply(const patch_out_t *o, double dt);
+
+static void set_patch(patch_t *p) {
+  ensure_patches();
+  sound_patch = p;
+  if (p) patch_reset(p);
+  sound_dest_reset();
+  patch_speed_active = p && patch_has_dest(p, D_SPEED);
+  patch_speed_value = 0;
+}
+
+const char *sound_patch_name(void) {
+  return sound_patch ? sound_patch->name : "classic";
+}
+
+/* ^B: classic -> bands -> listen -> classic */
+void sound_cycle_patch(void) {
+  ensure_patches();
+  if (!sound_patch) set_patch(&p_bands);
+  else if (sound_patch == &p_bands) {
+    if (analysis_has_aubio()) set_patch(&p_listen);
+    else {
+      sdl_message("listen mode needs aubio");
+      set_patch(0);
+      return;
+    }
+  } else set_patch(0);
+  sdl_message("sound: %s", sound_patch_name());
+}
+
+void sound_start_listen(void) { ensure_patches(); set_patch(&p_listen); }
+
+int patch_imprint_mode(void) {   /* 0 classic, 1 patch imprints, 2 patch without */
+  if (!sound_patch) return 0;
+  return patch_has_dest(sound_patch, D_IMPRINT) ? 1 : 2;
+}
+
+int patch_change_active(void) {
+  return sound_patch && patch_has_dest(sound_patch, D_CHANGE);
 }
 
 /* ---- the level bomb uses ------------------------------------------- */
@@ -315,7 +364,7 @@ int get_sound() {
   samples_total += n;
   detect_beat(bands[BAND_BASS], samples_total * 1000.0 / SND_RATE);
 
-  level = (int) (bands_enabled ? 2.0 * bands[BAND_BASS] : broad);
+  level = (int) (sound_patch == &p_bands ? 2.0 * bands[BAND_BASS] : broad);
   power_history[power_index++] = level;
   if (power_history_len == power_index) power_index = 0;
   max_power = 0;
@@ -344,29 +393,6 @@ static void beat_effect(void) {
   /* bomb's step_cmap() then fades the palette back */
 }
 
-/* mids: slide the palette by up to 8 entries; step_cmap() pulls it back,
-   so the colours shimmer with the mids */
-static void mid_effect(int amount) {
-  int tmp[256 * 3], i, k = amount / 12;
-  if (k <= 0) return;
-  memcpy(tmp, current_cmap, sizeof(tmp));
-  for (i = 1; i < 255; i++) {
-    int j = 1 + (i - 1 + k) % 254;
-    current_cmap[3*i]   = tmp[3*j];
-    current_cmap[3*i+1] = tmp[3*j+1];
-    current_cmap[3*i+2] = tmp[3*j+2];
-  }
-}
-
-/* highs: widen the pen in the flame (rotor) mode, around its own size */
-static void high_effect(int amount) {
-  static int base = -1, written = -1;
-  if (rule.rule != rule_rotorug) { base = -1; return; }
-  if (base < 0 || rule.bsize != written) base = rule.bsize;  /* changed elsewhere */
-  written = base + base * amount / 50;
-  rule.bsize = written;
-}
-
 int sound_sens = 0;      /* -5..5: how strongly sound patches react */
 
 void sound_adjust_sens(int delta) {
@@ -377,6 +403,7 @@ void sound_adjust_sens(int delta) {
   sdl_message("sensitivity %+d", sound_sens);
 }
 
+extern double fps;
 int sdl_note_glow = 0;   /* frames left to show a note on the ^F line */
 
 void sdl_sound_frame(int frame) {
@@ -385,21 +412,30 @@ void sdl_sound_frame(int frame) {
   else if (sdl_note_glow > 0) sdl_note_glow--;
   int audio_beats = sound_present && now - last_audio_beat_ticks < 2000;
 
+  ensure_patches();
   if (beat_pending) sdl_beat_count++;
-  if (sound_present && bands_enabled) {
-    if (beat_pending) beat_effect();
-    mid_effect(band_level[BAND_MID]);
-    high_effect(band_level[BAND_HIGH]);
-  }
   beat_pending = 0;
 
-  /* tapped tempo keeps pulsing while the sound input gives no beats */
+  /* tapped tempo keeps pulsing while the sound input gives no beats.
+     in classic it flashes directly; with a patch it's a beat source */
   if (tempo_from_taps && tempo_bpm > 0 && !audio_beats) {
     Uint32 period = (Uint32) (60000.0 / tempo_bpm);
     if (now - tap_phase_ms >= period) {
       tap_phase_ms += period * ((now - tap_phase_ms) / period);
       sdl_beat_count++;
-      beat_effect();
+      if (sound_patch) analysis_note_beat();
+      else beat_effect();
+    }
+  }
+
+  if (sound_patch) {
+    patch_out_t out;
+    double dt = fps > 1 ? 1.0 / fps : 1.0 / 60;
+    patch_eval(sound_patch, analysis_get(), sound_sens, dt, &out);
+    sound_dest_apply(&out, dt);
+    if (out.has[D_SPEED]) {
+      patch_speed_value = (int) (60 * out.cont[D_SPEED] + 0.5);
+      if (patch_speed_value < 0) patch_speed_value = 0;
     }
   }
   analysis_clear_events();

@@ -1692,6 +1692,38 @@ void step_rule_rug_multi(int frame, rule_t *p, image8_t *fb);
 void step_rule_rd(int frame, rule_t *p, image8_t *fb);
 void step_rule_rd2(int frame, rule_t *p, image8_t *fb);
 
+#if sdl_bomb
+/* sound patches with a change route (listen mode) change the look when the
+   music changes character.  under manual control only the palette changes,
+   so the performer's mode stays; in auto mode the mode can change too, and
+   bomb's timed changes wait, except as a safety net after 3 minutes. */
+int patch_change_active(void);
+static time_t last_look_change = 0;
+
+void sound_section_change(void) {
+   last_look_change = time(0);
+   if (auto_mode) {
+      distrib(distrib_new | rule_lock, &rule, 0, 0);
+      if (R%2) {
+	 distrib(distrib_new, 0, &cmap, 0);
+	 fade2cmap(&cmap);
+      }
+   } else {
+      distrib(distrib_new, 0, &cmap, 0);
+      fade2cmap(&cmap);
+   }
+}
+
+/* may bomb's own timed changes run now? */
+static int timed_changes_allowed(void) {
+   if (!patch_change_active() || !auto_mode) return 1;
+   if (!last_look_change) last_look_change = time(0);
+   return time(0) - last_look_change >= 180;
+}
+#else
+static int timed_changes_allowed(void) { return 1; }
+#endif
+
 int self_play_enabled = !use_guile;
 
 void self_play() {
@@ -1699,7 +1731,12 @@ void self_play() {
   if (!self_play_enabled)
     return;
 
+      if (0 >= timer && !timed_changes_allowed())
+	 timer = 100;             /* listen mode: sections change the look */
       if (0 >= timer) {
+#if sdl_bomb
+	 last_look_change = time(0);
+#endif
 	 auto_mode = 1;
 	 if (pop_back) {
 	    rule.rule = back_to;
@@ -1853,7 +1890,7 @@ void self_play() {
       }
 
       if (auto_mode && !(R%500)) image_dst = !image_dst;
-      if (auto_mode && !(frame%1000)) {
+      if (auto_mode && !(frame%1000) && timed_changes_allowed()) {
 	 rule.seq[0] = R;
 	 seq_start(rule.seq);
       }
@@ -3136,6 +3173,10 @@ char *endptr;
        argc--, argv++;
        sdl_sound_device = *argv;
      }
+     else if (strcmp(*argv, "-listen") == 0) {
+       if (analysis_has_aubio()) sound_start_listen();
+       else fprintf(stderr, "listen mode needs aubio; starting in bands\n");
+     }
      else if (strcmp(*argv, "-camera") == 0 && argc > 1) {
        argc--, argv++;
        sdl_camera_device = *argv;
@@ -3250,6 +3291,9 @@ char *endptr;
 	       "\n"
 	       "  -sounddev name   audio input to listen to (part of the device\n"
 	       "                   name, e.g. -sounddev webcam).  default: system input.\n"
+	       "\n"
+	       "  -listen          start in listen mode: bomb follows the dynamics,\n"
+	       "                   tone and notes of any music (^B cycles modes).\n"
 	       "\n"
 	       "  -camera name     camera for ^W (part of its name, e.g. -camera C920).\n"
 	       "                   default: the system's default camera.\n"

@@ -53,8 +53,17 @@ static double rec_low_rec_low_pass(double x) {
 }
 
 
+#if sdl_bomb
+extern int patch_speed_active, patch_speed_value;
+#endif
+
 int get_beat(int type) {
   double out, in = get_sound();
+#if sdl_bomb
+  /* a sound patch with a speed route drives speed directly, skipping the
+     ambient subtraction and the low-pass that would flatten slow changes */
+  if (patch_speed_active) return patch_speed_value;
+#endif
   switch (type) {
   case 0:
     out = in - rec_low_rec_low_pass(in);

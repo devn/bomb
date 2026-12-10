@@ -1,0 +1,199 @@
+/* tests for sound_dest.c, with stand-ins for bomb's state */
+#include "../defs.h"
+#include "../bomb.h"
+#include "../patch.h"
+#include <assert.h>
+
+/* ---- stand-ins ---- */
+rule_t rule;
+board_t board[2], board2[2];
+int dbuf = 0;
+image8_t fb;
+static unsigned char fbmem[320 * 200];
+int current_cmap[256 * 3];
+static int n_white, n_rotate, n_change, n_imprint;
+static double last_imprint;
+void pulse_cmap_white() { n_white++; }
+void pulse_cmap_rotate() { n_rotate++; }
+void sound_section_change(void) { n_change++; }
+void glyph_imprint(double s) { n_imprint++; last_imprint = s; }
+static int fake_sym = sym_one;
+int rule_symmetry(int r) { return fake_sym; }
+
+void sound_dest_apply(const patch_out_t *o, double dt);
+void sound_dest_reset(void);
+void sound_palette_filter(const int *in, int *out);
+
+static int orig[256 * 3];
+
+static void setup(void) {
+  int i;
+  memset(&rule, 0, sizeof(rule));
+  rule.rule = rule_rug;
+  rule.mask = 255;
+  memset(board, 0, sizeof(board));
+  memset(board2, 0, sizeof(board2));
+  fb.p = fbmem; fb.stride = 320; fb.width = 320; fb.height = 200;
+  memset(fbmem, 0, sizeof(fbmem));
+  for (i = 0; i < 768; i++) orig[i] = current_cmap[i] = (i * 37) & 255;
+  n_white = n_rotate = n_change = n_imprint = 0;
+  fake_sym = sym_one;
+  sound_dest_reset();
+}
+
+static void blank(patch_out_t *o) {
+  memset(o, 0, sizeof(*o));
+  o->cont[D_BRIGHT] = o->cont[D_SAT] = 1.0;
+  o->cont[D_TINT] = 0.5;
+}
+
+static void test_dest_palette_identity(void) {
+  int out[768], i;
+  patch_out_t o;
+  setup();
+  blank(&o);
+  sound_dest_apply(&o, 1.0 / 60);
+  sound_palette_filter(current_cmap, out);
+  for (i = 0; i < 768; i++) assert(out[i] == current_cmap[i]);
+  puts("PASS test_dest_palette_identity");
+}
+
+static void test_dest_palette_no_accumulate(void) {
+  int once[768], out[768], i, k;
+  patch_out_t o;
+  setup();
+  blank(&o);
+  o.has[D_BRIGHT] = 1; o.cont[D_BRIGHT] = 0.5;
+  sound_dest_apply(&o, 1.0 / 60);
+  sound_palette_filter(current_cmap, once);
+  for (k = 0; k < 100; k++) sound_dest_apply(&o, 1.0 / 60);
+  sound_palette_filter(current_cmap, out);
+  for (i = 0; i < 768; i++) assert(out[i] == once[i]);
+  for (i = 0; i < 768; i++) assert(current_cmap[i] == orig[i]);  /* untouched */
+  /* entries 0 and 255 are left alone */
+  for (i = 0; i < 3; i++) assert(out[i] == current_cmap[i]);
+  for (i = 765; i < 768; i++) assert(out[i] == current_cmap[i]);
+  /* and the middle is dimmer */
+  assert(out[3 * 100] <= current_cmap[3 * 100]);
+  puts("PASS test_dest_palette_no_accumulate");
+}
+
+static void test_dest_reset_on_switch(void) {
+  int out[768], i;
+  patch_out_t o;
+  setup();
+  blank(&o);
+  o.has[D_TINT] = 1; o.cont[D_TINT] = 1.0;
+  o.has[D_SAT] = 1; o.cont[D_SAT] = 0.0;
+  sound_dest_apply(&o, 1.0 / 60);
+  sound_dest_reset();
+  sound_palette_filter(current_cmap, out);
+  for (i = 0; i < 768; i++) assert(out[i] == orig[i]);
+  puts("PASS test_dest_reset_on_switch");
+}
+
+/* a splash writes only inside the region the mode computes */
+static void splash_region(int sym, int w, int h) {
+  int k, x, y, outside = 0, inside = 0;
+  patch_out_t o;
+  setup();
+  fake_sym = sym;
+  if (sym == sym_tile4_stack2) rule.rule = rule_rd;
+  for (k = 0; k < 1000; k++) {
+    blank(&o);
+    o.nfire = 1;
+    o.fire[0].dest = D_SPLASH;
+    o.fire[0].strength = (k % 10) / 9.0;
+    o.fire[0].pitch = ((k * 7) % 11) / 10.0;
+    sound_dest_apply(&o, 0.05);
+  }
+  for (x = 0; x < XSIZE + 2; x++)
+    for (y = 0; y < YSIZE + 2; y++)
+      if (board[0][x][y]) {
+        if (x >= 1 && x <= w && y >= 1 && y <= h) inside++; else outside++;
+      }
+  printf("  splash sym %d: %d cells inside, %d outside\n", sym, inside, outside);
+  assert(inside > 0 && outside == 0);
+}
+
+static void test_dest_splash_bounds(void) {
+  splash_region(sym_one, XSIZE, YSIZE);
+  splash_region(sym_tile4, SMALL_XSIZE, SMALL_YSIZE);
+  splash_region(sym_mirror2, SMALL_XSIZE, YSIZE);
+  splash_region(sym_tile4_stack2, SMALL_XSIZE, SMALL_YSIZE);
+  puts("PASS test_dest_splash_bounds");
+}
+
+static void test_dest_splash_skips_board2_modes(void) {
+  int modes[] = { rule_rug_brain, rule_acidlife1, rule_acidlife2,
+                  rule_rug_anneal, rule_rug_anneal2 };
+  int m, x, y;
+  patch_out_t o;
+  for (m = 0; m < 5; m++) {
+    setup();
+    rule.rule = modes[m];
+    blank(&o);
+    o.nfire = 1; o.fire[0].dest = D_SPLASH;
+    o.fire[0].strength = 1; o.fire[0].pitch = 0.5;
+    sound_dest_apply(&o, 0.05);
+    o.nfire = 0; o.has[D_TEXTURE] = 1; o.cont[D_TEXTURE] = 1;
+    sound_dest_apply(&o, 0.05);
+    for (x = 0; x < XSIZE + 2; x++)
+      for (y = 0; y < YSIZE + 2; y++) assert(board[0][x][y] == 0);
+  }
+  puts("PASS test_dest_splash_skips_board2_modes");
+}
+
+static void test_dest_events_dispatch(void) {
+  patch_out_t o;
+  int k;
+  setup();
+  for (k = 0; k < 4; k++) {
+    blank(&o);
+    o.nfire = 1; o.fire[0].dest = D_FLASH; o.fire[0].strength = 1;
+    sound_dest_apply(&o, 0.05);
+  }
+  assert(n_white == 3 && n_rotate == 1);
+  blank(&o);
+  o.nfire = 2;
+  o.fire[0].dest = D_CHANGE; o.fire[0].strength = 1;
+  o.fire[1].dest = D_IMPRINT; o.fire[1].strength = 0.7;
+  sound_dest_apply(&o, 0.05);
+  assert(n_change == 1);
+  assert(n_imprint == 1 && fabs(last_imprint - 0.7) < 1e-9);
+  puts("PASS test_dest_events_dispatch");
+}
+
+/* cycle and pen behave exactly like the old bands effects */
+static void test_dest_cycle_pen_match_bands(void) {
+  patch_out_t o;
+  int before[768], i, k = 50 / 12;
+  setup();
+  memcpy(before, current_cmap, sizeof(before));
+  blank(&o);
+  o.has[D_CYCLE] = 1; o.cont[D_CYCLE] = 50 / 99.0;
+  sound_dest_apply(&o, 0.05);
+  for (i = 1; i < 255; i++) {
+    int j = 1 + (i - 1 + k) % 254;
+    assert(current_cmap[3*i] == before[3*j]);
+  }
+  setup();
+  rule.rule = rule_rotorug;
+  rule.bsize = 10;
+  blank(&o);
+  o.has[D_PEN] = 1; o.cont[D_PEN] = 25 / 99.0;
+  sound_dest_apply(&o, 0.05);
+  assert(rule.bsize == 10 + 10 * 25 / 50);
+  puts("PASS test_dest_cycle_pen_match_bands");
+}
+
+int main(void) {
+  test_dest_palette_identity();
+  test_dest_palette_no_accumulate();
+  test_dest_reset_on_switch();
+  test_dest_splash_bounds();
+  test_dest_splash_skips_board2_modes();
+  test_dest_events_dispatch();
+  test_dest_cycle_pen_match_bands();
+  return 0;
+}

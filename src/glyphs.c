@@ -269,6 +269,15 @@ static void imprint(double strength) {
 }
 
 /* show the live glyph in the image rug, switching to it if needed */
+/* a sound patch's imprint destination */
+void glyph_imprint(double strength) {
+  if (!camera_active && !word_active) return;
+  if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_static)
+    return;                       /* those modes show the picture directly */
+  imprint(strength);
+  last_imprint = SDL_GetTicks();
+}
+
 static void show_live(void) {
   show_glyph(live_slot);
   levels_valid = 0;
@@ -398,13 +407,15 @@ void glyph_frame(int frame) {
   if (is_rd() && live_changed) drive_rd();
   live_changed = 0;
 
-  /* imprint on each beat, or about once a second without beats */
+  /* classic: imprint on each beat, or about once a second without beats.
+     with a sound patch, imprints come through the patch (imprint route);
+     a patch without one keeps the once-a-second imprint */
   now = SDL_GetTicks();
-  if (sdl_beat_count != last_beats) {
+  if (patch_imprint_mode() == 0 && sdl_beat_count != last_beats) {
     last_beats = sdl_beat_count;
     imprint(0.6);
     last_imprint = now;
-  } else if (now - last_imprint > 1000) {
+  } else if (patch_imprint_mode() != 1 && now - last_imprint > 1000) {
     imprint(0.4);
     last_imprint = now;
   }

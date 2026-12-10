@@ -17,11 +17,19 @@ extern int sound_level, max_power, min_power;
 #define BAND_MID  1
 #define BAND_HIGH 2
 extern int band_level[3];                 /* 0..99, adaptive */
-extern int bands_enabled;                 /* ^B */
+const char *sound_patch_name(void);       /* ^B */
+void sound_start_listen(void);
+int analysis_has_aubio(void);
+int patch_change_active(void);
+int patch_imprint_mode(void);
+extern int patch_speed_active, patch_speed_value;
 extern double tempo_bpm;                  /* 0 if unknown */
 extern int tempo_from_taps;               /* tempo was tapped (^T) */
 extern int sdl_beat_count;                /* +1 per beat, heard or tapped */
-void sdl_toggle_bands(void);
+void sound_cycle_patch(void);
+void glyph_imprint(double strength);
+void sound_section_change(void);
+void sound_palette_filter(const int *in, int *out);
 void sdl_tap_tempo(void);
 void sdl_sound_frame(int frame);          /* once per frame */
 

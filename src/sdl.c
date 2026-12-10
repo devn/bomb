@@ -199,7 +199,7 @@ static void draw_overlays(void) {
     snprintf(buf, sizeof(buf), "B%02d M%02d H%02d  %s  %s%s",
              band_level[BAND_BASS], band_level[BAND_MID],
              band_level[BAND_HIGH], tempo,
-             bands_enabled ? "bands" : "classic",
+             sound_patch_name(),
              camera_active ? "  cam" : word_active ? "  word" : "");
     draw_text(2, y + CELL_H, buf, 0xff80ff80);
     {
@@ -270,7 +270,7 @@ static void pump_events(void) {
       } else if (mod & KMOD_CTRL) {
         /* new controls, on keys bomb doesn't see so they work in every
            organ: ^B bands, ^T tap tempo, ^W webcam */
-        if (s == SDLK_b) sdl_toggle_bands();
+        if (s == SDLK_b) sound_cycle_patch();
         else if (s == SDLK_t) sdl_tap_tempo();
         else if (s == SDLK_w) glyph_toggle_camera();
         else if (s >= SDLK_a && s <= SDLK_z) push_key(s - SDLK_a + 1);
@@ -374,15 +374,30 @@ int sdl_getkey(void) {
   return 0;
 }
 
+/* bomb's palette as set; the sound patch's brightness, saturation and
+   tint are applied to it on each flush, so they never build up */
+static int raw_cmap[256 * 3];
+
 void sdl_set_cmap(int first, int n, int *cmap) {
   int i;
-  for (i = first; i < first + n && i < 256; i++)
-    lut[i] = 0xff000000 | ((cmap[3*i] & 255) << 16)
-           | ((cmap[3*i+1] & 255) << 8) | (cmap[3*i+2] & 255);
+  for (i = first; i < first + n && i < 256; i++) {
+    raw_cmap[3*i] = cmap[3*i];
+    raw_cmap[3*i+1] = cmap[3*i+1];
+    raw_cmap[3*i+2] = cmap[3*i+2];
+  }
+}
+
+static void build_lut(void) {
+  int c[256 * 3], i;
+  sound_palette_filter(raw_cmap, c);
+  for (i = 0; i < 256; i++)
+    lut[i] = 0xff000000 | ((c[3*i] & 255) << 16)
+           | ((c[3*i+1] & 255) << 8) | (c[3*i+2] & 255);
 }
 
 void sdl_flush(void) {
   int x, y;
+  build_lut();
   for (y = 0; y < 200; y++) {
     u_char *src = fb.p + y * fb.stride;
     Uint32 *dst = pixels + y * 320;

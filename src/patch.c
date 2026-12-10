@@ -187,11 +187,24 @@ static void fire(patch_out_t *o, int dest, double strength, double pitch) {
   o->nfire++;
 }
 
+/* how routes into a destination combine:
+   additive (speed, cycle, pen, texture): sum of amount x source;
+   dip (bright, sat): 1 minus amount x (1 - source), so full source keeps
+     bomb's own palette and the source falling dims it;
+   centred (tint): 0.5 plus amount x (source - 0.5) */
+static int dest_kind(int d) {
+  if (d == D_BRIGHT || d == D_SAT) return 1;
+  if (d == D_TINT) return 2;
+  return 0;
+}
+
 void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
                 patch_out_t *o) {
   double scale = pow(1.3, sens);
   int i, k;
   memset(o, 0, sizeof(*o));
+  for (i = 0; i < D_N; i++)
+    o->cont[i] = dest_kind(i) == 1 ? 1.0 : dest_kind(i) == 2 ? 0.5 : 0.0;
   for (i = 0; i < p->n; i++) {
     route_t *r = &p->r[i];
     double amt = r->amount * scale;
@@ -201,7 +214,11 @@ void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
         r->state += (target - r->state) * (1 - exp(-dt / r->smooth));
       else
         r->state = target;
-      o->cont[r->dest] += amt * r->state;
+      switch (dest_kind(r->dest)) {
+      case 1: o->cont[r->dest] -= amt * (1.0 - r->state); break;
+      case 2: o->cont[r->dest] += amt * (r->state - 0.5); break;
+      default: o->cont[r->dest] += amt * r->state;
+      }
       o->has[r->dest] = 1;
       continue;
     }
@@ -216,5 +233,6 @@ void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
     case SRC_SECTION: if (a->section) fire(o, r->dest, amt, a->pitch); break;
     }
   }
-  for (i = 0; i < D_N; i++) o->cont[i] = clamp(o->cont[i], -1, 1);
+  for (i = 0; i < D_N; i++)
+    o->cont[i] = clamp(o->cont[i], dest_kind(i) ? 0 : -1, 1);
 }

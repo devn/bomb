@@ -1,0 +1,193 @@
+/*
+    sound_dest.c: applies a sound patch's output (patch.c) to bomb:
+    speed, palette, pen, texture, ink splashes, flashes, imprints and
+    section changes.
+
+    This program is free software; you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation; either version 2 of the License, or
+    (at your option) any later version.
+*/
+
+#include "defs.h"
+#include "bomb.h"
+#include "patch.h"
+
+extern board_t board[2], board2[2];
+extern int dbuf;
+extern image8_t fb;
+extern int current_cmap[256 * 3];
+int rule_symmetry(int rule);
+void pulse_cmap_white();
+void pulse_cmap_rotate();
+void glyph_imprint(double strength);
+void sound_section_change(void);
+
+/* palette filter state, from the last applied patch output */
+static double f_bright = 1.0, f_sat = 1.0, f_tint = 0.5;
+static double splash_x = 0;           /* 0..1, drifts across the screen */
+static unsigned speck_seed = 12345;
+static int pen_base = -1, pen_written = -1;
+static int tex_base = -1, tex_written = -1;
+static int nflash = 0;
+
+void sound_dest_reset(void) {
+  f_bright = 1.0;
+  f_sat = 1.0;
+  f_tint = 0.5;
+  pen_base = pen_written = -1;
+  tex_base = tex_written = -1;
+}
+
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+/* bright scales toward black, sat blends toward gray, tint blends toward
+   warm (below 0.5) or cool (above).  entries 0 and 255 are left alone. */
+void sound_palette_filter(const int *in, int *out) {
+  int i;
+  double tw = (f_tint < 0.5 ? 0.5 - f_tint : f_tint - 0.5) * 2 * 0.35;
+  int tr = f_tint < 0.5 ? 255 : 60, tg = 140, tb = f_tint < 0.5 ? 40 : 255;
+  double b = f_bright < 0.15 ? 0.15 : f_bright;
+  memcpy(out, in, 256 * 3 * sizeof(int));
+  if (b >= 1.0 && f_sat >= 1.0 && tw <= 0.0) return;
+  for (i = 1; i < 255; i++) {
+    double r = in[3*i], g = in[3*i+1], bl = in[3*i+2];
+    double y = 0.3 * r + 0.59 * g + 0.11 * bl;
+    r = y + (r - y) * f_sat;
+    g = y + (g - y) * f_sat;
+    bl = y + (bl - y) * f_sat;
+    r += (tr - r) * tw;
+    g += (tg - g) * tw;
+    bl += (tb - bl) * tw;
+    out[3*i]   = clampi((int) (r * b), 0, 255);
+    out[3*i+1] = clampi((int) (g * b), 0, 255);
+    out[3*i+2] = clampi((int) (bl * b), 0, 255);
+  }
+}
+
+/* modes that use board2 as their own state, or fill the board from it */
+static int protected_mode(void) {
+  switch (rule.rule) {
+  case rule_rug_brain: case rule_acidlife1: case rule_acidlife2:
+  case rule_rug_anneal: case rule_rug_anneal2:
+    return 1;
+  }
+  return 0;
+}
+
+/* the part of the board the current mode computes (as glyphs.c's imprint) */
+static void region(int *w, int *h) {
+  int sym = rule_symmetry(rule.rule);
+  *w = XSIZE; *h = YSIZE;
+  if (sym == sym_tile4 || sym == sym_mirror4 || sym == sym_tile4_stack2) {
+    *w = SMALL_XSIZE; *h = SMALL_YSIZE;
+  } else if (sym == sym_mirror2 || rule.rule == rule_quad)
+    *w = SMALL_XSIZE;
+}
+
+/* the old bands effects, unchanged: palette slide and rotor pen */
+static void cycle_effect(int amount) {
+  int tmp[256 * 3], i, k = amount / 12;
+  if (k <= 0) return;
+  memcpy(tmp, current_cmap, sizeof(tmp));
+  for (i = 1; i < 255; i++) {
+    int j = 1 + (i - 1 + k) % 254;
+    current_cmap[3*i]   = tmp[3*j];
+    current_cmap[3*i+1] = tmp[3*j+1];
+    current_cmap[3*i+2] = tmp[3*j+2];
+  }
+}
+
+static void pen_effect(int amount) {
+  if (rule.rule != rule_rotorug) { pen_base = -1; return; }
+  if (pen_base < 0 || rule.bsize != pen_written) pen_base = rule.bsize;
+  pen_written = pen_base + pen_base * amount / 50;
+  rule.bsize = pen_written;
+}
+
+static void flash_effect(void) {
+  if (0 == (++nflash & 3))
+    pulse_cmap_rotate();      /* every 4th: a bigger flash */
+  else
+    pulse_cmap_white();
+}
+
+/* a soft disc of heat; height from pitch (low notes low), x drifting */
+static void splash(double strength, double pitch) {
+  int sym = rule_symmetry(rule.rule), w, h, r, cx, cy, x, y;
+  int m = rule.mask > 0 ? rule.mask : 255;
+  if (protected_mode()) return;
+  region(&w, &h);
+  r = 3 + (int) (9 * strength);
+  cx = (int) (splash_x * (w - 1));
+  cy = (int) ((1.0 - pitch) * (h - 1));
+  for (y = cy - r; y <= cy + r; y++)
+    for (x = cx - r; x <= cx + r; x++) {
+      double d2 = (double) (x - cx) * (x - cx) + (double) (y - cy) * (y - cy);
+      double a;
+      if (x < 0 || x >= w || y < 0 || y >= h || d2 > (double) r * r) continue;
+      a = strength * (1.0 - d2 / ((double) r * r + 1));
+      if (sym == sym_frame_buffer) {
+        u_char *p = fb.p + y * fb.stride + x;
+        *p = (u_char) (*p + (255 - *p) * a);
+      } else if (sym == sym_tile4_stack2) {
+        if (a > 0.3) {               /* rd: seed the second chemical */
+          int t = (int) (m * a);
+          board[dbuf][x + 1][y + 1] = ((0xffff * t / m) << 16) |
+                                      (0xffff * (m - t / 2) / m);
+        }
+      } else {
+        int old = board[dbuf][x + 1][y + 1];
+        int target = (int) (m * strength);
+        board[dbuf][x + 1][y + 1] = old + (int) ((target - old) * a);
+      }
+    }
+}
+
+/* fine detail: rotor pen jitter, or heat specks in the rug modes */
+static void texture(double v) {
+  int w, h, i, n;
+  if (v <= 0 || protected_mode()) return;
+  if (rule.rule == rule_rotorug) {
+    if (tex_base < 0 || rule.bsize != tex_written) tex_base = rule.bsize;
+    speck_seed = speck_seed * 1103515245u + 12345u;
+    tex_written = tex_base + (int) (v * tex_base / 2 *
+                  (((speck_seed >> 16) & 255) / 127.5 - 1.0));
+    if (tex_written < 1) tex_written = 1;
+    rule.bsize = tex_written;
+    return;
+  }
+  if (rule.rule != rule_rug && rule.rule != rule_rug2 &&
+      rule.rule != rule_rug3) return;
+  region(&w, &h);
+  n = (int) (v * 6 + 0.5);
+  for (i = 0; i < n; i++) {
+    int x, y;
+    speck_seed = speck_seed * 1103515245u + 12345u;
+    x = (int) ((speck_seed >> 8) % (unsigned) w);
+    speck_seed = speck_seed * 1103515245u + 12345u;
+    y = (int) ((speck_seed >> 8) % (unsigned) h);
+    board[dbuf][x + 1][y + 1] = rule.mask > 0 ? rule.mask : 255;
+  }
+}
+
+void sound_dest_apply(const patch_out_t *o, double dt) {
+  int i;
+  f_bright = o->has[D_BRIGHT] ? o->cont[D_BRIGHT] : 1.0;
+  f_sat = o->has[D_SAT] ? o->cont[D_SAT] : 1.0;
+  f_tint = o->has[D_TINT] ? o->cont[D_TINT] : 0.5;
+  if (o->has[D_CYCLE]) cycle_effect((int) (o->cont[D_CYCLE] * 99 + 0.5));
+  if (o->has[D_PEN]) pen_effect((int) (o->cont[D_PEN] * 99 + 0.5));
+  if (o->has[D_TEXTURE]) texture(o->cont[D_TEXTURE]);
+  splash_x += dt / 8.0;               /* crosses the screen in 8 s */
+  if (splash_x >= 1.0) splash_x -= 1.0;
+  for (i = 0; i < o->nfire; i++) {
+    double s = o->fire[i].strength;
+    switch (o->fire[i].dest) {
+    case D_SPLASH: splash(s, o->fire[i].pitch); break;
+    case D_FLASH: flash_effect(); break;
+    case D_IMPRINT: glyph_imprint(s); break;
+    case D_CHANGE: sound_section_change(); break;
+    }
+  }
+}

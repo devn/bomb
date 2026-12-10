@@ -120,14 +120,37 @@ static void test_patch_eval_sensitivity(void) {
   patch_out_t o;
   memset(&a, 0, sizeof(a));
   a.intensity = 1.0;
-  patch_parse("intensity bright 0.5 lin 0\n", "t", &p, err, sizeof(err));
+  patch_parse("intensity speed 0.5 lin 0\n", "t", &p, err, sizeof(err));
   patch_eval(&p, &a, 0, 1.0 / 60, &o);
-  assert(fabs(o.cont[D_BRIGHT] - 0.5) < 1e-9);
+  assert(fabs(o.cont[D_SPEED] - 0.5) < 1e-9);
   patch_eval(&p, &a, 5, 1.0 / 60, &o);
-  assert(fabs(o.cont[D_BRIGHT] - 1.0) < 1e-9);
+  assert(fabs(o.cont[D_SPEED] - 1.0) < 1e-9);
   patch_eval(&p, &a, -5, 1.0 / 60, &o);
-  assert(fabs(o.cont[D_BRIGHT] - 0.5 * pow(1.3, -5)) < 1e-3);
+  assert(fabs(o.cont[D_SPEED] - 0.5 * pow(1.3, -5)) < 1e-3);
   puts("PASS test_patch_eval_sensitivity");
+}
+
+/* bright and sat count down from 1 (full palette) as the source falls;
+   tint centres on 0.5 (neutral) */
+static void test_patch_eval_dip_and_centre(void) {
+  patch_t p;
+  analysis_t a;
+  patch_out_t o;
+  memset(&a, 0, sizeof(a));
+  patch_parse("intensity bright 0.6 lin 0\nbrightness tint 1.0 lin 0\n",
+              "t", &p, err, sizeof(err));
+  a.intensity = 1.0; a.brightness = 0.5;
+  patch_eval(&p, &a, 0, 1.0 / 60, &o);
+  assert(fabs(o.cont[D_BRIGHT] - 1.0) < 1e-9);    /* loud: full palette */
+  assert(fabs(o.cont[D_TINT] - 0.5) < 1e-9);      /* neutral */
+  a.intensity = 0.0; a.brightness = 1.0;
+  patch_eval(&p, &a, 0, 1.0 / 60, &o);
+  assert(fabs(o.cont[D_BRIGHT] - 0.4) < 1e-9);    /* quiet: dimmed by 0.6 */
+  assert(fabs(o.cont[D_TINT] - 1.0) < 1e-9);      /* bright tone: cool */
+  patch_eval(&p, &a, -5, 1.0 / 60, &o);           /* less sensitive: less dim */
+  assert(fabs(o.cont[D_BRIGHT] - (1 - 0.6 * pow(1.3, -5))) < 1e-3);
+  assert(o.cont[D_TINT] < 0.7);
+  puts("PASS test_patch_eval_dip_and_centre");
 }
 
 static void test_patch_eval_events(void) {
@@ -185,6 +208,7 @@ int main(void) {
   test_patch_builtins();
   test_patch_eval_smoothing();
   test_patch_eval_sensitivity();
+  test_patch_eval_dip_and_centre();
   test_patch_eval_events();
   test_patch_sum_and_clamp();
   return 0;
