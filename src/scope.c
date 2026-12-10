@@ -28,10 +28,13 @@ static float down[NWAVE * 2];           /* averaged down by 4 */
 static float idx_acc = 0;
 static float peak = 0.05f;              /* the waveform's recent peak, for scale */
 
+static double presence = 0, presence_to = 0, presence_left = 4;
+
 const char *scope_name(void) { return names[style]; }
 
 void scope_next(void) {
   style = (style + 1) % SC_N;
+  presence_to = 1; presence_left = 12;   /* a chosen shape fades in now */
   sdl_message("sound shape: %s", names[style]);
 }
 
@@ -43,10 +46,25 @@ static int pstride, idx_base = 0, idx_run = 0;
 static double pulse = 0;
 static int blend256 = 0;                /* how far a dot pulls toward its index */
 
+/* and every so often it slowly fades in, stays a while (a faint line
+   that the hits light up), then fades away again */
+
 void scope_listen(const analysis_t *a, double dt) {
   if (a->beat) pulse = 1.0;
   else if (a->onset && pulse < 0.6) pulse = 0.6;
   pulse *= exp(-dt / 0.3);
+  if ((presence_left -= dt) <= 0) {
+    presence_to = presence_to > 0.5 ? 0 : 1;
+    presence_left = presence_to > 0.5 ? 6 + rand() % 10     /* in for 6-15 s */
+                                      : 8 + rand() % 18;    /* out for 8-25 s */
+  }
+  presence += (presence_to - presence) * (1 - exp(-dt / 2.0));   /* ~2 s fades */
+}
+
+/* how strongly the shape shows right now, 0..1 */
+static double amount(void) {
+  double hit = pulse > 0.2 ? pulse : 0.2;
+  return presence * hit;
 }
 
 /* pulls the pixel toward v the short way round the palette, so the shape
@@ -63,7 +81,7 @@ static void dot(int x, int y) {
   int v = 1 + ((idx_base + (idx_run++ >> 1)) % 255);   /* never 0 */
   if (x < 0 || y < 0 || x >= 319 || y >= 199) return;
   mix(pb + y * pstride + x, v);
-  if (pulse > 0.55) {
+  if (amount() > 0.55) {
     mix(pb + y * pstride + x + 1, v);
     mix(pb + (y + 1) * pstride + x, v);
   }
@@ -95,15 +113,16 @@ void scope_auto(const analysis_t *a) {
   r = (rand() % 10000) / 10000.0 * sum;
   for (i = 0; i < SC_N; i++) if ((r -= w[i]) < 0) break;
   style = i < SC_N ? i : SC_OFF;
+  if (style != SC_OFF) { presence_to = 1; presence_left = 6 + rand() % 10; }
 }
 
 /* into an 8-bit picture, 320x200 */
 void scope_draw(unsigned char *buf, int stride, int heard) {
   int i;
   float m = 0;
-  if (style == SC_OFF || !heard || pulse < 0.08) return;
+  if (style == SC_OFF || !heard || amount() < 0.03) return;
   pb = buf; pstride = stride;
-  blend256 = (int) (256 * (0.25 + 0.6 * pulse));
+  blend256 = (int) (256 * (0.1 + 0.75 * amount()));
   {
     /* the colours run along the shape, faster for faster music */
     float tempo = (float) analysis_get()->tempo;            /* 0..1 */
