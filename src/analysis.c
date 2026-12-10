@@ -559,3 +559,22 @@ void analysis_set_tempo(double bpm) {
      in silence the tempo rests at zero */
   if (bpm > 0 && !resting()) an.tempo = clamp01((bpm - 60.0) / 120.0);
 }
+
+/* the spectrum of the newest window in n log-spaced bands from 40 Hz to
+   11 kHz, each 0..1 on a log scale (for drawing the sound) */
+void analysis_spectrum(float *out, int n) {
+  int b, k;
+  for (b = 0; b < n; b++) {
+    double f0 = 40.0 * pow(11000.0 / 40.0, (double) b / n);
+    double f1 = 40.0 * pow(11000.0 / 40.0, (double) (b + 1) / n);
+    int k0 = (int) (f0 * WIN / rate), k1 = (int) (f1 * WIN / rate);
+    double e = 0, v;
+    if (k1 <= k0) k1 = k0 + 1;
+    if (k1 > WIN / 2) k1 = WIN / 2;
+    for (k = k0; k < k1; k++)
+      e += (double) fre[k] * fre[k] + (double) fim[k] * fim[k];
+    e /= (k1 - k0);
+    v = (10.0 * log10(e + 1e-9) - 20.0) / 60.0;   /* ~20..80 dB -> 0..1 */
+    out[b] = (float) (v < 0 ? 0 : v > 1 ? 1 : v);
+  }
+}

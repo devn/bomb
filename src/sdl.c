@@ -35,6 +35,12 @@ static SDL_Texture *texture;
 static Uint32 lut[256];
 static Uint32 pixels[320 * 200];
 
+/* drawing the sound (scope.c), only while something is heard */
+void scope_draw(unsigned char *buf, int stride, int heard);
+int scope_on(void);
+static int scope_heard(void) { return analysis_get()->level > 0.02; }
+static unsigned char scope_tmp[320 * 200];   /* for over iris */
+
 /* the warp layer: each frame the previous output is
    zoomed, turned and wobbled, then blended in under the view's new frame,
    so its bright parts leave trails that flow.  the view itself is not
@@ -416,10 +422,12 @@ static void draw_overlays(void) {
       extern int sdl_note_glow;
       if (!help_visible) dim_rows(2 * CELL_H, 3 * CELL_H);
       extern const char *warp_style_name(void);
-      snprintf(buf, sizeof(buf), "int %d den %d bri %d pit %d %s sens %+d %s",
+      extern const char *scope_name(void);
+      snprintf(buf, sizeof(buf), "int %d den %d bri %d pit %d %s sens %+d %s %s",
                (int) (9.99 * a->intensity), (int) (9.99 * a->density),
                (int) (9.99 * a->brightness), (int) (9.99 * a->pitch),
-               sdl_note_glow ? "*" : " ", sound_sens, warp_style_name());
+               sdl_note_glow ? "*" : " ", sound_sens, warp_style_name(),
+               scope_name());
       draw_text(2, y + 2 * CELL_H, buf, 0xff80ff80);
     }
   }
@@ -497,6 +505,9 @@ static void pump_events(void) {
       } else if (s == SDLK_TAB) {
         word_entry = 1;         /* type a word to use as a glyph */
         word_buf[0] = 0;
+      } else if (s == SDLK_F4) {
+        extern void scope_next(void);
+        scope_next();
       } else if (s == SDLK_F3) {
         extern void warp_style_next(void);
         warp_style_next();
@@ -643,6 +654,13 @@ static int flush_iris(void) {
   for (i = 0; i < n; i++) iris_argb[i] = lut[src[i]];
   SDL_UpdateTexture(iris_tex, NULL, iris_argb, iris_w * sizeof(Uint32));
   memset(pixels, 0, sizeof(pixels));
+  if (scope_on()) {                         /* over the tunnel */
+    int k;
+    memset(scope_tmp, 0, sizeof(scope_tmp));
+    scope_draw(scope_tmp, 320, scope_heard());
+    for (k = 0; k < 320 * 200; k++)
+      if (scope_tmp[k]) pixels[k] = lut[scope_tmp[k]] | 0xff000000;
+  }
   overlay_only = 1;
   draw_overlays();
   overlay_only = 0;
@@ -659,6 +677,9 @@ static int flush_iris(void) {
 void sdl_flush(void) {
   int x, y;
   build_lut();
+  /* the sound's shape goes into bomb's own frame, in palette indices, so
+     the rug views melt it on their next step */
+  if (rule.rule != rule_iris) scope_draw(fb.p, fb.stride, scope_heard());
   ghost_begin();
   if (rule.rule == rule_iris) { ghost_keep(); ghost_flow(); }
   if (flush_iris()) return;

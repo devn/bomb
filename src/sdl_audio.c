@@ -613,6 +613,10 @@ static void warp_styles(double dt) {
   if (self_play_enabled && auto_mode && ws_since > 8 &&
       (a->section || drop || (chance && rand() % 3 == 0))) {
     warp_style = ws_pick(a);
+    {
+      extern void scope_auto(const analysis_t *a);
+      scope_auto(a);                      /* the sound's shape changes too */
+    }
     ws_since = 0;
   }
   /* each style's base and how the music moves it; the patch's own warp
@@ -646,4 +650,11 @@ static void warp_styles(double dt) {
     warp_amt = w0 + (warp_amt - w0) * g;
     warp_rot = r0 + (warp_rot - r0) * g;
   }
+}
+
+/* the newest n samples, -1..1, oldest first (for drawing the sound) */
+void sound_wave(float *out, int n) {
+  int i, p = snd_write_pos;
+  for (i = 0; i < n; i++)
+    out[i] = snd_ring16[(p - n + i + SND_BUF_SIZE) % SND_BUF_SIZE] / 32768.0f;
 }

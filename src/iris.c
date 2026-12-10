@@ -45,6 +45,8 @@ static double in_pitch = 0.5;
 static int drum_wait = 0;                /* steps until the next drum spark */
 void bomb_new_palette(void);
 static double pulse = 0;                 /* zoom pulse from beats */
+static double ripple_clock = 0;          /* for the liquid style */
+extern double warp_zoom, warp_rot, warp_amt, warp_echo;   /* sound_dest.c */
 static unsigned seed = 12345;
 
 /* events gathered from the sound frame until the next step */
@@ -235,7 +237,14 @@ void step_rule_iris(int frame, rule_t *p, image8_t *fb) {
   zoom = 1.0 + zoom_dir * (0.004 + 0.012 * in_int * in_int) + pulse;
   twist = scene_twist * (0.002 + 0.008 * in_bri);
   decay = scene_trail + 0.01 * in_int;      /* loud music: longer trails */
+  /* the warp styles (F3) act on iris's own feedback: flow falls faster,
+     spiral turns more, smear and the rest lengthen the trails, liquid
+     ripples the wedge (below) */
+  zoom += zoom_dir * 0.01 * warp_zoom;
+  twist += 0.01 * warp_rot;
+  decay += 0.012 * warp_echo;
   if (decay > 0.995) decay = 0.995;
+  ripple_clock += 0.05;
 
   /* where each cell pulls from: radius / zoom, angle - twist folded back
      into the wedge (zoom and twist are uniform, so these separate) */
@@ -252,9 +261,18 @@ void step_rule_iris(int frame, rule_t *p, image8_t *fb) {
     float fr = src_r[ir] - r0;
     const float *a0 = pol + r0 * NU, *a1 = a0 + NU;
     float *o = pnx + ir * NU;
+    /* liquid: each ring of cells slides sideways a little, in a wave */
+    float off = warp_amt > 0.01
+      ? (float) (6.0 * warp_amt * sin(ir * 0.06 + ripple_clock)) : 0;
     for (iu = 0; iu < NU; iu++) {
-      int u0 = (int) src_u[iu];
-      float fu = src_u[iu] - u0;
+      float su = src_u[iu] + off;
+      int u0;
+      float fu;
+      if (su < 0) su = -su;                       /* mirrored at the edges */
+      if (su > NU - 1.001f) su = 2 * (NU - 1.001f) - su;
+      if (su < 0) su = 0;
+      u0 = (int) su;
+      fu = su - u0;
       float v = (a0[u0] * (1 - fu) + a0[u0 + 1] * fu) * (1 - fr)
               + (a1[u0] * (1 - fu) + a1[u0 + 1] * fu) * fr;
       o[iu] = (float) (v * decay);
