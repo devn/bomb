@@ -3250,6 +3250,10 @@ char *endptr;
        argc--, argv++;
        organ_rate = atof(*argv);
      }
+     else if (strcmp(*argv, "-smooth") == 0) {
+       extern int sdl_smooth;
+       sdl_smooth = 1;
+     }
      else if (strcmp(*argv, "-blend") == 0 && argc > 1) {
        extern double sdl_blend_secs;
        argc--, argv++;
@@ -3379,6 +3383,7 @@ char *endptr;
 	       "\n"
 	       "  -steprate N      organ steps per second (default 30; 0 = every frame)\n"
 	       "  -blend SECS      fluid transition between views, secs (default 1.8; 0 = cut)\n"
+	       "  -smooth          start in smooth (high-resolution) display; F5 toggles\n"
 	       "  -tune            step through the views to set how fast each moves\n"
 	       "                   ([ ] slower/faster, return ok, \\ music type);\n"
 	       "                   kept in bomb-tune.txt, logged to bomb-tune.log\n"

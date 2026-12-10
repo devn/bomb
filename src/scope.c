@@ -23,6 +23,9 @@ static int style = SC_OFF;
 #define NWAVE 512
 #define NBAND 64
 static float wave[NWAVE], band[NBAND], held[NBAND];
+static float raw[NWAVE * 8];            /* ~93 ms of sound */
+static float down[NWAVE * 2];           /* averaged down by 4 */
+static float idx_acc = 0;
 static float peak = 0.05f;              /* the waveform's recent peak, for scale */
 
 const char *scope_name(void) { return names[style]; }
@@ -78,10 +81,29 @@ void scope_draw(unsigned char *buf, int stride, int heard) {
   float m = 0;
   if (style == SC_OFF || !heard) return;
   pb = buf; pstride = stride;
-  idx_base = (idx_base + 3) % 255;      /* the colours run along, frame by frame */
+  {
+    /* the colours run along the shape, faster for faster music */
+    float tempo = (float) analysis_get()->tempo;            /* 0..1 */
+    idx_acc += 0.8f + 2.2f * tempo;
+    idx_base = (idx_base + (int) idx_acc) % 255;
+    idx_acc -= (int) idx_acc;
+  }
   idx_run = 0;
   if (style == SC_LINE || style == SC_CIRCLE) {
-    sound_wave(wave, NWAVE);
+    /* a longer stretch, averaged down, and eased toward: the line moves
+       with the music instead of jittering every frame.  slow music eases
+       slowly, fast music quickly */
+    float ease = (float) (0.06 + 0.3 * analysis_get()->tempo);
+    int trig = 0;
+    sound_wave(raw, NWAVE * 8);
+    for (i = 0; i < NWAVE * 2; i++)
+      down[i] = (raw[4 * i] + raw[4 * i + 1] + raw[4 * i + 2] + raw[4 * i + 3]) / 4;
+    /* trigger like an oscilloscope: start at a rising zero crossing, so
+       frame after frame the wave lines up and easing keeps its shape */
+    for (i = 1; i < NWAVE; i++)
+      if (down[i - 1] < 0 && down[i] >= 0) { trig = i; break; }
+    for (i = 0; i < NWAVE; i++)
+      wave[i] += (down[trig + i] - wave[i]) * ease;
     for (i = 0; i < NWAVE; i++) if (fabs(wave[i]) > m) m = (float) fabs(wave[i]);
     /* scale to the recent peak: quick to grow, slow to shrink */
     peak = m > peak ? m : peak * 0.98f + m * 0.02f;

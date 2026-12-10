@@ -36,6 +36,7 @@ static Uint32 lut[256];
 static Uint32 pixels[320 * 200];
 
 /* drawing the sound (scope.c), only while something is heard */
+void sdl_toggle_smooth(void);
 void scope_draw(unsigned char *buf, int stride, int heard);
 int scope_on(void);
 static int scope_heard(void) { return analysis_get()->level > 0.02; }
@@ -47,49 +48,69 @@ static unsigned char scope_tmp[320 * 200];   /* for over iris */
    touched: this is only how its picture is shown */
 extern double warp_zoom, warp_rot, warp_amt, warp_echo;
 static Uint32 warp_prev[320 * 200];
-static int warp_live = 0;
+static Uint32 *warp_prev_hi = 0;       /* for smooth mode, iris_w x iris_h */
+static int warp_live = 0, warp_live_w = 0;
 static Uint32 warp_tick = 0;
 static double warp_clock = 0;
 
-static void warp_pass(Uint32 *px) {
-  int x, y;
-  double dt, zf, ang, ca, sa, amp, m;
+/* px is w x h: 320x200, or the smooth picture.  scaled so both look the
+   same, the bigger one just finer */
+/* this frame's warp: advances the clock; 0 if the warp is off */
+static int warp_step(double k, double *ca, double *sa, double *amp, double *m) {
+  double dt, zf, ang;
   Uint32 now = SDL_GetTicks();
   dt = warp_tick ? (now - warp_tick) / 1000.0 : 1.0 / 60;
   warp_tick = now;
   if (dt > 0.05) dt = 0.05;
-  if (warp_echo < 0.01 || rule.rule == rule_iris) {
-    warp_live = 0;
-    return;
-  }
-  if (!warp_live) {                    /* start from the picture as it is */
-    memcpy(warp_prev, px, sizeof(warp_prev));
-    warp_live = 1;
-  }
+  if (warp_echo < 0.01 || rule.rule == rule_iris) return 0;
   warp_clock += dt;
   zf = exp((0.05 + 3.0 * warp_zoom) * dt);   /* up to ~3x a second */
   ang = 1.5 * warp_rot * dt;                 /* up to 1.5 radians a second */
-  ca = cos(ang) / zf; sa = sin(ang) / zf;
-  amp = 12.0 * warp_amt;                     /* wobble, in pixels */
-  m = warp_echo > 0.92 ? 0.92 : warp_echo;   /* share of the old picture */
+  *ca = cos(ang) / zf; *sa = sin(ang) / zf;
+  *amp = 12.0 * warp_amt * k;                /* wobble, in pixels */
+  *m = warp_echo > 0.92 ? 0.92 : warp_echo;  /* share of the old picture */
+  return 1;
+}
+
+static void warp_pass(Uint32 *px, int w, int h) {
+  int x, y;
+  double ca, sa, amp, m, k = w / 320.0;
+  double hx = (w - 1) / 2.0, hy = (h - 1) / 2.0;
+  Uint32 *prev = w == 320 ? warp_prev : warp_prev_hi;
+  size_t bytes = (size_t) w * h * sizeof(Uint32);
+  if (!warp_step(k, &ca, &sa, &amp, &m) || !prev) {
+    warp_live = 0;
+    return;
+  }
+  if (!warp_live || warp_live_w != w) {   /* start from the picture as it is */
+    memcpy(prev, px, bytes);
+    warp_live = 1;
+    warp_live_w = w;
+  }
   {
     int mi = (int) (m * 256), fade = 252;    /* trails fade, ~1.5% a frame */
-    for (y = 0; y < 200; y++) {
-      double cy = y - 99.5;
-      double wy = amp * sin(y * 0.045 + warp_clock * 1.7);
-      for (x = 0; x < 320; x++) {
-        double cx = x - 159.5;
-        double sx = 159.5 + ca * cx - sa * cy + wy;
-        double sy = 99.5 + sa * cx + ca * cy +
-                    amp * cos(x * 0.035 + warp_clock * 1.3);
-        Uint32 n = px[y * 320 + x], w, o = 0;
+    float xmax = w - 1.01f, ymax = h - 1.01f;
+    static float *wob = 0;               /* the column wobble, per frame */
+    static int wob_w = 0;
+    if (wob_w != w) { free(wob); wob = malloc(sizeof(float) * w); wob_w = wob ? w : 0; }
+    if (!wob) return;
+    for (x = 0; x < w; x++) wob[x] = (float) (amp * cos(x / k * 0.035 + warp_clock * 1.3));
+    for (y = 0; y < h; y++) {
+      double cy = y - hy;
+      double wy = amp * sin(y / k * 0.045 + warp_clock * 1.7);
+      /* along a row the source moves in fixed steps: add, don't multiply */
+      float sxr = (float) (hx - ca * hx - sa * cy + wy), dsx = (float) ca;
+      float syr = (float) (hy - sa * hx + ca * cy), dsy = (float) sa;
+      for (x = 0; x < w; x++, sxr += dsx, syr += dsy) {
+        float sx = sxr, sy = syr + wob[x];
+        Uint32 n = px[y * w + x], o = 0;
         int ix, iy, fx, fy, c;
-        if (sx < 0) sx = 0; if (sx > 318.99) sx = 318.99;
-        if (sy < 0) sy = 0; if (sy > 198.99) sy = 198.99;
+        if (sx < 0) sx = 0; if (sx > xmax) sx = xmax;
+        if (sy < 0) sy = 0; if (sy > ymax) sy = ymax;
         ix = (int) sx; iy = (int) sy;
         fx = (int) ((sx - ix) * 256); fy = (int) ((sy - iy) * 256);
         {
-          const Uint32 *s0 = warp_prev + iy * 320 + ix, *s1 = s0 + 320;
+          const Uint32 *s0 = prev + iy * w + ix, *s1 = s0 + w;
           for (c = 0; c < 24; c += 8) {
             int a = (s0[0] >> c) & 255, b = (s0[1] >> c) & 255;
             int d = (s1[0] >> c) & 255, e = (s1[1] >> c) & 255;
@@ -100,12 +121,11 @@ static void warp_pass(Uint32 *px) {
             o |= (Uint32) ((nv * (256 - mi) + wv * mi) >> 8) << c;
           }
         }
-        w = 0xff000000 | o;
-        px[y * 320 + x] = w;
+        px[y * w + x] = 0xff000000 | o;
       }
     }
   }
-  memcpy(warp_prev, px, sizeof(warp_prev));
+  memcpy(prev, px, bytes);
 }
 
 /* fluid transitions: when the view changes, the old view's last frame
@@ -505,6 +525,8 @@ static void pump_events(void) {
       } else if (s == SDLK_TAB) {
         word_entry = 1;         /* type a word to use as a glyph */
         word_buf[0] = 0;
+      } else if (s == SDLK_F5) {
+        sdl_toggle_smooth();
       } else if (s == SDLK_F4) {
         extern void scope_next(void);
         scope_next();
@@ -636,10 +658,8 @@ static void build_lut(void) {
            | ((c[3*i+1] & 255) << 8) | (c[3*i+2] & 255);
 }
 
-static int flush_iris(void) {
-  const unsigned char *src = iris_pixels();
-  int i, n = iris_w * iris_h;
-  if (rule.rule != rule_iris || !src) return 0;
+/* the high-resolution picture's textures, shared by iris and smooth */
+static int ensure_hi(void) {
   if (!iris_tex) {
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
     iris_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
@@ -647,10 +667,184 @@ static int flush_iris(void) {
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
     overlay_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
                                     SDL_TEXTUREACCESS_STREAMING, 320, 200);
-    iris_argb = malloc(sizeof(Uint32) * n);
+    iris_argb = malloc(sizeof(Uint32) * iris_w * iris_h);
     if (!iris_tex || !overlay_tex || !iris_argb) return 0;
     SDL_SetTextureBlendMode(overlay_tex, SDL_BLENDMODE_BLEND);
   }
+  return iris_argb != 0;
+}
+
+/* smooth (F5, -smooth): bomb's 320x200 frame shown at iris_w x iris_h with
+   its palette indices interpolated before colouring, so the heat fields'
+   contours come out sharp at full resolution.  the views still run at
+   320x200; the warp layer runs at full resolution here */
+int sdl_smooth = 0;
+static int *sm_x0 = 0, *sm_fx = 0, *sm_y0 = 0, *sm_fy = 0;
+
+void sdl_toggle_smooth(void) {
+  sdl_smooth = !sdl_smooth;
+  sdl_message("%s", sdl_smooth ? "smooth" : "pixels");
+}
+
+static void smooth_tables(void) {
+  int i;
+  sm_x0 = malloc(sizeof(int) * iris_w); sm_fx = malloc(sizeof(int) * iris_w);
+  sm_y0 = malloc(sizeof(int) * iris_h); sm_fy = malloc(sizeof(int) * iris_h);
+  if (!sm_x0 || !sm_fx || !sm_y0 || !sm_fy) return;
+  for (i = 0; i < iris_w; i++) {
+    double s = (i + 0.5) * 320.0 / iris_w - 0.5;
+    if (s < 0) s = 0;
+    if (s > 318.999) s = 318.999;
+    sm_x0[i] = (int) s; sm_fx[i] = (int) ((s - (int) s) * 256);
+  }
+  for (i = 0; i < iris_h; i++) {
+    double s = (i + 0.5) * 200.0 / iris_h - 0.5;
+    if (s < 0) s = 0;
+    if (s > 198.999) s = 198.999;
+    sm_y0[i] = (int) s; sm_fy[i] = (int) ((s - (int) s) * 256);
+  }
+}
+
+/* the warp on the graphics card, for smooth mode: the previous output is
+   drawn through a mesh carrying the same zoom, turn and wobble as
+   warp_pass, faded and mixed in over the new frame */
+#define GW_NX 48
+#define GW_NY 30
+static SDL_Texture *gw_a = 0, *gw_b = 0;   /* previous output, this output */
+static int gw_live = 0, gw_failed = 0;
+
+static SDL_Texture *gpu_warp(SDL_Texture *frame) {
+  static SDL_Vertex v[(GW_NX + 1) * (GW_NY + 1)];
+  static int ix[GW_NX * GW_NY * 6], ix_ready = 0;
+  double ca, sa, amp, m, k = iris_w / 320.0;
+  double hx = (iris_w - 1) / 2.0, hy = (iris_h - 1) / 2.0;
+  int i, j, n = 0;
+  SDL_Texture *t;
+  if (!warp_step(k, &ca, &sa, &amp, &m)) { gw_live = 0; return frame; }
+  if (gw_failed) return frame;
+  if (!gw_a) {
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+    gw_a = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                             SDL_TEXTUREACCESS_TARGET, iris_w, iris_h);
+    gw_b = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                             SDL_TEXTUREACCESS_TARGET, iris_w, iris_h);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+    if (!gw_a || !gw_b || !SDL_RenderTargetSupported(renderer)) {
+      gw_failed = 1;
+      return frame;
+    }
+  }
+  if (!ix_ready) {
+    for (j = 0; j < GW_NY; j++)
+      for (i = 0; i < GW_NX; i++) {
+        int a = j * (GW_NX + 1) + i;
+        ix[n++] = a; ix[n++] = a + 1; ix[n++] = a + GW_NX + 1;
+        ix[n++] = a + 1; ix[n++] = a + GW_NX + 2; ix[n++] = a + GW_NX + 1;
+      }
+    ix_ready = 1;
+  }
+  if (!gw_live) {                      /* start from the picture as it is */
+    SDL_SetRenderTarget(renderer, gw_a);
+    SDL_SetTextureBlendMode(frame, SDL_BLENDMODE_NONE);
+    SDL_RenderCopy(renderer, frame, NULL, NULL);
+    gw_live = 1;
+  }
+  for (j = 0, n = 0; j <= GW_NY; j++)
+    for (i = 0; i <= GW_NX; i++, n++) {
+      double x = (double) i * (iris_w - 1) / GW_NX, y = (double) j * (iris_h - 1) / GW_NY;
+      double cx = x - hx, cy = y - hy;
+      double sx = hx + ca * cx - sa * cy + amp * sin(y / k * 0.045 + warp_clock * 1.7);
+      double sy = hy + sa * cx + ca * cy + amp * cos(x / k * 0.035 + warp_clock * 1.3);
+      if (sx < 0) sx = 0; if (sx > iris_w - 1) sx = iris_w - 1;
+      if (sy < 0) sy = 0; if (sy > iris_h - 1) sy = iris_h - 1;
+      v[n].position.x = (float) (i == GW_NX ? iris_w : x);
+      v[n].position.y = (float) (j == GW_NY ? iris_h : y);
+      v[n].tex_coord.x = (float) ((sx + 0.5) / iris_w);
+      v[n].tex_coord.y = (float) ((sy + 0.5) / iris_h);
+      v[n].color.r = v[n].color.g = v[n].color.b = 252;     /* the fade */
+      v[n].color.a = (Uint8) (m * 255);                     /* the mix */
+    }
+  SDL_SetRenderTarget(renderer, gw_b);
+  SDL_SetTextureBlendMode(frame, SDL_BLENDMODE_NONE);
+  SDL_RenderCopy(renderer, frame, NULL, NULL);
+  SDL_SetTextureBlendMode(gw_a, SDL_BLENDMODE_BLEND);
+  SDL_RenderGeometry(renderer, gw_a, v, n, ix, GW_NX * GW_NY * 6);
+  SDL_SetRenderTarget(renderer, NULL);
+  t = gw_a; gw_a = gw_b; gw_b = t;     /* this output is next frame's past */
+  return gw_a;
+}
+
+/* bomb's 320x200 indices, interpolated up to iris_w x iris_h */
+static void smooth_indices(u_char *out) {
+  int x, y;
+  for (y = 0; y < iris_h; y++) {
+    const u_char *r0 = fb.p + sm_y0[y] * fb.stride, *r1 = r0 + fb.stride;
+    int fy = sm_fy[y];
+    u_char *o = out + y * iris_w;
+    for (x = 0; x < iris_w; x++) {
+      int x0 = sm_x0[x], fx = sm_fx[x];
+      int a = r0[x0], b = r0[x0 + 1], c = r1[x0], d = r1[x0 + 1];
+      int top, bot;
+      /* across the palette's seam (255 next to 0) take the short way */
+      if (b - a > 128) b -= 256; else if (a - b > 128) b += 256;
+      if (c - a > 128) c -= 256; else if (a - c > 128) c += 256;
+      if (d - a > 128) d -= 256; else if (a - d > 128) d += 256;
+      top = a * 256 + (b - a) * fx;
+      bot = c * 256 + (d - c) * fx;
+      o[x] = (u_char) (((top * 256 + (bot - top) * fy + 32768) >> 16) & 255);
+    }
+  }
+}
+
+static int flush_smooth(void) {
+  int x, y;
+  if (!sdl_smooth || rule.rule == rule_iris || !ensure_hi()) return 0;
+  if (!sm_fy) smooth_tables();
+  if (!sm_fy) return 0;
+  {
+    /* the interpolated indices only change when bomb's frame does (about
+       30 times a second); the palette cycles every frame, so keep them */
+    static u_char last_fb[320 * 200], *hi_idx = 0;
+    int changed = 0, i, n = iris_w * iris_h;
+    if (!hi_idx) { hi_idx = malloc(n); changed = 1; }
+    if (!hi_idx) return 0;
+    for (y = 0; y < 200; y++)
+      if (memcmp(last_fb + y * 320, fb.p + y * fb.stride, 320)) {
+        memcpy(last_fb + y * 320, fb.p + y * fb.stride, 320);
+        changed = 1;
+      }
+    if (changed) smooth_indices(hi_idx);
+    for (i = 0; i < n; i++) iris_argb[i] = lut[hi_idx[i]];
+  }
+  /* a 320x200 copy for the transitions */
+  for (y = 0; y < 200; y++)
+    for (x = 0; x < 320; x++)
+      last_rgb[y * 320 + x] = iris_argb[(y * iris_h / 200 + iris_h / 400) * iris_w
+                                        + x * iris_w / 320 + iris_w / 640];
+  ghost_flow();
+  SDL_UpdateTexture(iris_tex, NULL, iris_argb, iris_w * sizeof(Uint32));
+  {
+    SDL_Texture *shown = gpu_warp(iris_tex);
+    memset(pixels, 0, sizeof(pixels));
+    overlay_only = 1;
+    draw_overlays();
+    overlay_only = 0;
+    SDL_UpdateTexture(overlay_tex, NULL, pixels, 320 * sizeof(Uint32));
+    SDL_RenderClear(renderer);
+    SDL_SetTextureBlendMode(shown, SDL_BLENDMODE_NONE);
+    SDL_RenderCopy(renderer, shown, NULL, NULL);
+    ghost_draw();
+    SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
+    SDL_RenderPresent(renderer);
+  }
+  pump_events();
+  return 1;
+}
+
+static int flush_iris(void) {
+  const unsigned char *src = iris_pixels();
+  int i, n = iris_w * iris_h;
+  if (rule.rule != rule_iris || !src || !ensure_hi()) return 0;
   for (i = 0; i < n; i++) iris_argb[i] = lut[src[i]];
   SDL_UpdateTexture(iris_tex, NULL, iris_argb, iris_w * sizeof(Uint32));
   memset(pixels, 0, sizeof(pixels));
@@ -683,13 +877,14 @@ void sdl_flush(void) {
   ghost_begin();
   if (rule.rule == rule_iris) { ghost_keep(); ghost_flow(); }
   if (flush_iris()) return;
+  if (flush_smooth()) return;
   for (y = 0; y < 200; y++) {
     u_char *src = fb.p + y * fb.stride;
     Uint32 *dst = pixels + y * 320;
     for (x = 0; x < 320; x++)
       dst[x] = lut[src[x]];
   }
-  warp_pass(pixels);
+  warp_pass(pixels, 320, 200);
   memcpy(last_rgb, pixels, sizeof(last_rgb));
   ghost_flow();
   draw_overlays();
