@@ -13,6 +13,13 @@ Each item has a rough size: **S** is under an hour, **M** is an afternoon, and
 
 ### Broken or misleading today
 
+0. **Mouse drawing lands in the wrong place in a resized window. (S)**
+   Once the window is enlarged, what the mouse draws doesn't line up with the
+   pointer: the x/y aren't mapped from window size to the 320×200 picture
+   (or to smooth mode's and Iris's high-resolution pictures).
+   - Fix: scale mouse coordinates by the current window size (or let SDL's
+     logical size do it), and check fullscreen, smooth mode and Iris.
+
 1. **Screenshot keys fail. (S)** `=` (save the current frame) and `+`
    (periodic save) write to `dribble/NNN.ppm` relative to the current
    directory (`fast.c:243`). That folder doesn't exist, so every frame prints
