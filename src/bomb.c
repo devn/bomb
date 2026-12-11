@@ -1742,19 +1742,20 @@ void sound_section_change(void) {
 /* where auto mode would make a whole new look: sometimes a child of
    liked looks instead, more often as more looks are liked (at most half
    the time).  1 if it bred */
-static int maybe_breed(void) {
+int bomb_breed_held(int hold_view);
+static int maybe_breed(int hold_view) {
    double p;
    breed_load();
    p = breed_likes() / 20.0;
    if (p > 0.5) p = 0.5;
-   return (R % 1000) < 1000 * p && bomb_breed(0);
+   return (R % 1000) < 1000 * p && bomb_breed_held(hold_view);
 }
 
 static void do_section_change(void) {
    section_pending = 0;
    last_look_change = time(0);
    if (auto_mode) {
-      if (maybe_breed()) return;
+      if (maybe_breed(rule_lock != 0)) return;
       distrib(distrib_new | rule_lock, &rule, 0, 0);
       if (rule.rule == rule_acidlife1) {   /* as self_play does */
 	 cmap.cmap = cmap_split;
@@ -1800,24 +1801,41 @@ void bomb_current_look(look_t *l) {
 
 static int breed_rnd(void) { return R & 0x7fffffff; }
 
-/* plays a child of two liked looks; 0 if nothing has been liked yet */
-int bomb_breed(int from_key) {
+/* which views may be parents: none the -rule mask leaves out, and only
+   the current one while the view is locked */
+static int breed_hold_view = 0;
+static int breed_view_ok(int r) {
+  if (breed_hold_view && r != rule.rule) return 0;
+  return r == rule_iris || ((1 << r) & rule_mask);
+}
+
+int breed_pending = 0;          /* F8: breed at the next safe point */
+
+/* plays a child of two liked looks; 0 if nothing has been liked yet.
+   hold_view keeps the current view (the view lock) */
+int bomb_breed_held(int hold_view) {
   const look_t *a, *b;
   look_t mutant, child;
   breed_load();
-  if (!breed_parents(&a, &b, breed_rnd)) return 0;
+  breed_hold_view = hold_view;
+  if (!breed_parents(&a, &b, breed_rnd, breed_view_ok)) return 0;
   /* the mutant: a fresh random look of the same view */
   mutant = *a;
   distrib(distrib_new | distrib_rule_lock, &mutant.rule, 0, 0);
   breed_child(a, b, &mutant, breed_rnd, &child);
   rule = child.rule;
+  set_remap(rule.mask, rule.remap);   /* the mutant's distrib set it for its own */
   cmap = child.cmap;
   fade2cmap(&cmap);
   warp_style_set(child.warp);
   scope_set(child.shape);
   look_bred = 1;
-  (void) from_key;
   return 1;
+}
+
+int bomb_breed(int from_key) {
+  (void) from_key;
+  return bomb_breed_held(rule_lock != 0);
 }
 #endif
 
@@ -1958,7 +1976,7 @@ void self_play() {
 	    if (3 == flipper)
 	       t |= distrib_rule_lock;
 #if sdl_bomb
-	    if (!maybe_breed())             /* sometimes a child of liked looks */
+	    if (!maybe_breed((t & distrib_rule_lock) != 0))   /* sometimes a child of liked looks */
 	       distrib(distrib_new | t, &rule, 0, 0);
 #else
 	    distrib(distrib_new | t, &rule, 0, 0);
@@ -2917,6 +2935,12 @@ bomb_work()
 
 #if sdl_bomb
       if (section_pending) do_section_change();
+      if (breed_pending) {           /* F8, here so change_rules sees it */
+	 extern int breed_pending;
+	 int sdl_message_no_likes(void);
+	 breed_pending = 0;
+	 if (!bomb_breed(1)) sdl_message_no_likes();
+      }
       if (tune_pending_rule >= 0) {
 	 rule.rule = tune_pending_rule;
 	 tune_pending_rule = -1;

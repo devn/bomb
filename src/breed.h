@@ -19,7 +19,10 @@ void breed_dislike(const look_t *l);
 void breed_load(void);
 void breed_reset(void);
 int  breed_likes(void);
-int  breed_parents(const look_t **a, const look_t **b, int (*rnd)(void));
+/* view_ok, if given, says which views may be parents (the view lock,
+   -rule masks) */
+int  breed_parents(const look_t **a, const look_t **b, int (*rnd)(void),
+                   int (*view_ok)(int rule));
 void breed_child(const look_t *a, const look_t *b, const look_t *mutant,
                  int (*rnd)(void), look_t *out);
 

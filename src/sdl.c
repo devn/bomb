@@ -263,6 +263,11 @@ static int kb0 = 0, kb1 = 0;
 extern const unsigned char bomb_font5x8[95][8];
 extern double fps;
 
+int sdl_message_no_likes(void) {
+  sdl_message("no likes yet: F6 likes a look");
+  return 0;
+}
+
 /* on-screen help (manual.txt), toggled with '?' or F1 like the windows version */
 static int help_visible = 0;
 static int help_top = 0;
@@ -534,8 +539,8 @@ static void pump_events(void) {
         word_entry = 1;         /* type a word to use as a glyph */
         word_buf[0] = 0;
       } else if (s == SDLK_F8) {
-        int bomb_breed(int from_key);
-        if (!bomb_breed(1)) sdl_message("no likes yet: F6 likes a look");
+        extern int breed_pending;
+        breed_pending = 1;            /* bomb breeds before its next view change */
       } else if (s == SDLK_F6 || s == SDLK_F7) {
         void tune_vote(int up);
         tune_vote(s == SDLK_F6);

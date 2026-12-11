@@ -77,9 +77,20 @@ static void push(list_t *s, const look_t *l) {
   s->v[s->n++] = *l;
 }
 
+/* the same look: the settings that define it agree.  bomb changes some
+   fields every frame (speed, floor, the image sequence's position, the
+   drift clock), so those don't count, nor do warp style and shape */
 static int same(const look_t *a, const look_t *b) {
-  return !memcmp(&a->rule, &b->rule, sizeof a->rule) &&
+  const rule_t *p = &a->rule, *q = &b->rule;
+#define EQ(f) (!memcmp(&p->f, &q->f, sizeof p->f))
+  return EQ(rule) && EQ(mask) && EQ(randomized_underflow) && EQ(cycle_bkg) &&
+         EQ(remap) && EQ(brain) && EQ(brain_shift) && EQ(drift) &&
+         EQ(drift_speed) && EQ(rhythm) && EQ(flame_cp) && EQ(hot) &&
+         EQ(cool) && EQ(image_window_size) && EQ(search_time) && EQ(bsize) &&
+         EQ(speed_base) && EQ(speed_beat_speed) && EQ(speed_beat_size) &&
+         EQ(seq[0]) && EQ(fastflip_rate) &&
          !memcmp(&a->cmap, &b->cmap, sizeof a->cmap);
+#undef EQ
 }
 
 static const char *path(const char *name) {
@@ -146,10 +157,12 @@ int breed_likes(void) {
   return n;
 }
 
-int breed_parents(const look_t **a, const look_t **b, int (*rnd)(void)) {
+int breed_parents(const look_t **a, const look_t **b, int (*rnd)(void),
+                  int (*view_ok)(int rule)) {
   int *ok, n = 0, i, ia, nb = 0;
   if (!likes.n || !(ok = malloc(likes.n * sizeof *ok))) return 0;
-  for (i = 0; i < likes.n; i++) if (usable(i)) ok[n++] = i;
+  for (i = 0; i < likes.n; i++)
+    if (usable(i) && (!view_ok || view_ok(likes.v[i].rule.rule))) ok[n++] = i;
   if (!n) { free(ok); return 0; }
   do ia = ok[rnd() % n]; while (n > 1 && ia == last_a);
   last_a = ia;

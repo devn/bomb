@@ -109,7 +109,7 @@ static void test_breed_same_view(void) {
   fresh_dir();
   breed_like(&x); breed_like(&y); breed_like(&z);
   for (n = 0; n < 60; n++) {
-    assert(breed_parents(&a, &b, rnd));
+    assert(breed_parents(&a, &b, rnd, NULL));
     if (a->rule.rule == 0) {
       assert(b && b->rule.rule == 0 && b != a);
     } else {
@@ -124,7 +124,7 @@ static void test_breed_single_like(void) {
   fresh_dir();
   breed_like(&x);
   assert(breed_likes() == 1);
-  assert(breed_parents(&a, &b, rnd));
+  assert(breed_parents(&a, &b, rnd, NULL));
   assert(!memcmp(a, &x, sizeof x) && b == NULL);
   breed_child(a, b, &m, rnd, &c);
   assert(c.rule.rule == 5);
@@ -137,7 +137,7 @@ static void test_breed_dislike_removes_parent(void) {
   breed_like(&x);
   breed_dislike(&x);
   assert(breed_likes() == 0);
-  assert(!breed_parents(&a, &b, rnd));
+  assert(!breed_parents(&a, &b, rnd, NULL));
 }
 
 static void test_breed_files_persist(void) {
@@ -159,10 +159,48 @@ static void test_breed_no_repeat(void) {
   fresh_dir();
   breed_like(&x); breed_like(&y); breed_like(&z);
   for (n = 0; n < 50; n++) {
-    assert(breed_parents(&a, &b, rnd));
+    assert(breed_parents(&a, &b, rnd, NULL));
     assert(a != last);
     last = a;
   }
+}
+
+/* a dislike moments after a like still cancels it, though bomb has
+   changed per-frame fields (speed, floor, the image sequence) meanwhile */
+static void test_breed_dislike_ignores_frame_fields(void) {
+  look_t x = make(0x09, 1), y;
+  fresh_dir();
+  breed_like(&x);
+  y = x;
+  y.rule.speed += 7; y.rule.floor += 3; y.rule.seq[1] += 1;
+  y.rule.drift_time += 0.5; y.rule.driver_slowdown += 1;
+  y.warp = x.warp + 1; y.shape = x.shape + 1;
+  breed_dislike(&y);
+  assert(breed_likes() == 0);
+  /* a different palette is a different look */
+  fresh_dir();
+  breed_like(&x);
+  y = x; y.cmap.index += 1;
+  breed_dislike(&y);
+  assert(breed_likes() == 1);
+}
+
+/* parents are only drawn from views the filter allows (the view lock,
+   -rule masks) */
+static int only_view_2(int r) { return r == 2; }
+static void test_breed_view_filter(void) {
+  look_t x = make(0x01, 1), y = make(0x02, 2), z = make(0x03, 2);
+  const look_t *a, *b;
+  int n;
+  fresh_dir();
+  breed_like(&x); breed_like(&y); breed_like(&z);
+  for (n = 0; n < 40; n++) {
+    assert(breed_parents(&a, &b, rnd, only_view_2));
+    assert(a->rule.rule == 2 && b && b->rule.rule == 2);
+  }
+  fresh_dir();
+  breed_like(&x);
+  assert(!breed_parents(&a, &b, rnd, only_view_2));
 }
 
 int main(void) {
@@ -178,6 +216,8 @@ int main(void) {
   test_breed_dislike_removes_parent();
   test_breed_files_persist();
   test_breed_no_repeat();
+  test_breed_dislike_ignores_frame_fields();
+  test_breed_view_filter();
   printf("PASS test_breed\n");
   return 0;
 }
