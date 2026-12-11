@@ -876,7 +876,23 @@ static int flush_iris(void) {
   const unsigned char *src = iris_pixels();
   int i, n = iris_w * iris_h;
   if (rule.rule != rule_iris || !src || !ensure_hi()) return 0;
-  for (i = 0; i < n; i++) iris_argb[i] = lut[src[i]];
+  {
+    /* a symbiote's hidden view revealed into the tunnel, as in other views */
+    double a;
+    const unsigned char *h = symbiote_reveal(&a);
+    if (a > 0.02) {
+      int x, y, k = (int) (a * 0.85 * 256);
+      for (y = 0, i = 0; y < iris_h; y++) {
+        const unsigned char *q = h + (y * 200 / iris_h) * 320;
+        for (x = 0; x < iris_w; x++, i++) {
+          int v = src[i], d = q[x * 320 / iris_w] - v;
+          if (d > 128) d -= 256; else if (d < -128) d += 256;
+          iris_argb[i] = lut[(v + ((d * k) >> 8)) & 255];
+        }
+      }
+    } else
+      for (i = 0; i < n; i++) iris_argb[i] = lut[src[i]];
+  }
   SDL_UpdateTexture(iris_tex, NULL, iris_argb, iris_w * sizeof(Uint32));
   memset(pixels, 0, sizeof(pixels));
   if (scope_on()) {                         /* over the tunnel */

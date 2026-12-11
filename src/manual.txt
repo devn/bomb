@@ -460,7 +460,10 @@ stream outward; loudness sets how fast
 you fall, tone the twist, busyness the
 number of folds.  Every 16 beats it
 picks a new scene.  Any other view key
-leaves it.
+leaves it.  Auto mode picks it like
+any other view, and it can be one half
+of a bred chimera, or either side of
+a symbiote.
 
 F3 cycles the warp styles: none,
 smear, flow, liquid and spiral.  Each
@@ -541,14 +544,16 @@ views:
            view into the other
   symbiote (an experiment) one view
            runs unseen underneath the
-           other, and on each beat its
-           picture is stamped in, so
-           the view on screen grows
-           out of its shapes.  The
-           rug views, static,
-           acidlife, anneal, brain and
-           react/diffuse can run
-           underneath.
+           other.  Each beat reveals
+           it: it shows at once, then
+           fades out slowly with the
+           music, and its shapes are
+           pressed into the view on
+           screen, which grows out of
+           them.  The rug views,
+           static, acidlife, anneal,
+           brain, react/diffuse and
+           iris can run underneath.
 Control-F's fourth line shows how
 many looks you like, and "bred" while
 a bred look is on screen.

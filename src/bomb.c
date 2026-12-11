@@ -1881,6 +1881,7 @@ static int underneath_ok(int r) {
   case rule_acidlife1: case rule_acidlife2: case rule_rug_anneal:
   case rule_rug_anneal2: case rule_rug_rug: case rule_rug_brain:
   case rule_rug_multi: case rule_rd: case rule_rd2:
+  case rule_iris:               /* keeps its own state, apart from the boards */
     return 1;
   }
   return 0;
@@ -1901,6 +1902,7 @@ static void step_underneath(int r, rule_t *p, image8_t *f) {
   case rule_rug_multi: step_rule_rug_multi(frame, p, f); break;
   case rule_rd: step_rule_rd(frame, p, f); break;
   case rule_rd2: step_rule_rd2(frame, p, f); break;
+  case rule_iris: step_rule_iris(frame, p, f); break;
   }
 }
 
@@ -1969,6 +1971,8 @@ static void symbiote_frame(int steps) {
   }
   if (check < 0) check = getenv("SYMB_CHECK") != 0;
   gettimeofday(&t0, &tz);
+  if (symb_b.rule.rule == rule_iris)       /* no boards to swap */
+    for (; steps > 0; steps--) step_underneath(rule_iris, &symb_b.rule, &symb_fb);
   while (steps-- > 0) {
     if (check) before = boards_sum();
     ad = dbuf;

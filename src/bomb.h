@@ -44,8 +44,8 @@ extern "C" {
 #define rule_rd2           17
 #define rule_quad          18
 #define rule_rug3          19
-#define nrules             20
-#define rule_iris          20   /* not in the random picks (yet) */
+#define nrules             21   /* random picks include iris */
+#define rule_iris          20
 
 #define cmap_mono   0
 #define cmap_mono4  1
