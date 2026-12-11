@@ -1832,7 +1832,9 @@ static void apply_look(const look_t *l) {
 /* chimera: two looks of different views that take turns, a phrase each */
 int chimera_on = 0;
 static look_t chimera_half[2];
-static int chimera_which = 0, chimera_beats0 = 0, chimera_section = 0;
+static int chimera_which = 0, chimera_beats0 = 0, chimera_section = 0,
+           chimera_turns = 0;
+#define CHIMERA_TURNS 4         /* each half shows twice, then it ends */
 static time_t chimera_t0 = 0;
 extern int grid_beat_count;             /* sdl_audio.c: beats on the grid */
 
@@ -1843,6 +1845,7 @@ static void chimera_start(const look_t *a, const look_t *b) {
   chimera_beats0 = grid_beat_count;
   chimera_t0 = time(0);
   chimera_section = 0;
+  chimera_turns = 0;
   apply_look(&chimera_half[0]);
   chimera_on = 1;
 }
@@ -1859,6 +1862,14 @@ static int symb_dbuf = 0, symb_last_beat = 0, symb_top_view = 0;
 static unsigned char symb_pix[320 * 200];
 static image8_t symb_fb;
 static double symb_acc_ms = 0, symb_acc_t = 0;
+/* the reveal is the response to each beat as an impulse: an energy
+   store the beat kicks (by how hard the bass hits), decaying over
+   symb_fade seconds, followed by a smoother that gives the rise its
+   attack.  Close beats add up rather than restart it.  Fade and attack
+   are chosen per symbiote, so some are quick flickers and some slow
+   dissolves */
+static double symb_energy = 0, symb_reveal = 0, symb_fade = 0.8,
+              symb_attack = 0.06;
 void glyph_imprint_from(const unsigned char *src, int sw, int sh, double strength);
 
 /* can this view run underneath another?  only views that keep all their
@@ -1934,6 +1945,9 @@ static int symbiote_start(const look_t *a, const look_t *b) {
   dbuf = ad;
   symb_last_beat = grid_beat_count;
   symb_top_view = a->rule.rule;
+  symb_reveal = symb_energy = 0;
+  symb_fade = 0.4 + (R % 1000) / 1000.0 * 1.4;     /* 0.4 - 1.8 s */
+  symb_attack = 0.03 + (R % 1000) / 1000.0 * 0.12; /* 30 - 150 ms */
   symb_acc_ms = symb_acc_t = 0;
   symbiote_ms = 0;
   symbiote_on = 1;
@@ -1950,6 +1964,7 @@ static void symbiote_frame(int steps) {
   if (!symbiote_on) return;
   if (look_bred != BK_SYMBIOTE || rule.rule != symb_top_view) {
     symbiote_on = 0;                   /* something else changed the look */
+    if (look_bred == BK_SYMBIOTE) look_bred = BK_NONE;
     return;
   }
   if (check < 0) check = getenv("SYMB_CHECK") != 0;
@@ -1983,11 +1998,26 @@ static void symbiote_frame(int steps) {
       return;
     }
   }
-  if (grid_beat_count != symb_last_beat && !getenv("SYMB_NOSTAMP")) {
-    symb_last_beat = grid_beat_count;
-    glyph_imprint_from(symb_pix, 320, 200, 0.6);
-    symbiote_stamps++;
+  {
+    double dt = fps > 1 ? 1.0 / fps : 1.0 / 60;
+    if (grid_beat_count != symb_last_beat && !getenv("SYMB_NOSTAMP")) {
+      double hit = 0.6 + 0.4 * analysis_get()->bass_rel;   /* 0.6 - 1 */
+      symb_last_beat = grid_beat_count;
+      glyph_imprint_from(symb_pix, 320, 200, 0.35);   /* a lighter seed */
+      symb_energy += hit;
+      symbiote_stamps++;
+    }
+    symb_energy *= exp(-dt / (symb_fade / 3));
+    symb_reveal += (symb_energy - symb_reveal) * (1 - exp(-dt / symb_attack));
+    if (symb_reveal > 1) symb_reveal = 1;            /* overlapping beats saturate */
   }
+}
+
+/* for the display: the hidden view's picture and how much of it shows
+   right now (0 when no symbiote) */
+const unsigned char *symbiote_reveal(double *alpha) {
+  *alpha = symbiote_on && look_bred == BK_SYMBIOTE ? symb_reveal : 0;
+  return symb_pix;
 }
 
 /* plays a child of two liked looks; 0 if nothing has been liked yet.
@@ -2038,17 +2068,27 @@ int bomb_breed_held(int hold_view) {
 
 /* each frame at the safe point: a chimera switches halves every 16
    beats, at a section change, or after 20 s if the beats are slower than
-   that; it ends when anything else changes the look or the view */
+   that.  It ends after CHIMERA_TURNS turns (so in listen mode the next
+   section brings a new look), when the view is locked, or when anything
+   else changes the look or the view; the look on screen then stays, no
+   longer counted as bred */
 void bomb_cross_frame(void) {
   int beats;
   if (!chimera_on) return;
   if (look_bred != BK_CHIMERA ||
-      rule.rule != chimera_half[chimera_which].rule.rule) {
+      rule.rule != chimera_half[chimera_which].rule.rule || rule_lock) {
     chimera_on = 0;
+    if (look_bred == BK_CHIMERA) look_bred = BK_NONE;
     return;
   }
   beats = grid_beat_count - chimera_beats0;
   if (beats >= 16 || chimera_section || time(0) - chimera_t0 >= 20) {
+    if (chimera_turns >= CHIMERA_TURNS) {
+      chimera_on = 0;
+      look_bred = BK_NONE;
+      return;
+    }
+    chimera_turns++;
     chimera_half[chimera_which].rule = rule;   /* keep how it has drifted */
     chimera_which ^= 1;
     apply_look(&chimera_half[chimera_which]);

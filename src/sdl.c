@@ -263,6 +263,7 @@ static int kb0 = 0, kb1 = 0;
 extern const unsigned char bomb_font5x8[95][8];
 extern double fps;
 
+const unsigned char *symbiote_reveal(double *alpha);
 int sdl_message_no_likes(void) {
   sdl_message("no likes yet: F6 likes a look");
   return 0;
@@ -903,6 +904,24 @@ void sdl_flush(void) {
   build_lut();
   /* the sound's shape goes into bomb's own frame, in palette indices, so
      the rug views melt it on their next step */
+  {
+    /* a symbiote's hidden view, revealed on beats and fading out: each
+       pixel pulled toward the hidden view's index the short way round */
+    double a;
+    const unsigned char *h = symbiote_reveal(&a);
+    if (a > 0.02 && rule.rule != rule_iris) {
+      int x, y, k = (int) (a * 0.85 * 256);
+      for (y = 0; y < 200; y++) {
+        u_char *p = fb.p + y * fb.stride;
+        const unsigned char *q = h + y * 320;
+        for (x = 0; x < 320; x++) {
+          int d = q[x] - p[x];
+          if (d > 128) d -= 256; else if (d < -128) d += 256;
+          p[x] = (u_char) ((p[x] + ((d * k) >> 8)) & 255);
+        }
+      }
+    }
+  }
   if (rule.rule != rule_iris) scope_draw(fb.p, fb.stride, scope_heard());
   ghost_begin();
   if (rule.rule == rule_iris) { ghost_keep(); ghost_flow(); }
