@@ -46,6 +46,7 @@ static void ensure_patches(void) {
 double tempo_bpm = 0;
 int tempo_from_taps = 0;
 int sdl_beat_count = 0;         /* counts beats, heard or tapped */
+int grid_beat_count = 0;        /* beats on the tracked grid (phrases) */
 
 /* ---- capture -------------------------------------------------------- */
 
@@ -535,6 +536,8 @@ void sdl_sound_frame(int frame) {
        own kick timing fires on every syncopated kick */
     iris_listen(analysis_get(), analysis_has_aubio() ? analysis_get()->beat
                                 : sdl_beat_count != last_beat_count);
+    grid_beat_count += analysis_has_aubio() ? analysis_get()->beat != 0
+                                            : sdl_beat_count != last_beat_count;
     /* aubio tracks the tempo itself; a tapped tempo, or bomb's own
        tracker when there's no aubio, overrides it */
     if (tempo_from_taps || !analysis_has_aubio()) analysis_set_tempo(tempo_bpm);

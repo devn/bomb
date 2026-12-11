@@ -458,8 +458,11 @@ static void draw_overlays(void) {
         extern int look_bred;
         int breed_likes(void); void breed_load(void);
         breed_load();
-        snprintf(buf, sizeof(buf), "likes %d%s", breed_likes(),
-                 look_bred ? "  bred" : "");
+        extern const char *breed_kind_name[];
+        snprintf(buf, sizeof(buf), "likes %d%s%s%s", breed_likes(),
+                 look_bred ? "  bred" : "",
+                 look_bred > 1 ? " " : "",
+                 look_bred > 1 && look_bred < 5 ? breed_kind_name[look_bred] : "");
         draw_text(2, y + 3 * CELL_H, buf, 0xff80ff80);
       }
     }

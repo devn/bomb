@@ -28,6 +28,8 @@ static char *bomb_c_id = "@(#) $Id: bomb.c,v 1.1.1.1 2002/12/08 20:49:40 spotspo
 #include "breed.h"
 extern int look_bred;
 int bomb_breed(int from_key);
+extern int chimera_on;
+static int chimera_section;
 #endif
 #include "match.h"
 #include "sound.h"
@@ -1754,6 +1756,10 @@ static int maybe_breed(int hold_view) {
 static void do_section_change(void) {
    section_pending = 0;
    last_look_change = time(0);
+   if (chimera_on) {                  /* a chimera turns at sections instead */
+      chimera_section = 1;
+      return;
+   }
    if (auto_mode) {
       if (maybe_breed(rule_lock != 0)) return;
       distrib(distrib_new | rule_lock, &rule, 0, 0);
@@ -1811,26 +1817,93 @@ static int breed_view_ok(int r) {
 
 int breed_pending = 0;          /* F8: breed at the next safe point */
 
+/* puts a whole look on screen (at the safe point, so change_rules sees a
+   change of view) */
+static void apply_look(const look_t *l) {
+  rule = l->rule;
+  set_remap(rule.mask, rule.remap);
+  cmap = l->cmap;
+  fade2cmap(&cmap);
+  warp_style_set(l->warp);
+  scope_set(l->shape);
+}
+
+/* chimera: two looks of different views that take turns, a phrase each */
+int chimera_on = 0;
+static look_t chimera_half[2];
+static int chimera_which = 0, chimera_beats0 = 0, chimera_section = 0;
+static time_t chimera_t0 = 0;
+extern int grid_beat_count;             /* sdl_audio.c: beats on the grid */
+
+static void chimera_start(const look_t *a, const look_t *b) {
+  breed_graft(a, b, &chimera_half[0]);  /* A's view with B's traits */
+  chimera_half[1] = *b;                 /* B's view, the same traits */
+  chimera_which = 0;
+  chimera_beats0 = grid_beat_count;
+  chimera_t0 = time(0);
+  chimera_section = 0;
+  apply_look(&chimera_half[0]);
+  chimera_on = 1;
+}
+
+/* can this view run underneath another (a symbiote)?  none yet */
+static int underneath_ok(int r) { (void) r; return 0; }
+
 /* plays a child of two liked looks; 0 if nothing has been liked yet.
-   hold_view keeps the current view (the view lock) */
+   hold_view keeps the current view (the view lock).  Half the time, when
+   a liked look of another view exists, the child is across views: a
+   graft, a chimera or a symbiote */
 int bomb_breed_held(int hold_view) {
-  const look_t *a, *b;
+  const look_t *a, *b, *mate;
   look_t mutant, child;
+  const char *force = getenv("BREED_KIND");   /* for testing */
+  int kind = BK_SAME;
   breed_load();
   breed_hold_view = hold_view;
   if (!breed_parents(&a, &b, breed_rnd, breed_view_ok)) return 0;
-  /* the mutant: a fresh random look of the same view */
-  mutant = *a;
-  distrib(distrib_new | distrib_rule_lock, &mutant.rule, 0, 0);
-  breed_child(a, b, &mutant, breed_rnd, &child);
-  rule = child.rule;
-  set_remap(rule.mask, rule.remap);   /* the mutant's distrib set it for its own */
-  cmap = child.cmap;
-  fade2cmap(&cmap);
-  warp_style_set(child.warp);
-  scope_set(child.shape);
-  look_bred = 1;
+  mate = breed_mate(a, breed_rnd, breed_view_ok);
+  if (mate && (force ? strcmp(force, "same") != 0 : (breed_rnd() & 1)))
+    kind = breed_kind(underneath_ok(mate->rule.rule), breed_rnd);
+  if (mate && force && !strcmp(force, "graft")) kind = BK_GRAFT;
+  if (mate && force && !strcmp(force, "chimera")) kind = BK_CHIMERA;
+  if (kind == BK_SYMBIOTE) kind = BK_CHIMERA;     /* not built yet */
+  chimera_on = 0;
+  if (kind == BK_GRAFT) {
+    breed_graft(a, mate, &child);
+    apply_look(&child);
+  } else if (kind == BK_CHIMERA) {
+    chimera_start(a, mate);
+  } else {
+    /* the mutant: a fresh random look of the same view */
+    mutant = *a;
+    distrib(distrib_new | distrib_rule_lock, &mutant.rule, 0, 0);
+    breed_child(a, b, &mutant, breed_rnd, &child);
+    apply_look(&child);   /* also resets the remap the mutant's distrib set */
+  }
+  look_bred = kind;
   return 1;
+}
+
+/* each frame at the safe point: a chimera switches halves every 16
+   beats, at a section change, or after 20 s if the beats are slower than
+   that; it ends when anything else changes the look or the view */
+void bomb_cross_frame(void) {
+  int beats;
+  if (!chimera_on) return;
+  if (look_bred != BK_CHIMERA ||
+      rule.rule != chimera_half[chimera_which].rule.rule) {
+    chimera_on = 0;
+    return;
+  }
+  beats = grid_beat_count - chimera_beats0;
+  if (beats >= 16 || chimera_section || time(0) - chimera_t0 >= 20) {
+    chimera_half[chimera_which].rule = rule;   /* keep how it has drifted */
+    chimera_which ^= 1;
+    apply_look(&chimera_half[chimera_which]);
+    chimera_beats0 = grid_beat_count;
+    chimera_t0 = time(0);
+    chimera_section = 0;
+  }
 }
 
 int bomb_breed(int from_key) {
@@ -2941,6 +3014,7 @@ bomb_work()
 	 breed_pending = 0;
 	 if (!bomb_breed(1)) sdl_message_no_likes();
       }
+      bomb_cross_frame();
       if (tune_pending_rule >= 0) {
 	 rule.rule = tune_pending_rule;
 	 tune_pending_rule = -1;

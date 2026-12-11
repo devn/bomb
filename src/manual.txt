@@ -526,6 +526,19 @@ now and then, more often the more
 looks you like (at most half the
 time).  A look you liked and later
 disliked is no longer a parent.
+
+Half the time, if you like looks of
+more than one view, the child crosses
+views:
+
+  graft    one parent's view, with
+           the other's palette, warp,
+           sound shape and beat feel
+  chimera  both parents, taking
+           turns: every 16 beats (or
+           at a new section, or 20
+           seconds) it melts from one
+           view into the other
 Control-F's fourth line shows how
 many looks you like, and "bred" while
 a bred look is on screen.
