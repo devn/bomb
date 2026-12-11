@@ -10,3 +10,5 @@ src/bomb-ctl
 src/bomb-status
 src/btrack/*.o
 src/bomb-votes.jsonl
+src/bomb-likes.txt
+src/bomb-dislikes.txt

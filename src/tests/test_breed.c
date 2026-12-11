@@ -1,0 +1,183 @@
+/* tests for breed.c */
+#include "../defs.h"
+#include "../bomb.h"
+#include "../breed.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static int rnd(void) { return rand(); }
+
+static look_t make(int fill, int view) {
+  look_t l;
+  memset(&l, fill, sizeof l);
+  l.rule.rule = view;
+  return l;
+}
+
+static char dir[64];
+static void fresh_dir(void) {
+  strcpy(dir, "/tmp/test_breed.XXXXXX");
+  assert(mkdtemp(dir));
+  strcat(dir, "/");
+  breed_dir = dir;
+  breed_reset();
+}
+
+static void test_breed_roundtrip(void) {
+  look_t a = make(0x5a, 3), b;
+  char buf[8192];
+  assert(breed_format(&a, buf, sizeof buf) > 0);
+  assert(breed_parse(buf, &b));
+  assert(!memcmp(&a, &b, sizeof a));
+  assert(breed_format(&a, buf, 10) == 0);    /* too small */
+}
+
+static void test_breed_parse_rejects_wrong_size(void) {
+  look_t b;
+  assert(!breed_parse("v1 12 00ff", &b));
+}
+
+static void test_breed_parse_rejects_garbage(void) {
+  look_t a = make(0x21, 2), b;
+  char buf[8192];
+  breed_format(&a, buf, sizeof buf);
+  buf[strlen(buf) / 2] = 0;
+  assert(!breed_parse(buf, &b));
+  assert(!breed_parse("hello", &b));
+  assert(!breed_parse("", &b));
+}
+
+static void test_breed_parse_rejects_bad_rule(void) {
+  look_t a = make(0x10, 999), b;
+  char buf[8192];
+  assert(breed_format(&a, buf, sizeof buf) > 0);
+  assert(!breed_parse(buf, &b));
+  a.rule.rule = -1;
+  breed_format(&a, buf, sizeof buf);
+  assert(!breed_parse(buf, &b));
+  a.rule.rule = rule_iris;
+  breed_format(&a, buf, sizeof buf);
+  assert(breed_parse(buf, &b));
+}
+
+#define NF 11
+static int *ifield(look_t *l, int i) {
+  rule_t *r = &l->rule;
+  int *f[NF];
+  f[0] = &r->speed; f[1] = &r->mask; f[2] = &r->remap; f[3] = &r->floor;
+  f[4] = &r->drift; f[5] = &r->brain; f[6] = &r->bsize; f[7] = &r->hot;
+  f[8] = &r->cool; f[9] = &r->fastflip_rate; f[10] = &r->speed_base;
+  return f[i];
+}
+
+static void test_breed_child_fields_from_parents(void) {
+  look_t a = make(0x01, 4), b = make(0x02, 4), c;
+  int i, n, fromA[NF] = {0}, fromB[NF] = {0};
+  for (n = 0; n < 200; n++) {
+    breed_child(&a, &b, NULL, rnd, &c);
+    assert(c.rule.rule == 4);
+    for (i = 0; i < NF; i++) {
+      int v = *ifield(&c, i);
+      assert(v == *ifield(&a, i) || v == *ifield(&b, i));
+      if (v == *ifield(&a, i)) fromA[i]++; else fromB[i]++;
+    }
+    assert(c.warp == a.warp || c.warp == b.warp);
+    assert(!memcmp(&c.cmap, &a.cmap, sizeof c.cmap) ||
+           !memcmp(&c.cmap, &b.cmap, sizeof c.cmap));
+  }
+  for (i = 0; i < NF; i++) assert(fromA[i] > 0 && fromB[i] > 0);
+}
+
+static void test_breed_mutation_rate(void) {
+  look_t a = make(0x01, 4), b = make(0x02, 4), m = make(0x03, 4), c;
+  int i, n, mut = 0, total = 0;
+  for (n = 0; n < 500; n++) {
+    breed_child(&a, &b, &m, rnd, &c);
+    for (i = 0; i < NF; i++, total++)
+      if (*ifield(&c, i) == *ifield(&m, i)) mut++;
+  }
+  assert(mut > total * 0.10 && mut < total * 0.20);
+}
+
+static void test_breed_same_view(void) {
+  look_t x = make(0x01, 0), y = make(0x02, 0), z = make(0x03, 3);
+  const look_t *a, *b;
+  int n;
+  fresh_dir();
+  breed_like(&x); breed_like(&y); breed_like(&z);
+  for (n = 0; n < 60; n++) {
+    assert(breed_parents(&a, &b, rnd));
+    if (a->rule.rule == 0) {
+      assert(b && b->rule.rule == 0 && b != a);
+    } else {
+      assert(a->rule.rule == 3 && b == NULL);
+    }
+  }
+}
+
+static void test_breed_single_like(void) {
+  look_t x = make(0x07, 5), m = make(0x08, 5), c;
+  const look_t *a, *b;
+  fresh_dir();
+  breed_like(&x);
+  assert(breed_likes() == 1);
+  assert(breed_parents(&a, &b, rnd));
+  assert(!memcmp(a, &x, sizeof x) && b == NULL);
+  breed_child(a, b, &m, rnd, &c);
+  assert(c.rule.rule == 5);
+}
+
+static void test_breed_dislike_removes_parent(void) {
+  look_t x = make(0x09, 1);
+  const look_t *a, *b;
+  fresh_dir();
+  breed_like(&x);
+  breed_dislike(&x);
+  assert(breed_likes() == 0);
+  assert(!breed_parents(&a, &b, rnd));
+}
+
+static void test_breed_files_persist(void) {
+  look_t x = make(0x0a, 1), y = make(0x0b, 2), z = make(0x0c, 2);
+  fresh_dir();
+  breed_like(&x); breed_like(&y); breed_like(&z); breed_dislike(&z);
+  breed_reset();
+  assert(breed_likes() == 0);
+  breed_load();
+  assert(breed_likes() == 2);
+  breed_load();                       /* once only */
+  assert(breed_likes() == 2);
+}
+
+static void test_breed_no_repeat(void) {
+  look_t x = make(0x01, 1), y = make(0x02, 2), z = make(0x03, 3);
+  const look_t *a, *b, *last = NULL;
+  int n;
+  fresh_dir();
+  breed_like(&x); breed_like(&y); breed_like(&z);
+  for (n = 0; n < 50; n++) {
+    assert(breed_parents(&a, &b, rnd));
+    assert(a != last);
+    last = a;
+  }
+}
+
+int main(void) {
+  srand(1);
+  test_breed_roundtrip();
+  test_breed_parse_rejects_wrong_size();
+  test_breed_parse_rejects_garbage();
+  test_breed_parse_rejects_bad_rule();
+  test_breed_child_fields_from_parents();
+  test_breed_mutation_rate();
+  test_breed_same_view();
+  test_breed_single_like();
+  test_breed_dislike_removes_parent();
+  test_breed_files_persist();
+  test_breed_no_repeat();
+  printf("PASS test_breed\n");
+  return 0;
+}
