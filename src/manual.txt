@@ -200,6 +200,11 @@ the basic organs are
 hijacked and are bound to change the
 organ rather than type-in-numbers ]]
 
+Bomb shows which organ you switched
+to.  Pressing an organ's digit again
+returns to the standard organ (as
+does 1).
+
 Bomb starts out with the standard organ
 described above.  The shape organ drives
 with different images.  The color organ

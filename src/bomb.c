@@ -2397,6 +2397,26 @@ void param_tweeking(int key) {
   }
 }
 
+/* says which keyboard organ is active.  pressing an organ's digit again
+   goes back to the standard organ */
+static const char *organ_hint[4] = {
+  "standard keys",
+  "mood organ: a-n are presets (2 or 1 returns)",
+  "shape organ: keys pick glyphs (3 or 1 returns)",
+  "color organ: keys pick palettes (4 or 1 returns)"
+};
+
+#if sdl_bomb
+void sdl_message(const char *fmt, ...);
+#endif
+
+static void set_organ(int m) {
+  kbd_mode = (m == kbd_mode && m != 0) ? 0 : m;
+#if sdl_bomb
+  sdl_message("%s", organ_hint[kbd_mode]);
+#endif
+}
+
 void mood_organ(int key) {
   switch (key) {
   case 'a':
@@ -2565,7 +2585,11 @@ void mood_organ(int key) {
     fill_board(&fill2);
     break;
   default:
+#if sdl_bomb
+    sdl_message("%s", organ_hint[1]);
+#else
     printf("undefined mood = %d\n", key);
+#endif
     break;
   }
 }
@@ -2782,16 +2806,16 @@ bomb_work()
 		break;
 
 	  case '1':
-	    kbd_mode = 0;
+	    set_organ(0);
 	    break;
 	  case '2':
-	    kbd_mode = 1;
+	    set_organ(1);
 	    break;
 	  case '3':
-	    kbd_mode = 2;
+	    set_organ(2);
 	    break;
 	  case '4':
-	    kbd_mode = 3;
+	    set_organ(3);
 	    break;
 		  
 	  case 27:
