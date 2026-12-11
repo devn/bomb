@@ -415,7 +415,7 @@ static void draw_overlays(void) {
   /* ^F: audio level, peak, bias (ambient level), frame rate, gain;
      then the frequency bands and tempo */
   if (display_fps) {
-    int y = help_visible ? 200 - 3 * CELL_H : 1;
+    int y = help_visible ? 200 - 4 * CELL_H : 1;
     char tempo[24] = "";
     {
       /* the tempo listen mode uses: tapped, else BTrack's, else aubio's,
@@ -449,6 +449,14 @@ static void draw_overlays(void) {
                sdl_note_glow ? "*" : " ", sound_sens, warp_style_name(),
                scope_name());
       draw_text(2, y + 2 * CELL_H, buf, 0xff80ff80);
+      {
+        extern int look_bred;
+        int breed_likes(void); void breed_load(void);
+        breed_load();
+        snprintf(buf, sizeof(buf), "likes %d%s", breed_likes(),
+                 look_bred ? "  bred" : "");
+        draw_text(2, y + 3 * CELL_H, buf, 0xff80ff80);
+      }
     }
   }
   if (tune_active && !help_visible && !word_entry) {
@@ -525,6 +533,9 @@ static void pump_events(void) {
       } else if (s == SDLK_TAB) {
         word_entry = 1;         /* type a word to use as a glyph */
         word_buf[0] = 0;
+      } else if (s == SDLK_F8) {
+        int bomb_breed(int from_key);
+        if (!bomb_breed(1)) sdl_message("no likes yet: F6 likes a look");
       } else if (s == SDLK_F6 || s == SDLK_F7) {
         void tune_vote(int up);
         tune_vote(s == SDLK_F6);

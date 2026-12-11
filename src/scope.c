@@ -97,6 +97,12 @@ static void line(double x0, double y0, double x1, double y1) {
 }
 
 int scope_on(void) { return style != SC_OFF; }
+int scope_get(void) { return style; }
+void scope_set(int s) {
+  if (s < 0 || s >= SC_N) return;
+  style = s;
+  if (style != SC_OFF) { presence_to = 1; presence_left = 6 + rand() % 10; }
+}
 
 /* auto mode, at a musical moment: a new shape that suits what is playing,
    off about a third of the time so it comes and goes */

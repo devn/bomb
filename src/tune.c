@@ -21,6 +21,7 @@
 #include "analysis.h"
 #include "tune.h"
 #include "patch.h"
+#include "breed.h"
 #include <SDL.h>
 
 #define NVIEWS (rule_iris + 1)
@@ -386,8 +387,15 @@ const char *warp_style_name(void);
 const char *scope_name(void);
 void sdl_message(const char *fmt, ...);
 
+extern int look_bred;
+void bomb_current_look(look_t *l);
+
 void tune_vote(int up) {
   const analysis_t *a = analysis_get();
+  look_t look;
+  bomb_current_look(&look);
+  breed_load();
+  if (up) breed_like(&look); else breed_dislike(&look);
   const char *view = rule.rule >= 0 && rule.rule < NVIEWS ? view_names[rule.rule] : "?";
   double bpm = analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
   char when[32];
@@ -397,11 +405,11 @@ void tune_vote(int up) {
   if (!f) { sdl_message("can't write bomb-votes.jsonl"); return; }
   fprintf(f, "{\"time\":\"%s\",\"vote\":%d,\"view\":\"%s\",\"rule\":%d,"
           "\"sound\":\"%s\",\"warp\":\"%s\",\"shape\":\"%s\",\"smooth\":%d,"
-          "\"sens\":%d,\"gain\":%d,\"camera\":%d,\"word\":%d,",
+          "\"sens\":%d,\"gain\":%d,\"camera\":%d,\"word\":%d,\"bred\":%d,",
           when, up ? 1 : -1, view, rule.rule,
           sound_patch ? sound_patch->name : "classic", warp_style_name(),
           scope_name(), sdl_smooth, sound_sens, sound_gain, camera_active,
-          word_active);
+          word_active, look_bred);
   fprintf(f, "\"cmap\":%d,\"cmap_index\":%d,\"speed\":%d,\"mask\":%d,"
           "\"remap\":%d,\"floor\":%d,\"drift\":%d,\"drift_speed\":%d,"
           "\"brain\":%d,\"brain_shift\":%d,\"cycle_bkg\":%d,\"bsize\":%d,"

@@ -25,6 +25,9 @@ static char *bomb_c_id = "@(#) $Id: bomb.c,v 1.1.1.1 2002/12/08 20:49:40 spotspo
 #include "bomb.h"
 #if sdl_bomb
 #include "tune.h"
+#include "breed.h"
+extern int look_bred;
+int bomb_breed(int from_key);
 #endif
 #include "match.h"
 #include "sound.h"
@@ -1296,6 +1299,9 @@ void
 distrib(int dist, rule_t *rulep, cmap_t *cmap, fill_t *fill)
 {
    int x, b, i, nbits, nv;
+#if sdl_bomb
+   if (rulep == &rule && (dist & distrib_new)) look_bred = 0;
+#endif
    if (rulep) {
       static int distrib[] =
       {rule_rug, rule_rd, rule_rug_brain, rule_rotorug, rule_rug_image};
@@ -1733,10 +1739,22 @@ void sound_section_change(void) {
    section_pending = 1;
 }
 
+/* where auto mode would make a whole new look: sometimes a child of
+   liked looks instead, more often as more looks are liked (at most half
+   the time).  1 if it bred */
+static int maybe_breed(void) {
+   double p;
+   breed_load();
+   p = breed_likes() / 20.0;
+   if (p > 0.5) p = 0.5;
+   return (R % 1000) < 1000 * p && bomb_breed(0);
+}
+
 static void do_section_change(void) {
    section_pending = 0;
    last_look_change = time(0);
    if (auto_mode) {
+      if (maybe_breed()) return;
       distrib(distrib_new | rule_lock, &rule, 0, 0);
       if (rule.rule == rule_acidlife1) {   /* as self_play does */
 	 cmap.cmap = cmap_split;
@@ -1762,6 +1780,46 @@ static int timed_changes_allowed(void) { return 1; }
 #endif
 
 int self_play_enabled = !use_guile;
+
+#if sdl_bomb
+/* ---- breeding --------------------------------------------------------- */
+
+int look_bred = 0;              /* a bred look is on screen */
+int warp_style_get(void);
+void warp_style_set(int s);
+int scope_get(void);
+void scope_set(int s);
+
+void bomb_current_look(look_t *l) {
+  memset(l, 0, sizeof *l);
+  l->rule = rule;
+  l->cmap = cmap;
+  l->warp = warp_style_get();
+  l->shape = scope_get();
+}
+
+static int breed_rnd(void) { return R & 0x7fffffff; }
+
+/* plays a child of two liked looks; 0 if nothing has been liked yet */
+int bomb_breed(int from_key) {
+  const look_t *a, *b;
+  look_t mutant, child;
+  breed_load();
+  if (!breed_parents(&a, &b, breed_rnd)) return 0;
+  /* the mutant: a fresh random look of the same view */
+  mutant = *a;
+  distrib(distrib_new | distrib_rule_lock, &mutant.rule, 0, 0);
+  breed_child(a, b, &mutant, breed_rnd, &child);
+  rule = child.rule;
+  cmap = child.cmap;
+  fade2cmap(&cmap);
+  warp_style_set(child.warp);
+  scope_set(child.shape);
+  look_bred = 1;
+  (void) from_key;
+  return 1;
+}
+#endif
 
 void self_play() {
 
@@ -1899,7 +1957,12 @@ void self_play() {
 	    /* this is the same condition as used for overdrive */
 	    if (3 == flipper)
 	       t |= distrib_rule_lock;
+#if sdl_bomb
+	    if (!maybe_breed())             /* sometimes a child of liked looks */
+	       distrib(distrib_new | t, &rule, 0, 0);
+#else
 	    distrib(distrib_new | t, &rule, 0, 0);
+#endif
 	    timer = 300;
 	    /* ugh */
 	    if (rule.rule == rule_acidlife1) {

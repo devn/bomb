@@ -451,6 +451,7 @@ whatever the organs are doing:
   F5  smooth / pixels
   F6  vote up
   F7  vote down
+  F8  breed
 
 Iris (F2) is a kaleidoscope tunnel
 drawn at high resolution.  Notes and
@@ -513,6 +514,21 @@ tone).  Vote across different kinds
 of music, then compare the liked and
 disliked moments to find settings
 that work.
+
+Votes also save the whole look, to
+bomb-likes.txt and bomb-dislikes.txt,
+for breeding.  F8 plays a child of two
+liked looks: the view of one parent,
+each setting from one or the other,
+and a few from a fresh random look.
+In auto mode bomb breeds by itself
+now and then, more often the more
+looks you like (at most half the
+time).  A look you liked and later
+disliked is no longer a parent.
+Control-F's fourth line shows how
+many looks you like, and "bred" while
+a bred look is on screen.
 
 
 

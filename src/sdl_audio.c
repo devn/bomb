@@ -574,6 +574,8 @@ static double ws_since = 0, ws_avg_int = 0.5, ws_bass = 0.5, ws_mid = 0.5;
 static int ws_beats = 0;
 
 const char *warp_style_name(void) { return ws_names[warp_style]; }
+int warp_style_get(void) { return warp_style; }
+void warp_style_set(int s) { if (s >= 0 && s < WS_N) warp_style = s; }
 
 void warp_style_next(void) {
   warp_style = (warp_style + 1) % WS_N;
