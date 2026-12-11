@@ -203,6 +203,66 @@ static void test_breed_view_filter(void) {
   assert(!breed_parents(&a, &b, rnd, only_view_2));
 }
 
+static void test_breed_graft_traits(void) {
+  look_t a = make(0x01, 4), b = make(0x02, 7), o;
+  breed_graft(&a, &b, &o);
+  assert(o.rule.rule == 4);
+  assert(o.rule.mask == a.rule.mask && o.rule.brain == a.rule.brain);
+  assert(!memcmp(&o.rule.flame_cp, &a.rule.flame_cp, sizeof o.rule.flame_cp));
+  assert(!memcmp(&o.cmap, &b.cmap, sizeof o.cmap));
+  assert(o.warp == b.warp && o.shape == b.shape);
+  assert(o.rule.speed_base == b.rule.speed_base);
+  assert(o.rule.speed_beat_speed == b.rule.speed_beat_speed);
+  assert(o.rule.speed_beat_size == b.rule.speed_beat_size);
+}
+
+static void test_breed_kind_weights(void) {
+  int n, c[5] = {0};
+  for (n = 0; n < 10000; n++) c[breed_kind(1, rnd)]++;
+  assert(c[BK_GRAFT] > 3700 && c[BK_GRAFT] < 4300);
+  assert(c[BK_CHIMERA] > 3700 && c[BK_CHIMERA] < 4300);
+  assert(c[BK_SYMBIOTE] > 1700 && c[BK_SYMBIOTE] < 2300);
+  memset(c, 0, sizeof c);
+  for (n = 0; n < 10000; n++) c[breed_kind(0, rnd)]++;
+  assert(c[BK_SYMBIOTE] == 0);
+  assert(c[BK_GRAFT] > 4700 && c[BK_GRAFT] < 5300);
+  assert(c[BK_CHIMERA] > 4700 && c[BK_CHIMERA] < 5300);
+}
+
+static void test_breed_mate_other_view(void) {
+  look_t x = make(0x01, 1), y = make(0x02, 1), z = make(0x03, 5);
+  const look_t *a, *b, *m;
+  int n;
+  fresh_dir();
+  breed_like(&x); breed_like(&y); breed_like(&z);
+  for (n = 0; n < 20; n++) {
+    assert(breed_parents(&a, &b, rnd, NULL));
+    m = breed_mate(a, rnd, NULL);
+    if (a->rule.rule == 1) assert(m && m->rule.rule == 5);
+    else assert(m && m->rule.rule == 1);
+  }
+}
+
+static void test_breed_mate_none_other_view(void) {
+  look_t x = make(0x01, 2), y = make(0x02, 2);
+  const look_t *a, *b;
+  fresh_dir();
+  breed_like(&x); breed_like(&y);
+  assert(breed_parents(&a, &b, rnd, NULL));
+  assert(breed_mate(a, rnd, NULL) == NULL);
+}
+
+static int only_view_1(int r) { return r == 1; }
+static void test_breed_mate_respects_filter(void) {
+  look_t x = make(0x01, 1), z = make(0x03, 5);
+  const look_t *a, *b;
+  fresh_dir();
+  breed_like(&x); breed_like(&z);
+  assert(breed_parents(&a, &b, rnd, only_view_1));
+  assert(a->rule.rule == 1);
+  assert(breed_mate(a, rnd, only_view_1) == NULL);
+}
+
 int main(void) {
   srand(1);
   test_breed_roundtrip();
@@ -218,6 +278,11 @@ int main(void) {
   test_breed_no_repeat();
   test_breed_dislike_ignores_frame_fields();
   test_breed_view_filter();
+  test_breed_graft_traits();
+  test_breed_kind_weights();
+  test_breed_mate_other_view();
+  test_breed_mate_none_other_view();
+  test_breed_mate_respects_filter();
   printf("PASS test_breed\n");
   return 0;
 }

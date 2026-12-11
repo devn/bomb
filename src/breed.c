@@ -207,3 +207,36 @@ void breed_child(const look_t *a, const look_t *b, const look_t *mutant,
   out->warp  = pick(a, b, NULL, rnd)->warp;
   out->shape = pick(a, b, NULL, rnd)->shape;
 }
+
+/* ---- across views ------------------------------------------------------ */
+
+const char *breed_kind_name[] = { "", "", "graft", "chimera", "symbiote" };
+
+void breed_graft(const look_t *a, const look_t *b, look_t *out) {
+  *out = *a;
+  out->cmap = b->cmap;
+  out->warp = b->warp;
+  out->shape = b->shape;
+  out->rule.speed_base = b->rule.speed_base;
+  out->rule.speed_beat_speed = b->rule.speed_beat_speed;
+  out->rule.speed_beat_size = b->rule.speed_beat_size;
+}
+
+int breed_kind(int b_can_run_under, int (*rnd)(void)) {
+  int r = rnd() % 100;
+  if (b_can_run_under) return r < 40 ? BK_GRAFT : r < 80 ? BK_CHIMERA : BK_SYMBIOTE;
+  return r < 50 ? BK_GRAFT : BK_CHIMERA;
+}
+
+const look_t *breed_mate(const look_t *a, int (*rnd)(void),
+                         int (*view_ok)(int rule)) {
+  int *ok, n = 0, i;
+  const look_t *m;
+  if (!likes.n || !(ok = malloc(likes.n * sizeof *ok))) return NULL;
+  for (i = 0; i < likes.n; i++)
+    if (usable(i) && likes.v[i].rule.rule != a->rule.rule &&
+        (!view_ok || view_ok(likes.v[i].rule.rule))) ok[n++] = i;
+  m = n ? &likes.v[ok[rnd() % n]] : NULL;
+  free(ok);
+  return m;
+}

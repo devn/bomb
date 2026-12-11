@@ -26,4 +26,15 @@ int  breed_parents(const look_t **a, const look_t **b, int (*rnd)(void),
 void breed_child(const look_t *a, const look_t *b, const look_t *mutant,
                  int (*rnd)(void), look_t *out);
 
+/* children across views */
+enum { BK_NONE, BK_SAME, BK_GRAFT, BK_CHIMERA, BK_SYMBIOTE };
+extern const char *breed_kind_name[];
+/* A's view and settings, with B's palette, warp, shape and music feel */
+void breed_graft(const look_t *a, const look_t *b, look_t *out);
+/* for parents of different views: graft, chimera or symbiote */
+int  breed_kind(int b_can_run_under, int (*rnd)(void));
+/* a liked look of another view than A that view_ok allows; NULL if none */
+const look_t *breed_mate(const look_t *a, int (*rnd)(void),
+                         int (*view_ok)(int rule));
+
 #endif
