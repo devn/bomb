@@ -1816,6 +1816,7 @@ static int breed_view_ok(int r) {
 }
 
 int breed_pending = 0;          /* F8: breed at the next safe point */
+static int breed_pending_key = 0;       /* breeding from F8 right now */
 
 /* puts a whole look on screen (at the safe point, so change_rules sees a
    change of view) */
@@ -1846,8 +1847,148 @@ static void chimera_start(const look_t *a, const look_t *b) {
   chimera_on = 1;
 }
 
-/* can this view run underneath another (a symbiote)?  none yet */
-static int underneath_ok(int r) { (void) r; return 0; }
+/* symbiote (experiment): view B runs underneath, on its own copy of the
+   boards, and its picture is stamped into the view on screen on beats */
+int symbiote_on = 0;
+int symbiote_auto = 1;          /* 0 once it proved too slow for auto mode */
+double symbiote_ms = 0;         /* its average cost per frame */
+int symbiote_isolation_failures = 0, symbiote_stamps = 0;
+static look_t symb_b;
+static board_t *symb_store = 0, *symb_save = 0;   /* 6 boards each */
+static int symb_dbuf = 0, symb_last_beat = 0, symb_top_view = 0;
+static unsigned char symb_pix[320 * 200];
+static image8_t symb_fb;
+static double symb_acc_ms = 0, symb_acc_t = 0;
+void glyph_imprint_from(const unsigned char *src, int sw, int sh, double strength);
+
+/* can this view run underneath another?  only views that keep all their
+   state in the boards and their frame */
+static int underneath_ok(int r) {
+  if (!symbiote_auto && !breed_pending_key) return 0;
+  switch (r) {
+  case rule_rug: case rule_rug2: case rule_rug3: case rule_static:
+  case rule_acidlife1: case rule_acidlife2: case rule_rug_anneal:
+  case rule_rug_anneal2: case rule_rug_rug: case rule_rug_brain:
+  case rule_rug_multi: case rule_rd: case rule_rd2:
+    return 1;
+  }
+  return 0;
+}
+
+static void step_underneath(int r, rule_t *p, image8_t *f) {
+  switch (r) {
+  case rule_rug: step_rule_rug(frame, p, f); break;
+  case rule_rug2: step_rule_rug2(frame, p, f); break;
+  case rule_rug3: step_rule_rug3(frame, p, f); break;
+  case rule_static: step_rule_static(frame, p, f); break;
+  case rule_acidlife1: step_rule_acidlife1(frame, p, f); break;
+  case rule_acidlife2: step_rule_acidlife2(frame, p, f); break;
+  case rule_rug_anneal: step_rule_rug_anneal(frame, p, f); break;
+  case rule_rug_anneal2: step_rule_rug_anneal2(frame, p, f); break;
+  case rule_rug_rug: step_rule_rug_rug(frame, p, f); break;
+  case rule_rug_brain: step_rule_rug_brain(frame, p, f); break;
+  case rule_rug_multi: step_rule_rug_multi(frame, p, f); break;
+  case rule_rd: step_rule_rd(frame, p, f); break;
+  case rule_rd2: step_rule_rd2(frame, p, f); break;
+  }
+}
+
+static void boards_to(board_t *d) {
+  memcpy(d, board, 2 * sizeof(board_t));
+  memcpy(d + 2, board2, 2 * sizeof(board_t));
+  memcpy(d + 4, board3, 2 * sizeof(board_t));
+}
+static void boards_from(const board_t *s) {
+  memcpy(board, s, 2 * sizeof(board_t));
+  memcpy(board2, s + 2, 2 * sizeof(board_t));
+  memcpy(board3, s + 4, 2 * sizeof(board_t));
+}
+
+static unsigned long boards_sum(void) {
+  const unsigned char *p[3];
+  unsigned long h = 5381;
+  int i, k;
+  p[0] = (const unsigned char *) board; p[1] = (const unsigned char *) board2;
+  p[2] = (const unsigned char *) board3;
+  for (k = 0; k < 3; k++)
+    for (i = 0; i < (int) (2 * sizeof(board_t)); i += 7) h = h * 33 + p[k][i];
+  return h;
+}
+
+static int symbiote_start(const look_t *a, const look_t *b) {
+  int ad = dbuf;
+  if (!symb_store) symb_store = malloc(6 * sizeof(board_t));
+  if (!symb_save) symb_save = malloc(6 * sizeof(board_t));
+  if (!symb_store || !symb_save) return 0;
+  apply_look(a);
+  symb_b = *b;
+  symb_fb.p = symb_pix;
+  symb_fb.width = 320; symb_fb.height = 200; symb_fb.stride = 320;
+  memset(symb_pix, 0, sizeof symb_pix);
+  /* B starts from the picture on screen, converted to its own layout */
+  boards_to(symb_save);
+  change_rules(a->rule.rule, b->rule.rule, &fb);
+  boards_to(symb_store);
+  symb_dbuf = dbuf;
+  boards_from(symb_save);
+  dbuf = ad;
+  symb_last_beat = grid_beat_count;
+  symb_top_view = a->rule.rule;
+  symb_acc_ms = symb_acc_t = 0;
+  symbiote_ms = 0;
+  symbiote_on = 1;
+  return 1;
+}
+
+/* B's steps for this frame, then a stamp on a beat */
+static void symbiote_frame(int steps) {
+  struct timeval t0, t1;
+  struct timezone tz;
+  int ad;
+  unsigned long before = 0;
+  static int check = -1;
+  if (!symbiote_on) return;
+  if (look_bred != BK_SYMBIOTE || rule.rule != symb_top_view) {
+    symbiote_on = 0;                   /* something else changed the look */
+    return;
+  }
+  if (check < 0) check = getenv("SYMB_CHECK") != 0;
+  gettimeofday(&t0, &tz);
+  while (steps-- > 0) {
+    if (check) before = boards_sum();
+    ad = dbuf;
+    boards_to(symb_save);
+    boards_from(symb_store);
+    dbuf = symb_dbuf;
+    set_remap(symb_b.rule.mask, symb_b.rule.remap);
+    step_underneath(symb_b.rule.rule, &symb_b.rule, &symb_fb);
+    boards_to(symb_store);
+    symb_dbuf = dbuf;
+    boards_from(symb_save);
+    dbuf = ad;
+    set_remap(rule.mask, rule.remap);
+    if (check && boards_sum() != before) symbiote_isolation_failures++;
+  }
+  gettimeofday(&t1, &tz);
+  symb_acc_ms += (t1.tv_sec - t0.tv_sec) * 1000.0 + (t1.tv_usec - t0.tv_usec) / 1000.0;
+  symb_acc_t += fps > 1 ? 1.0 / fps : 1.0 / 60;
+  if (symb_acc_t >= 1.0) {             /* average over a second */
+    symbiote_ms = symb_acc_ms / (symb_acc_t * (fps > 1 ? fps : 60));
+    symb_acc_ms = symb_acc_t = 0;
+    if (symbiote_ms > 4.0) {           /* too slow: end it, and keep it out
+                                          of auto mode */
+      symbiote_on = 0;
+      symbiote_auto = 0;
+      look_bred = BK_GRAFT;
+      return;
+    }
+  }
+  if (grid_beat_count != symb_last_beat && !getenv("SYMB_NOSTAMP")) {
+    symb_last_beat = grid_beat_count;
+    glyph_imprint_from(symb_pix, 320, 200, 0.6);
+    symbiote_stamps++;
+  }
+}
 
 /* plays a child of two liked looks; 0 if nothing has been liked yet.
    hold_view keeps the current view (the view lock).  Half the time, when
@@ -1866,13 +2007,24 @@ int bomb_breed_held(int hold_view) {
     kind = breed_kind(underneath_ok(mate->rule.rule), breed_rnd);
   if (mate && force && !strcmp(force, "graft")) kind = BK_GRAFT;
   if (mate && force && !strcmp(force, "chimera")) kind = BK_CHIMERA;
-  if (kind == BK_SYMBIOTE) kind = BK_CHIMERA;     /* not built yet */
+  if (mate && force && !strcmp(force, "symbiote")) kind = BK_SYMBIOTE;
+  if (kind == BK_SYMBIOTE && !underneath_ok(mate->rule.rule)) {
+    if (underneath_ok(a->rule.rule)) {   /* the other way round */
+      const look_t *t = a; a = mate; mate = t;
+    } else
+      kind = BK_CHIMERA;
+  }
   chimera_on = 0;
+  symbiote_on = 0;
   if (kind == BK_GRAFT) {
     breed_graft(a, mate, &child);
     apply_look(&child);
   } else if (kind == BK_CHIMERA) {
     chimera_start(a, mate);
+  } else if (kind == BK_SYMBIOTE) {
+    look_t top;
+    breed_graft(a, mate, &top);          /* A's view with B's traits */
+    if (!symbiote_start(&top, mate)) { apply_look(&top); kind = BK_GRAFT; }
   } else {
     /* the mutant: a fresh random look of the same view */
     mutant = *a;
@@ -2854,6 +3006,7 @@ bomb_work()
       /* -tune can make a view's organ step less (or more) often than the
 	 screen redraws */
       int organ_steps = tune_organ_steps(fps);
+      int symb_steps = organ_steps;
       while (organ_steps-- > 0)
 #endif
       switch (rule.rule) {
@@ -2927,6 +3080,7 @@ bomb_work()
 	 break;
       }
 #if sdl_bomb
+      symbiote_frame(symb_steps);
       }
 #endif
 
@@ -3012,7 +3166,9 @@ bomb_work()
 	 extern int breed_pending;
 	 int sdl_message_no_likes(void);
 	 breed_pending = 0;
+	 breed_pending_key = 1;
 	 if (!bomb_breed(1)) sdl_message_no_likes();
+	 breed_pending_key = 0;
       }
       bomb_cross_frame();
       if (tune_pending_rule >= 0) {

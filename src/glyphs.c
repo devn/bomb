@@ -234,10 +234,12 @@ static void drive_static(void) {
 
 /* blend the live glyph into the pattern, scaled into the part of the
    board the mode computes (a quarter for the 4-way symmetric modes) */
-static void imprint(double strength) {
+/* blends an 8-bit picture (sw x sh, contiguous) into the current view */
+void glyph_imprint_from(const unsigned char *src, int sw, int sh,
+                        double strength) {
   int sym = rule_symmetry(rule.rule);
   if (rule.rule == rule_iris) {     /* pressed in at the tunnel's middle */
-    iris_imprint(live, GW, GH, strength);
+    iris_imprint(src, sw, sh, strength);
     return;
   }
   int w = XSIZE, h = YSIZE, x, y, m = rule.mask > 0 ? rule.mask : 255;
@@ -252,7 +254,7 @@ static void imprint(double strength) {
     strength = strength * 1.5 > 1 ? 1 : strength * 1.5;
   for (y = 0; y < h; y++)
     for (x = 0; x < w; x++) {
-      int v = live[(y * GH / h) * GW + x * GW / w];
+      int v = src[(y * sh / h) * sw + x * sw / w];
       double a = strength * v / 255.0;
       if (sym == sym_frame_buffer) {
         unsigned char *p = fb.p + y * fb.stride + x;
@@ -279,7 +281,7 @@ void glyph_imprint(double strength) {
   if (!camera_active && !word_active) return;
   if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_static)
     return;                       /* those modes show the picture directly */
-  imprint(strength);
+  glyph_imprint_from(live, GW, GH, strength);
   last_imprint = SDL_GetTicks();
 }
 
@@ -422,7 +424,7 @@ void glyph_frame(int frame) {
                                 now - last_imprint);
     last_beats = sdl_beat_count;
     if (due) {
-      imprint(due / 10.0);
+      glyph_imprint_from(live, GW, GH, due / 10.0);
       last_imprint = now;
     }
   }

@@ -539,6 +539,16 @@ views:
            at a new section, or 20
            seconds) it melts from one
            view into the other
+  symbiote (an experiment) one view
+           runs unseen underneath the
+           other, and on each beat its
+           picture is stamped in, so
+           the view on screen grows
+           out of its shapes.  The
+           rug views, static,
+           acidlife, anneal, brain and
+           react/diffuse can run
+           underneath.
 Control-F's fourth line shows how
 many looks you like, and "bred" while
 a bred look is on screen.

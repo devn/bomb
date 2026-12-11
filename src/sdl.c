@@ -463,6 +463,14 @@ static void draw_overlays(void) {
                  look_bred ? "  bred" : "",
                  look_bred > 1 ? " " : "",
                  look_bred > 1 && look_bred < 5 ? breed_kind_name[look_bred] : "");
+        {
+          extern int symbiote_on;
+          extern double symbiote_ms;
+          if (symbiote_on && look_bred == 4) {
+            int k = (int) strlen(buf);
+            snprintf(buf + k, sizeof(buf) - k, " %.1fms", symbiote_ms);
+          }
+        }
         draw_text(2, y + 3 * CELL_H, buf, 0xff80ff80);
       }
     }
