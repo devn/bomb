@@ -40,6 +40,7 @@ int fname2fnum(char *fn);
 #define eseq (-1)
 #define max_seq_images 1000
 int seq_images[max_seq_images];
+static int nseq_images = 0;     /* how many of seq_images are filled */
 
 extern int image_dir_len;
 
@@ -153,6 +154,18 @@ init_seq()
 	 if (0 > fscanf(in, " )")) break;
       }
    }
+   nseq_images = last;
+}
+
+/* makes a sequence position saved elsewhere (a liked look from another
+   install) safe here: an unknown sequence becomes 0, a position past the
+   images restarts its sequence */
+void
+seq_validate(int *seq_p)
+{
+   if (seq_p[0] < 0 || seq_p[0] > lastseq) seq_p[0] = 0;
+   if (seq_p[0] >= 2 && (seq_p[1] < 0 || seq_p[1] >= nseq_images))
+      seq_p[1] = seq_tab[seq_p[0]].start;
 }
 
 #include "image.h"

@@ -29,6 +29,8 @@ void breed_child(const look_t *a, const look_t *b, const look_t *mutant,
 /* children across views */
 enum { BK_NONE, BK_SAME, BK_GRAFT, BK_CHIMERA, BK_SYMBIOTE };
 extern const char *breed_kind_name[];
+/* "same", "graft", "chimera" or "symbiote"; "" for BK_NONE */
+const char *breed_kind_label(int kind);
 /* A's view and settings, with B's palette, warp, shape and music feel */
 void breed_graft(const look_t *a, const look_t *b, look_t *out);
 /* for parents of different views: graft, chimera or symbiote */

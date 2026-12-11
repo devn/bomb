@@ -26,10 +26,11 @@ static char *bomb_c_id = "@(#) $Id: bomb.c,v 1.1.1.1 2002/12/08 20:49:40 spotspo
 #if sdl_bomb
 #include "tune.h"
 #include "breed.h"
+#include "sdl_bomb.h"
 extern int look_bred;
 int bomb_breed(int from_key);
 extern int chimera_on;
-static int chimera_section;
+static int chimera_section, chimera_frame0;
 #endif
 #include "match.h"
 #include "sound.h"
@@ -1757,7 +1758,8 @@ static void do_section_change(void) {
    section_pending = 0;
    last_look_change = time(0);
    if (chimera_on) {                  /* a chimera turns at sections instead */
-      chimera_section = 1;
+      if (frame != chimera_frame0)    /* (not the section that bred it) */
+	 chimera_section = 1;
       return;
    }
    if (auto_mode) {
@@ -1792,6 +1794,7 @@ int self_play_enabled = !use_guile;
 /* ---- breeding --------------------------------------------------------- */
 
 int look_bred = 0;              /* a bred look is on screen */
+static int bred_view = -1;      /* the view it was bred on */
 int warp_style_get(void);
 void warp_style_set(int s);
 int scope_get(void);
@@ -1807,6 +1810,14 @@ void bomb_current_look(look_t *l) {
 
 static int breed_rnd(void) { return R & 0x7fffffff; }
 
+/* switches for the headless checks; ignored unless BOMB_TEST is set, so a
+   stray variable in a show's environment changes nothing */
+static const char *test_env(const char *name) {
+  static int on = -1;
+  if (on < 0) on = getenv("BOMB_TEST") != 0;
+  return on ? getenv(name) : 0;
+}
+
 /* which views may be parents: none the -rule mask leaves out, and only
    the current one while the view is locked */
 static int breed_hold_view = 0;
@@ -1820,10 +1831,14 @@ static int breed_pending_key = 0;       /* breeding from F8 right now */
 
 /* puts a whole look on screen (at the safe point, so change_rules sees a
    change of view) */
+void seq_validate(int *seq_p);
 static void apply_look(const look_t *l) {
   rule = l->rule;
+  seq_validate(rule.seq);       /* a look saved by another install */
   set_remap(rule.mask, rule.remap);
   cmap = l->cmap;
+  cmap.index = iclamp(cmap.index, ncmaps);
+  cmap.index2 = iclamp(cmap.index2, ncmaps);
   fade2cmap(&cmap);
   warp_style_set(l->warp);
   scope_set(l->shape);
@@ -1833,7 +1848,7 @@ static void apply_look(const look_t *l) {
 int chimera_on = 0;
 static look_t chimera_half[2];
 static int chimera_which = 0, chimera_beats0 = 0, chimera_section = 0,
-           chimera_turns = 0;
+           chimera_turns = 0, chimera_frame0 = -1;
 #define CHIMERA_TURNS 4         /* each half shows twice, then it ends */
 static time_t chimera_t0 = 0;
 extern int grid_beat_count;             /* sdl_audio.c: beats on the grid */
@@ -1846,6 +1861,7 @@ static void chimera_start(const look_t *a, const look_t *b) {
   chimera_t0 = time(0);
   chimera_section = 0;
   chimera_turns = 0;
+  chimera_frame0 = frame;
   apply_look(&chimera_half[0]);
   chimera_on = 1;
 }
@@ -1853,7 +1869,12 @@ static void chimera_start(const look_t *a, const look_t *b) {
 /* symbiote (experiment): view B runs underneath, on its own copy of the
    boards, and its picture is stamped into the view on screen on beats */
 int symbiote_on = 0;
-int symbiote_auto = 1;          /* 0 once it proved too slow for auto mode */
+static int symb_slow = 0;       /* views that proved too slow underneath:
+                                   auto mode no longer picks them */
+static int symb_boards = 7;     /* which boards B uses: 1 board, 2 board2,
+                                   4 board3 */
+static int *symb_remap_a = 0, *symb_remap_b = 0;  /* cached remap tables */
+static int symb_nostamp = 0;
 double symbiote_ms = 0;         /* its average cost per frame */
 int symbiote_isolation_failures = 0, symbiote_stamps = 0;
 static look_t symb_b;
@@ -1870,12 +1891,10 @@ static double symb_acc_ms = 0, symb_acc_t = 0;
    dissolves */
 static double symb_energy = 0, symb_reveal = 0, symb_fade = 0.8,
               symb_attack = 0.06;
-void glyph_imprint_from(const unsigned char *src, int sw, int sh, double strength);
-
 /* can this view run underneath another?  only views that keep all their
    state in the boards and their frame */
 static int underneath_ok(int r) {
-  if (!symbiote_auto && !breed_pending_key) return 0;
+  if ((symb_slow >> r & 1) && !breed_pending_key) return 0;
   switch (r) {
   case rule_rug: case rule_rug2: case rule_rug3: case rule_static:
   case rule_acidlife1: case rule_acidlife2: case rule_rug_anneal:
@@ -1906,45 +1925,78 @@ static void step_underneath(int r, rule_t *p, image8_t *f) {
   }
 }
 
-static void boards_to(board_t *d) {
-  memcpy(d, board, 2 * sizeof(board_t));
-  memcpy(d + 2, board2, 2 * sizeof(board_t));
-  memcpy(d + 4, board3, 2 * sizeof(board_t));
-}
-static void boards_from(const board_t *s) {
-  memcpy(board, s, 2 * sizeof(board_t));
-  memcpy(board2, s + 2, 2 * sizeof(board_t));
-  memcpy(board3, s + 4, 2 * sizeof(board_t));
+/* which boards a view's step uses (the isolation check below catches a
+   view that writes one not listed) */
+static int view_boards(int r) {
+  switch (r) {
+  case rule_rug: case rule_rug2: case rule_rug3: return 1;
+  case rule_static: return 2;
+  case rule_acidlife1: case rule_acidlife2: case rule_rug_rug:
+  case rule_rug_brain: case rule_rug_multi: return 3;
+  }
+  return 7;                     /* anneal, rd */
 }
 
-static unsigned long boards_sum(void) {
-  const unsigned char *p[3];
+static void boards_to(board_t *d, int which) {
+  if (which & 1) memcpy(d, board, 2 * sizeof(board_t));
+  if (which & 2) memcpy(d + 2, board2, 2 * sizeof(board_t));
+  if (which & 4) memcpy(d + 4, board3, 2 * sizeof(board_t));
+}
+static void boards_from(const board_t *s, int which) {
+  if (which & 1) memcpy(board, s, 2 * sizeof(board_t));
+  if (which & 2) memcpy(board2, s + 2, 2 * sizeof(board_t));
+  if (which & 4) memcpy(board3, s + 4, 2 * sizeof(board_t));
+}
+
+/* a fingerprint of everything the view on screen keeps: all the boards,
+   the remap table, the visible frame and the rule.  B's step must leave
+   it as it was */
+static unsigned long top_state_sum(void) {
+  const unsigned char *p[5];
+  int n[5], i, k;
   unsigned long h = 5381;
-  int i, k;
-  p[0] = (const unsigned char *) board; p[1] = (const unsigned char *) board2;
-  p[2] = (const unsigned char *) board3;
-  for (k = 0; k < 3; k++)
-    for (i = 0; i < (int) (2 * sizeof(board_t)); i += 7) h = h * 33 + p[k][i];
+  p[0] = (const unsigned char *) board; n[0] = 2 * sizeof(board_t);
+  p[1] = (const unsigned char *) board2; n[1] = 2 * sizeof(board_t);
+  p[2] = (const unsigned char *) board3; n[2] = 2 * sizeof(board_t);
+  p[3] = (const unsigned char *) remap; n[3] = sizeof remap;
+  p[4] = (const unsigned char *) &rule; n[4] = sizeof rule;
+  for (k = 0; k < 5; k++)
+    for (i = 0; i < n[k]; i += 3) h = h * 33 + p[k][i];
+  for (i = 0; i < fb.height; i++)
+    for (k = 0; k < fb.width; k += 3) h = h * 33 + fb.p[i * fb.stride + k];
   return h;
 }
 
-static int symbiote_start(const look_t *a, const look_t *b) {
+/* prev: the view on screen until now, whose layout the boards hold */
+static int symbiote_start(const look_t *a, const look_t *b, int prev) {
   int ad = dbuf;
+  rule_t keep = rule;
   if (!symb_store) symb_store = malloc(6 * sizeof(board_t));
   if (!symb_save) symb_save = malloc(6 * sizeof(board_t));
-  if (!symb_store || !symb_save) return 0;
-  apply_look(a);
+  if (!symb_remap_a) symb_remap_a = malloc(sizeof remap);
+  if (!symb_remap_b) symb_remap_b = malloc(sizeof remap);
+  if (!symb_store || !symb_save || !symb_remap_a || !symb_remap_b) return 0;
   symb_b = *b;
+  symb_boards = b->rule.rule == rule_iris ? 0 : view_boards(b->rule.rule);
   symb_fb.p = symb_pix;
   symb_fb.width = 320; symb_fb.height = 200; symb_fb.stride = 320;
   memset(symb_pix, 0, sizeof symb_pix);
-  /* B starts from the picture on screen, converted to its own layout */
-  boards_to(symb_save);
-  change_rules(a->rule.rule, b->rule.rule, &fb);
-  boards_to(symb_store);
-  symb_dbuf = dbuf;
-  boards_from(symb_save);
-  dbuf = ad;
+  if (symb_boards) {
+    /* B starts from the picture on screen, converted from the view that
+       drew it to B's own layout, with B's settings */
+    boards_to(symb_save, 7);
+    rule = b->rule;
+    change_rules(prev, b->rule.rule, &fb);
+    boards_to(symb_store, 7);
+    symb_dbuf = dbuf;
+    boards_from(symb_save, 7);
+    dbuf = ad;
+    rule = keep;
+  }
+  set_remap(b->rule.mask, b->rule.remap);
+  memcpy(symb_remap_b, remap, sizeof remap);
+  apply_look(a);
+  symb_nostamp = test_env("SYMB_NOSTAMP") != 0;
   symb_last_beat = grid_beat_count;
   symb_top_view = a->rule.rule;
   symb_reveal = symb_energy = 0;
@@ -1969,42 +2021,45 @@ static void symbiote_frame(int steps) {
     if (look_bred == BK_SYMBIOTE) look_bred = BK_NONE;
     return;
   }
-  if (check < 0) check = getenv("SYMB_CHECK") != 0;
-  gettimeofday(&t0, &tz);
-  if (symb_b.rule.rule == rule_iris)       /* no boards to swap */
-    for (; steps > 0; steps--) step_underneath(rule_iris, &symb_b.rule, &symb_fb);
+  if (check < 0) check = test_env("SYMB_CHECK") != 0;
   while (steps-- > 0) {
-    if (check) before = boards_sum();
-    ad = dbuf;
-    boards_to(symb_save);
-    boards_from(symb_store);
-    dbuf = symb_dbuf;
-    set_remap(symb_b.rule.mask, symb_b.rule.remap);
-    step_underneath(symb_b.rule.rule, &symb_b.rule, &symb_fb);
-    boards_to(symb_store);
-    symb_dbuf = dbuf;
-    boards_from(symb_save);
-    dbuf = ad;
-    set_remap(rule.mask, rule.remap);
-    if (check && boards_sum() != before) symbiote_isolation_failures++;
+    if (check) before = top_state_sum();
+    gettimeofday(&t0, &tz);            /* the cost, without the check */
+    if (!symb_boards) {                  /* iris: no boards to swap */
+      step_underneath(rule_iris, &symb_b.rule, &symb_fb);
+    } else {
+      ad = dbuf;
+      memcpy(symb_remap_a, remap, sizeof remap);   /* A's, as it is now */
+      boards_to(symb_save, symb_boards);
+      boards_from(symb_store, symb_boards);
+      dbuf = symb_dbuf;
+      memcpy(remap, symb_remap_b, sizeof remap);
+      step_underneath(symb_b.rule.rule, &symb_b.rule, &symb_fb);
+      boards_to(symb_store, symb_boards);
+      symb_dbuf = dbuf;
+      boards_from(symb_save, symb_boards);
+      dbuf = ad;
+      memcpy(remap, symb_remap_a, sizeof remap);
+    }
+    gettimeofday(&t1, &tz);
+    symb_acc_ms += (t1.tv_sec - t0.tv_sec) * 1000.0 + (t1.tv_usec - t0.tv_usec) / 1000.0;
+    if (check && top_state_sum() != before) symbiote_isolation_failures++;
   }
-  gettimeofday(&t1, &tz);
-  symb_acc_ms += (t1.tv_sec - t0.tv_sec) * 1000.0 + (t1.tv_usec - t0.tv_usec) / 1000.0;
   symb_acc_t += fps > 1 ? 1.0 / fps : 1.0 / 60;
   if (symb_acc_t >= 1.0) {             /* average over a second */
     symbiote_ms = symb_acc_ms / (symb_acc_t * (fps > 1 ? fps : 60));
     symb_acc_ms = symb_acc_t = 0;
-    if (symbiote_ms > 4.0) {           /* too slow: end it, and keep it out
-                                          of auto mode */
+    if (symbiote_ms > 4.0) {           /* too slow: end it, and keep this
+                                          view out of auto mode's picks */
       symbiote_on = 0;
-      symbiote_auto = 0;
+      symb_slow |= 1 << symb_b.rule.rule;
       look_bred = BK_GRAFT;
       return;
     }
   }
   {
     double dt = fps > 1 ? 1.0 / fps : 1.0 / 60;
-    if (grid_beat_count != symb_last_beat && !getenv("SYMB_NOSTAMP")) {
+    if (grid_beat_count != symb_last_beat && !symb_nostamp) {
       double hit = 0.6 + 0.4 * analysis_get()->bass_rel;   /* 0.6 - 1 */
       symb_last_beat = grid_beat_count;
       glyph_imprint_from(symb_pix, 320, 200, 0.35);   /* a lighter seed */
@@ -2031,7 +2086,8 @@ const unsigned char *symbiote_reveal(double *alpha) {
 int bomb_breed_held(int hold_view) {
   const look_t *a, *b, *mate;
   look_t mutant, child;
-  const char *force = getenv("BREED_KIND");   /* for testing */
+  const char *force = test_env("BREED_KIND");
+  int prev_view = rule.rule;
   int kind = BK_SAME;
   breed_load();
   breed_hold_view = hold_view;
@@ -2058,7 +2114,7 @@ int bomb_breed_held(int hold_view) {
   } else if (kind == BK_SYMBIOTE) {
     look_t top;
     breed_graft(a, mate, &top);          /* A's view with B's traits */
-    if (!symbiote_start(&top, mate)) { apply_look(&top); kind = BK_GRAFT; }
+    if (!symbiote_start(&top, mate, prev_view)) { apply_look(&top); kind = BK_GRAFT; }
   } else {
     /* the mutant: a fresh random look of the same view */
     mutant = *a;
@@ -2067,6 +2123,7 @@ int bomb_breed_held(int hold_view) {
     apply_look(&child);   /* also resets the remap the mutant's distrib set */
   }
   look_bred = kind;
+  bred_view = rule.rule;
   return 1;
 }
 
@@ -2078,6 +2135,9 @@ int bomb_breed_held(int hold_view) {
    longer counted as bred */
 void bomb_cross_frame(void) {
   int beats;
+  /* another change of view replaced the bred look */
+  if (look_bred && !chimera_on && !symbiote_on && rule.rule != bred_view)
+    look_bred = BK_NONE;
   if (!chimera_on) return;
   if (look_bred != BK_CHIMERA ||
       rule.rule != chimera_half[chimera_which].rule.rule || rule_lock) {
@@ -2095,7 +2155,9 @@ void bomb_cross_frame(void) {
     chimera_turns++;
     chimera_half[chimera_which].rule = rule;   /* keep how it has drifted */
     chimera_which ^= 1;
+    chimera_half[chimera_which].cmap = cmap;   /* palette changes carry over */
     apply_look(&chimera_half[chimera_which]);
+    bred_view = rule.rule;
     chimera_beats0 = grid_beat_count;
     chimera_t0 = time(0);
     chimera_section = 0;
@@ -2103,8 +2165,12 @@ void bomb_cross_frame(void) {
 }
 
 int bomb_breed(int from_key) {
-  (void) from_key;
-  return bomb_breed_held(rule_lock != 0);
+  int ok = bomb_breed_held(rule_lock != 0);
+  if (ok && from_key) {          /* auto mode leaves the child a while */
+    if (timer < 300) timer = 300;
+    last_look_change = time(0);
+  }
+  return ok;
 }
 #endif
 

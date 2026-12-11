@@ -14,11 +14,23 @@ static look_t make(int fill, int view) {
   look_t l;
   memset(&l, fill, sizeof l);
   l.rule.rule = view;
+  l.cmap.cmap = cmap_heat;
   return l;
 }
 
+/* each test's folder is emptied and removed when the next one starts,
+   and the last at the end */
 static char dir[64];
+static void clean_dir(void) {
+  char f[128];
+  if (!dir[0]) return;
+  snprintf(f, sizeof f, "%sbomb-likes.txt", dir); unlink(f);
+  snprintf(f, sizeof f, "%sbomb-dislikes.txt", dir); unlink(f);
+  rmdir(dir);
+  dir[0] = 0;
+}
 static void fresh_dir(void) {
+  clean_dir();
   strcpy(dir, "/tmp/test_breed.XXXXXX");
   assert(mkdtemp(dir));
   strcat(dir, "/");
@@ -263,6 +275,43 @@ static void test_breed_mate_respects_filter(void) {
   assert(breed_mate(a, rnd, only_view_1) == NULL);
 }
 
+static void test_breed_parse_rejects_bad_palette(void) {
+  look_t a = make(0x10, 2), b;
+  char buf[8192];
+  a.cmap.cmap = 77;
+  assert(breed_format(&a, buf, sizeof buf) > 0);
+  assert(!breed_parse(buf, &b));
+}
+
+/* a line cut short by a crash doesn't swallow the next look saved */
+static void test_breed_append_after_cut_line(void) {
+  look_t a = make(0x33, 4);
+  char f[128];
+  FILE *fp;
+  fresh_dir();
+  snprintf(f, sizeof f, "%sbomb-likes.txt", dir);
+  fp = fopen(f, "w");
+  fputs("v1 3912 abcdef", fp);           /* no newline: the crash */
+  fclose(fp);
+  breed_like(&a);
+  breed_reset();
+  breed_load();
+  assert(breed_likes() == 1);
+}
+
+/* the cached count follows likes and dislikes */
+static void test_breed_count_follows_votes(void) {
+  look_t a = make(0x41, 4), b = make(0x42, 5);
+  fresh_dir();
+  assert(breed_likes() == 0);
+  breed_like(&a);
+  assert(breed_likes() == 1);
+  breed_like(&b);
+  assert(breed_likes() == 2);
+  breed_dislike(&a);
+  assert(breed_likes() == 1);
+}
+
 int main(void) {
   srand(1);
   test_breed_roundtrip();
@@ -283,6 +332,10 @@ int main(void) {
   test_breed_mate_other_view();
   test_breed_mate_none_other_view();
   test_breed_mate_respects_filter();
+  test_breed_parse_rejects_bad_palette();
+  test_breed_append_after_cut_line();
+  test_breed_count_follows_votes();
+  clean_dir();
   printf("PASS test_breed\n");
   return 0;
 }

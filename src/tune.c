@@ -393,14 +393,17 @@ void bomb_current_look(look_t *l);
 void tune_vote(int up) {
   const analysis_t *a = analysis_get();
   look_t look;
+  const char *view;
+  double bpm;
+  char when[32];
+  time_t t = time(0);
+  FILE *f;
   bomb_current_look(&look);
   breed_load();
   if (up) breed_like(&look); else breed_dislike(&look);
-  const char *view = rule.rule >= 0 && rule.rule < NVIEWS ? view_names[rule.rule] : "?";
-  double bpm = analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
-  char when[32];
-  time_t t = time(0);
-  FILE *f = fopen("bomb-votes.jsonl", "a");
+  view = rule.rule >= 0 && rule.rule < NVIEWS ? view_names[rule.rule] : "?";
+  bpm = analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
+  f = fopen("bomb-votes.jsonl", "a");
   strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%S", localtime(&t));
   if (!f) { sdl_message("can't write bomb-votes.jsonl"); return; }
   fprintf(f, "{\"time\":\"%s\",\"vote\":%d,\"view\":\"%s\",\"rule\":%d,"
@@ -411,8 +414,7 @@ void tune_vote(int up) {
           sound_patch ? sound_patch->name : "classic", warp_style_name(),
           scope_name(), sdl_smooth, sound_sens, sound_gain, camera_active,
           word_active, look_bred,
-          look_bred > 1 && look_bred < 5 ? breed_kind_name[look_bred] :
-          look_bred ? "same" : "");
+          breed_kind_label(look_bred));
   fprintf(f, "\"cmap\":%d,\"cmap_index\":%d,\"speed\":%d,\"mask\":%d,"
           "\"remap\":%d,\"floor\":%d,\"drift\":%d,\"drift_speed\":%d,"
           "\"brain\":%d,\"brain_shift\":%d,\"cycle_bkg\":%d,\"bsize\":%d,"

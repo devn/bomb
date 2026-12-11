@@ -20,7 +20,7 @@
 
 const char *breed_dir = "";
 
-#define LOOK_VERSION 1
+#define LOOK_VERSION 1           /* bump when rule_t or look_t changes */
 #define MUTATE_PER_1000 150
 
 /* ---- the text format ------------------------------------------------- */
@@ -57,6 +57,7 @@ int breed_parse(const char *line, look_t *l) {
   while (*line == '\r' || *line == '\n' || *line == ' ') line++;
   if (*line) return 0;
   if (t.rule.rule < 0 || t.rule.rule > rule_iris) return 0;
+  if (t.cmap.cmap < cmap_mono || t.cmap.cmap > cmap_ramp) return 0;
   *l = t;
   return 1;
 }
@@ -66,6 +67,7 @@ int breed_parse(const char *line, look_t *l) {
 typedef struct { look_t *v; int n, cap; } list_t;
 static list_t likes, dislikes;
 static int loaded = 0, last_a = -1;
+static int n_usable = -1;       /* breed_likes(), until the lists change */
 
 static void push(list_t *s, const look_t *l) {
   if (s->n == s->cap) {
@@ -75,6 +77,7 @@ static void push(list_t *s, const look_t *l) {
     s->v = v; s->cap = cap;
   }
   s->v[s->n++] = *l;
+  n_usable = -1;
 }
 
 /* the same look: the settings that define it agree.  bomb changes some
@@ -124,6 +127,7 @@ void breed_load(void) {
 void breed_reset(void) {
   likes.n = dislikes.n = 0;
   loaded = 0;
+  n_usable = -1;
   last_a = -1;
 }
 
@@ -134,9 +138,18 @@ static void save(const char *name, list_t *s, const look_t *l) {
   breed_load();
   push(s, l);
   if (!buf) return;
-  if (breed_format(l, buf, n) && (f = fopen(path(name), "a"))) {
-    fprintf(f, "%s\n", buf);
-    fclose(f);
+  if (breed_format(l, buf, n)) {
+    /* a line cut short by a crash would swallow this one: start on a
+       fresh line */
+    int fresh = 1;
+    if ((f = fopen(path(name), "rb"))) {
+      if (fseek(f, -1, SEEK_END) == 0) fresh = fgetc(f) == '\n';
+      fclose(f);
+    }
+    if ((f = fopen(path(name), "a"))) {
+      fprintf(f, "%s%s\n", fresh ? "" : "\n", buf);
+      fclose(f);
+    }
   }
   free(buf);
 }
@@ -153,8 +166,9 @@ static int usable(int i) {
 
 int breed_likes(void) {
   int i, n = 0;
+  if (n_usable >= 0) return n_usable;
   for (i = 0; i < likes.n; i++) n += usable(i);
-  return n;
+  return n_usable = n;
 }
 
 int breed_parents(const look_t **a, const look_t **b, int (*rnd)(void),
@@ -211,6 +225,11 @@ void breed_child(const look_t *a, const look_t *b, const look_t *mutant,
 /* ---- across views ------------------------------------------------------ */
 
 const char *breed_kind_name[] = { "", "", "graft", "chimera", "symbiote" };
+
+const char *breed_kind_label(int kind) {
+  if (kind == BK_SAME) return "same";
+  return kind > BK_SAME && kind <= BK_SYMBIOTE ? breed_kind_name[kind] : "";
+}
 
 void breed_graft(const look_t *a, const look_t *b, look_t *out) {
   *out = *a;

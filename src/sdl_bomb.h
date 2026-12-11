@@ -29,6 +29,9 @@ extern int tempo_from_taps;               /* tempo was tapped (^T) */
 extern int sdl_beat_count;                /* +1 per beat, heard or tapped */
 void sound_cycle_patch(void);
 void glyph_imprint(double strength);
+/* blends an 8-bit picture (sw x sh, contiguous) into the current view */
+void glyph_imprint_from(const unsigned char *src, int sw, int sh,
+                        double strength);
 void sound_section_change(void);
 void sound_palette_filter(const int *in, int *out);
 int sound_imprint_due(int mode, int beat_changed, unsigned ms_since_last);

@@ -178,6 +178,9 @@ typedef struct {
 
 #define flame_nspan 3
 
+/* liked looks are saved as raw rule_t bytes: a change to this struct
+   needs LOOK_VERSION bumped in breed.c, or old likes would load scrambled
+   (a change of size is caught already) */
 typedef struct {
    int rule;
    int speed;     /* computed from speed_*    */

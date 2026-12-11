@@ -11,6 +11,7 @@
 
 #include <math.h>
 #include "defs.h"
+#include "breed.h"
 #include "sound.h"
 
 #if sdl_bomb
@@ -459,15 +460,14 @@ static void draw_overlays(void) {
         extern int look_bred;
         int breed_likes(void); void breed_load(void);
         breed_load();
-        extern const char *breed_kind_name[];
         snprintf(buf, sizeof(buf), "likes %d%s%s%s", breed_likes(),
                  look_bred ? "  bred" : "",
-                 look_bred > 1 ? " " : "",
-                 look_bred > 1 && look_bred < 5 ? breed_kind_name[look_bred] : "");
+                 look_bred > BK_SAME ? " " : "",
+                 look_bred > BK_SAME ? breed_kind_label(look_bred) : "");
         {
           extern int symbiote_on;
           extern double symbiote_ms;
-          if (symbiote_on && look_bred == 4) {
+          if (symbiote_on && look_bred == BK_SYMBIOTE) {
             int k = (int) strlen(buf);
             snprintf(buf + k, sizeof(buf) - k, " %.1fms", symbiote_ms);
           }
