@@ -26,6 +26,7 @@ static char *bomb_c_id = "@(#) $Id: bomb.c,v 1.1.1.1 2002/12/08 20:49:40 spotspo
 #if sdl_bomb
 #include "tune.h"
 #include "breed.h"
+#include "board_map.h"
 #include "sdl_bomb.h"
 extern int look_bred;
 int bomb_breed(int from_key);
@@ -1643,6 +1644,22 @@ changed_gparam(int *gparam)
 }
 
 
+/* draw a bs-sized block centred under screen point (x,y), on the board
+   cell the view actually draws there (tiled and mirrored views draw a
+   smaller board several times) */
+static void mouse_pen(board_t *b, int mask, int x, int y, int bs) {
+  int bx, by, w, h;
+  board_extent(rule.rule, &w, &h);
+  screen_to_board(rule.rule, x, y, &bx, &by);
+  bx -= bs / 2;
+  by -= bs / 2;
+  if (bx > w - bs) bx = w - bs;
+  if (by > h - bs) by = h - bs;
+  if (bx < 1) bx = 1;
+  if (by < 1) by = 1;
+  pen(b, mask, bx, by, bs);
+}
+
 void do_mouse(int x, int y) {
   switch (rule.rule) {
      case rule_rotorug:
@@ -1657,13 +1674,13 @@ void do_mouse(int x, int y) {
         rule.speed = iclamp(x,320)/8-20;
         break;
      case rule_rug_brain:
-        pen(&board2[dbuf], 1, iclamp(x, 160), iclamp(y, 100), 10);
+        mouse_pen(&board2[dbuf], 1, x, y, 10);
         break;
      case rule_rd:
-        pen(&board[dbuf], 0, iclamp(x,160), iclamp(y, 100), 5);
+        mouse_pen(&board[dbuf], 0, x, y, 5);
         break;
      default:
-        pen(&board[dbuf], rule.mask, iclamp(x,300), iclamp(y,180), 12);
+        mouse_pen(&board[dbuf], rule.mask, x, y, 12);
         break;
    }
 }
