@@ -291,10 +291,23 @@ static void show_live(void) {
   drive_rug();
 }
 
+/* the word or camera picture was painted into an image slot; put a
+   fresh picture there so it actually leaves the screen */
+void file_to_image(int file_num, int image_num);
+static void restore_live_slot(void) {
+  file_to_image(R, live_slot);
+  if (iclamp(current_image, N_RAM_IMAGES) == live_slot)
+    drive_with_image(current_image);
+  levels_valid = 0;
+}
+
 void glyph_set_word(const char *text) {
   if (!*text) {                     /* tab, return: clear the word */
-    if (word_active) sdl_message("word cleared");
-    word_active = 0;
+    if (word_active) {
+      word_active = 0;
+      restore_live_slot();
+      sdl_message("word cleared");
+    }
     return;
   }
   if (camera_active) {              /* the word replaces the camera */
@@ -327,6 +340,7 @@ void glyph_toggle_camera(void) {
     }
     camera_close();
     camera_active = 0;
+    restore_live_slot();
     sdl_message("camera off");
     return;
   }
