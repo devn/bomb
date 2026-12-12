@@ -294,6 +294,19 @@ image rug; press it again there to turn
 the camera off.  Press v in the image
 rug to go back to the bundled glyphs.
 
+In auto mode bomb uses them too: the
+camera comes on every 2 to 4 minutes
+for 10 to 20 seconds (at a new section
+if one comes), and a random word shows
+every 30 to 90 seconds for a few
+seconds, on a beat.  Words come from
+the dictionary (lowercase, 4 to 9
+letters), or one per line from your
+own list with -words FILE.  Turn them
+off with -noautocam and -noautowords.
+A camera or word you start yourself is
+left alone.
+
 
 
      >>>>> sound input <<<<<

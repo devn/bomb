@@ -1771,8 +1771,11 @@ static int maybe_breed(int hold_view) {
    return (R % 1000) < 1000 * p && bomb_breed_held(hold_view);
 }
 
+int bomb_section_count = 0;      /* glyphs.c starts the auto camera on one */
+
 static void do_section_change(void) {
    section_pending = 0;
+   bomb_section_count++;
    last_look_change = time(0);
    if (chimera_on) {                  /* a chimera turns at sections instead */
       if (frame != chimera_frame0)    /* (not the section that bred it) */
@@ -3718,6 +3721,19 @@ char *endptr;
        argc--, argv++;
        organ_rate = atof(*argv);
      }
+     else if (strcmp(*argv, "-words") == 0 && argc > 1) {
+       extern const char *glyph_words_path;
+       argc--, argv++;
+       glyph_words_path = *argv;
+     }
+     else if (strcmp(*argv, "-noautocam") == 0) {
+       extern int glyph_auto_camera;
+       glyph_auto_camera = 0;
+     }
+     else if (strcmp(*argv, "-noautowords") == 0) {
+       extern int glyph_auto_words;
+       glyph_auto_words = 0;
+     }
      else if (strcmp(*argv, "-perform") == 0) {
        extern int sdl_quiet;
        sdl_quiet = 1;
@@ -3857,6 +3873,9 @@ char *endptr;
 	       "  -blend SECS      fluid transition between views, secs (default 1.8; 0 = cut)\n"
 	       "  -smooth          start in smooth (high-resolution) display; F5 toggles\n"
 	       "  -perform         performance mode: messages go to the terminal; F9 toggles\n"
+	       "  -words FILE      words auto mode shows now and then (default: the dictionary)\n"
+	       "  -noautowords     auto mode shows no words\n"
+	       "  -noautocam       auto mode never turns the camera on\n"
 	       "  -tune            step through the views to set how fast each moves\n"
 	       "                   ([ ] slower/faster, return ok, \\ music type);\n"
 	       "                   kept in bomb-tune.txt, logged to bomb-tune.log\n"

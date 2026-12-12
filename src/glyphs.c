@@ -301,15 +301,11 @@ static void restore_live_slot(void) {
   levels_valid = 0;
 }
 
-void glyph_set_word(const char *text) {
-  if (!*text) {                     /* tab, return: clear the word */
-    if (word_active) {
-      word_active = 0;
-      restore_live_slot();
-      sdl_message("word cleared");
-    }
-    return;
-  }
+/* auto mode's own camera and words (see glyph_auto below); cleared when
+   the performer takes over, so auto mode never ends what they started */
+static int auto_cam_on = 0, auto_word_on = 0;
+
+static void word_show(const char *text, int quiet) {
   if (camera_active) {              /* the word replaces the camera */
     camera_close();
     camera_active = 0;
@@ -319,7 +315,21 @@ void glyph_set_word(const char *text) {
   glyph_from_gray(live_slot, live, GW, GH);
   word_active = 1;
   show_live();
-  sdl_message("glyph: %s", text);
+  if (!quiet) sdl_message("glyph: %s", text);
+}
+
+static void word_clear(int quiet) {
+  if (!word_active) return;
+  word_active = 0;
+  restore_live_slot();
+  if (!quiet) sdl_message("word cleared");
+}
+
+void glyph_set_word(const char *text) {
+  auto_word_on = 0;
+  if (*text) auto_cam_on = 0;       /* a typed word ends an auto camera */
+  if (!*text) word_clear(0);        /* tab, return: clear the word */
+  else word_show(text, 0);
 }
 
 /* ---- camera --------------------------------------------------------- */
@@ -328,8 +338,32 @@ static int camera_frames = 0;
 static float cam_avg[GW * GH];      /* frames averaged over time */
 static double cam_lo, cam_hi;       /* slowly following brightness range */
 
-void glyph_toggle_camera(void) {
+static void camera_stop(int quiet) {
+  camera_close();
+  camera_active = 0;
+  restore_live_slot();
+  if (!quiet) sdl_message("camera off");
+}
+
+/* 1 if the camera opened */
+static int camera_start(int quiet) {
   char name[80], err[160];
+  if (!camera_open(sdl_camera_device, name, sizeof(name), err, sizeof(err))) {
+    if (!quiet) sdl_message("camera: %s", err);
+    fprintf(stderr, "camera: %s\n", err);
+    return 0;
+  }
+  camera_active = 1;
+  word_active = 0;
+  camera_frames = 0;
+  live_slot = iclamp(current_image, N_RAM_IMAGES);
+  if (!quiet) sdl_message("camera: %s", name);   /* the picture follows */
+  printf("camera: %s\n", name);
+  return 1;
+}
+
+void glyph_toggle_camera(void) {
+  auto_cam_on = auto_word_on = 0;   /* the performer has it now */
   if (camera_active) {
     /* on, but this mode only gets imprints: first go back to the image
        rug, where the camera is live.  pressed there, it turns off. */
@@ -338,23 +372,10 @@ void glyph_toggle_camera(void) {
       sdl_message("camera: image rug   (^W again: camera off)");
       return;
     }
-    camera_close();
-    camera_active = 0;
-    restore_live_slot();
-    sdl_message("camera off");
+    camera_stop(0);
     return;
   }
-  if (!camera_open(sdl_camera_device, name, sizeof(name), err, sizeof(err))) {
-    sdl_message("camera: %s", err);
-    fprintf(stderr, "camera: %s\n", err);
-    return;
-  }
-  camera_active = 1;
-  word_active = 0;
-  camera_frames = 0;
-  live_slot = iclamp(current_image, N_RAM_IMAGES);
-  sdl_message("camera: %s", name);   /* the picture follows in a moment */
-  printf("camera: %s\n", name);
+  camera_start(0);
 }
 
 /* average frames over time (sensor noise otherwise makes the pattern
@@ -389,6 +410,112 @@ static void camera_process(const unsigned char *g) {
   }
 }
 
+/* ---- auto mode: the camera now and then, and random words ------------
+   Only while bomb plays by itself.  The camera comes on every 2-4 minutes
+   for 10-20 s, at a section change if one comes within 30 s; a word shows
+   every 30-90 s for 3-6 s, on a beat.  Both are pressed into the picture
+   like a typed word, with no on-screen text.  Whatever the performer
+   starts (^W, Tab) is theirs: auto mode never starts over it or ends it. */
+extern int auto_mode;
+extern int bomb_section_count;              /* bomb.c: sections so far */
+int glyph_auto_camera = 1, glyph_auto_words = 1;   /* -noautocam, -noautowords */
+const char *glyph_words_path = 0;           /* -words FILE; 0 = the dictionary */
+double glyph_auto_scale = 1.0;              /* tests shorten the waits */
+static int auto_cam_dead = 0;               /* the camera failed: stop trying */
+
+static char **words = 0;
+static int n_words = -1;                    /* -1: not loaded yet */
+
+/* the dictionary's lowercase words of 4-9 letters (no names, no long
+   technical words); a file given with -words is used as it is */
+static void load_words(void) {
+  const char *path = glyph_words_path ? glyph_words_path
+                                      : "/usr/share/dict/words";
+  char line[64];
+  int cap = 0;
+  FILE *f = fopen(path, "r");
+  n_words = 0;
+  if (!f) {
+    fprintf(stderr, "bomb: no word list at %s\n", path);
+    return;
+  }
+  while (fgets(line, sizeof line, f)) {
+    int n = strcspn(line, "\r\n"), i, ok = n > 0;
+    line[n] = 0;
+    if (!glyph_words_path) {
+      ok = n >= 4 && n <= 9;
+      for (i = 0; ok && i < n; i++) ok = line[i] >= 'a' && line[i] <= 'z';
+    }
+    if (!ok) continue;
+    if (n_words == cap) {
+      cap = cap ? cap * 2 : 4096;
+      words = realloc(words, cap * sizeof *words);
+    }
+    words[n_words++] = strdup(line);
+  }
+  fclose(f);
+}
+
+static Uint32 between(int lo_ms, int hi_ms) {
+  return (Uint32) ((lo_ms + rand() % (hi_ms - lo_ms + 1)) * glyph_auto_scale);
+}
+
+static void glyph_auto(Uint32 now) {
+  static Uint32 cam_due = 0, cam_off_at = 0, word_due = 0, word_off_at = 0;
+  static int started = 0, last_section = 0, last_auto_beat = 0;
+  int section, beat;
+  if (!started) {
+    started = 1;
+    cam_due = now + between(120000, 240000);
+    word_due = now + between(30000, 90000);
+    last_section = bomb_section_count;
+    last_auto_beat = sdl_beat_count;
+  }
+  section = bomb_section_count != last_section;
+  beat = sdl_beat_count != last_auto_beat;
+  last_section = bomb_section_count;
+  last_auto_beat = sdl_beat_count;
+
+  /* end what auto mode started, even if the performer took over the
+     keys meanwhile (they took over the camera or word themselves if
+     auto_cam_on / auto_word_on was cleared) */
+  if (auto_cam_on && (!camera_active || now >= cam_off_at)) {
+    if (camera_active && camera_frames == 0)
+      auto_cam_dead = 1;              /* no picture in its whole turn */
+    if (camera_active) camera_stop(1);
+    auto_cam_on = 0;
+    cam_due = now + between(120000, 240000);
+  }
+  if (auto_word_on && (!word_active || now >= word_off_at)) {
+    word_clear(1);
+    auto_word_on = 0;
+    word_due = now + between(30000, 90000);
+  }
+  if (!auto_mode || camera_active || word_active) return;
+
+  if (glyph_auto_camera && !auto_cam_dead && now >= cam_due &&
+      (section || now >= cam_due + 30000 * glyph_auto_scale)) {
+    if (camera_start(1)) {
+      auto_cam_on = 1;
+      cam_off_at = now + between(10000, 20000);
+    } else {
+      auto_cam_dead = 1;
+    }
+    return;
+  }
+  if (glyph_auto_words && now >= word_due &&
+      (beat || now >= word_due + 5000 * glyph_auto_scale)) {
+    if (n_words < 0) load_words();
+    if (n_words > 0) {
+      word_show(words[rand() % n_words], 1);
+      auto_word_on = 1;
+      word_off_at = now + between(3000, 6000);
+    } else {
+      glyph_auto_words = 0;          /* no list: stop looking */
+    }
+  }
+}
+
 void glyph_frame(int frame) {
   static unsigned char g[GW * GH];
   Uint32 now;
@@ -396,9 +523,11 @@ void glyph_frame(int frame) {
   if (camera_active && camera_failed(err, sizeof(err))) {
     camera_close();
     camera_active = 0;
-    sdl_message("camera: %s", err);
+    if (auto_cam_on) auto_cam_dead = 1;   /* don't keep retrying it */
+    else sdl_message("camera: %s", err);
     fprintf(stderr, "camera: %s\n", err);
   }
+  glyph_auto(SDL_GetTicks());
   if (camera_active && camera_grab(g, GW, GH)) {
     camera_process(g);
     glyph_from_gray(live_slot, live, GW, GH);   /* for 'v', fuse, ... */
