@@ -287,11 +287,20 @@ static char word_buf[40];
 static char message_text[60];
 static Uint32 message_until = 0;
 
+/* performance mode (-perform, F9): messages go to the terminal, so the
+   audience only ever sees the visuals.  Help, status and the word prompt
+   still show when you open them. */
+int sdl_quiet = 0;
+
 void sdl_message(const char *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
   vsnprintf(message_text, sizeof(message_text), fmt, ap);
   va_end(ap);
+  if (sdl_quiet) {
+    fprintf(stderr, "bomb: %s\n", message_text);
+    return;
+  }
   message_until = SDL_GetTicks() + 3000;
 }
 
@@ -550,6 +559,11 @@ static void pump_events(void) {
       } else if (s == SDLK_TAB) {
         word_entry = 1;         /* type a word to use as a glyph */
         word_buf[0] = 0;
+      } else if (s == SDLK_F9) {
+        sdl_quiet = !sdl_quiet;
+        message_until = 0;
+        if (sdl_quiet) fprintf(stderr, "bomb: on-screen messages off (F9)\n");
+        else sdl_message("on-screen messages on (F9 hides)");
       } else if (s == SDLK_F8) {
         extern int breed_pending;
         breed_pending = 1;            /* bomb breeds before its next view change */
