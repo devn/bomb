@@ -327,11 +327,12 @@ static void find_data_dir(void) {
   }
 }
 
-static void update_mouse(int wx, int wy) {
-  float lx, ly;
-  SDL_RenderWindowToLogical(renderer, wx, wy, &lx, &ly);
-  mouse_x = (int) lx;
-  mouse_y = (int) ly;
+/* SDL already gives mouse events in 320x200 picture coordinates (the
+   renderer's logical size converts them), at any window size, fullscreen
+   or high-DPI; converting again put the pen in the wrong place */
+static void update_mouse(int lx, int ly) {
+  mouse_x = lx < 0 ? 0 : lx > 319 ? 319 : lx;
+  mouse_y = ly < 0 ? 0 : ly > 199 ? 199 : ly;
 }
 
 static void toggle_fullscreen(void) {
@@ -492,7 +493,9 @@ static void draw_overlays(void) {
     draw_text(2, 200 - 3 * CELL_H, l1, 0xffffffff);
     draw_text(2, 200 - 2 * CELL_H, l2, 0xffffd060);
   }
-  if (word_entry) {
+  if (word_entry && sdl_quiet) {
+    /* performance mode: type blind; the word shows as a glyph on return */
+  } else if (word_entry) {
     snprintf(buf, sizeof(buf), "word: %s_", word_buf);
     dim_rows(200 - 2 * CELL_H - 2, 200);
     draw_text(2, 200 - 2 * CELL_H, buf, 0xffffffff);
@@ -559,6 +562,8 @@ static void pump_events(void) {
       } else if (s == SDLK_TAB) {
         word_entry = 1;         /* type a word to use as a glyph */
         word_buf[0] = 0;
+        if (sdl_quiet)
+          fprintf(stderr, "bomb: type a word (return: use as glyph, esc: cancel)\n");
       } else if (s == SDLK_F9) {
         sdl_quiet = !sdl_quiet;
         message_until = 0;

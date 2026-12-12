@@ -489,10 +489,11 @@ F9 is for shows: it stops messages
 (sensitivity, warp names, votes and
 so on) from appearing over the
 picture; they print in the terminal
-instead.  Help, Ctrl-F status and the
-Tab word prompt still show when you
-open them.  Start with it on with
--perform.
+instead.  Tab still takes a word, but
+typed blind: it appears only as the
+glyph when you press return.  Help and
+Ctrl-F status still show when you open
+them.  Start with it on with -perform.
 
 F5 switches between pixels (the
 original 320x200 look) and smooth: the
