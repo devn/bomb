@@ -148,9 +148,13 @@ static int g_lead_dark = 0;
 static Uint32 ghost_tick = 0, ghost_last = 0;
 static int ghost_rule = -1;
 extern double sound_bass_now(void);
+int sdl_cut_next = 0;                  /* the next change is a hard cut */
 
 static void ghost_begin(void) {
-  if (ghost_rule >= 0 && rule.rule != ghost_rule && sdl_blend_secs > 0) {
+  if (sdl_cut_next) {                  /* no melt, and none left over */
+    sdl_cut_next = 0;
+    ghost_t = 0;
+  } else if (ghost_rule >= 0 && rule.rule != ghost_rule && sdl_blend_secs > 0) {
     int i;
     if (!ghost_tex) {
       SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");

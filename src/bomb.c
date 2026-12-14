@@ -2099,6 +2099,282 @@ const unsigned char *symbiote_reveal(double *alpha) {
   return symb_pix;
 }
 
+/* cut rotation: up to ROT_MAX looks whose views keep running, hidden,
+   as a symbiote's does, with hard cuts between them.  The slot on screen
+   lives in the real globals; each hidden slot keeps its own boards,
+   dbuf, remap and frame, and is swapped in to step.  Iris has no boards */
+#define ROT_MAX 4
+typedef struct {
+  look_t look;
+  int live;                     /* may run hidden (underneath_ok) */
+  int boards;                   /* view_boards, 0 for iris */
+  int dbuf;
+  board_t *store;               /* 6 boards, when it has boards */
+  int *remap;
+  unsigned char pix[320 * 200];
+  image8_t fb;
+  double acc_ms;                /* its cost this second */
+} rot_slot_t;
+int rot_active = 0, rot_n = 0, rot_on_screen = 0;
+double rot_ms = 0;              /* the hidden views' cost per frame, 1 s mean */
+int rot_isolation_failures = 0;
+extern int sdl_cut_next;
+static rot_slot_t *rot_slot[ROT_MAX];
+static board_t *rot_save = 0;   /* the screen's boards while one steps */
+static int *rot_remap_save = 0;
+static int rot_view = -1;       /* the view on screen, to notice others */
+static int rot_cut_frame = 0;   /* a cut brought its own boards: no
+                                   change_rules this frame */
+static double rot_acc_ms = 0, rot_acc_t = 0;
+static int rot_frames = 0;
+void rot_end(void);
+void rot_drop(int slot);
+
+static void rot_free(rot_slot_t *s) {
+  if (!s) return;
+  free(s->store);
+  free(s->remap);
+  free(s);
+}
+
+static void fb_to(unsigned char *d) {
+  int y;
+  for (y = 0; y < 200 && y < fb.height; y++)
+    memcpy(d + y * 320, fb.p + y * fb.stride, fb.width < 320 ? fb.width : 320);
+}
+static void fb_from(const unsigned char *s) {
+  int y;
+  for (y = 0; y < 200 && y < fb.height; y++)
+    memcpy(fb.p + y * fb.stride, s + y * 320, fb.width < 320 ? fb.width : 320);
+}
+
+/* looks[0] is the look on screen; the others start from its picture,
+   converted to their own views.  Views that can't run hidden, and a
+   second Iris, are left out (the one on screen stays until the first
+   cut leaves it).  Returns how many views it kept; 0 = refused */
+int rot_start(const look_t *looks, int n) {
+  int i, have_iris = 0, prev = rule.rule, ad = dbuf;
+  rule_t keep = rule;
+  if (rot_active) rot_end();
+  if (n > ROT_MAX) n = ROT_MAX;
+  if (n < 2) return 0;
+  if (chimera_on || symbiote_on) {      /* they own the view too */
+    chimera_on = symbiote_on = 0;
+    if (look_bred == BK_CHIMERA || look_bred == BK_SYMBIOTE) look_bred = BK_NONE;
+  }
+  rot_save = malloc(6 * sizeof(board_t));
+  rot_remap_save = malloc(sizeof remap);
+  if (!rot_save || !rot_remap_save) { rot_end(); return 0; }
+  boards_to(rot_save, 7);
+  memcpy(rot_remap_save, remap, sizeof remap);
+  rot_n = 0;
+  for (i = 0; i < n; i++) {
+    int v = looks[i].rule.rule;
+    rot_slot_t *s;
+    if (i > 0 && (!underneath_ok(v) || (v == rule_iris && have_iris)))
+      continue;
+    s = calloc(1, sizeof *s);
+    if (!s) break;
+    s->look = looks[i];
+    s->live = underneath_ok(v);
+    s->boards = v == rule_iris ? 0 : view_boards(v);
+    s->fb.p = s->pix;
+    s->fb.width = 320; s->fb.height = 200; s->fb.stride = 320;
+    if (s->live && s->boards) {
+      s->store = malloc(6 * sizeof(board_t));
+      s->remap = malloc(sizeof remap);
+      if (!s->store || !s->remap) { rot_free(s); break; }
+    }
+    if (v == rule_iris) have_iris = 1;
+    if (i > 0) {
+      fb_to(s->pix);
+      if (s->boards) {
+        /* as a symbiote: the picture on screen, converted from the view
+           that drew it to this one's layout, with its settings */
+        rule = looks[i].rule;
+        change_rules(prev, v, &fb);
+        boards_to(s->store, 7);
+        s->dbuf = dbuf;
+        boards_from(rot_save, 7);
+        dbuf = ad;
+        rule = keep;
+        set_remap(looks[i].rule.mask, looks[i].rule.remap);
+        memcpy(s->remap, remap, sizeof remap);
+      }
+    }
+    rot_slot[rot_n++] = s;
+  }
+  memcpy(remap, rot_remap_save, sizeof remap);
+  rot_active = 1;               /* so rot_end frees what was made */
+  if (rot_n < 2) { rot_end(); return 0; }
+  rot_on_screen = 0;
+  rot_view = rule.rule;
+  rot_cut_frame = 0;
+  rot_ms = rot_acc_ms = rot_acc_t = 0;
+  return rot_n;
+}
+
+/* a hidden view gets none of the sound's imprints or fills that keep the
+   one on screen going, and some die out to a flat picture (rd fades
+   within seconds).  Like auto mode's fill of a boring screen, a flat
+   one gets fresh noise; rd already when its contrast fades */
+static void rot_revive(rot_slot_t *s) {
+  int i, lo = 255, hi = 0, x, y;
+  board_t *b = &s->store[s->dbuf];
+  int rd = s->look.rule.rule == rule_rd || s->look.rule.rule == rule_rd2;
+  for (i = 0; i < 320 * 200; i += 7) {
+    if (s->pix[i] < lo) lo = s->pix[i];
+    if (s->pix[i] > hi) hi = s->pix[i];
+  }
+  if (hi - lo > (rd ? 64 : 2)) return;
+  for (y = 1; y <= YSIZE; y++)
+    for (x = 1; x <= XSIZE; x++)
+      (*b)[x][y] = R;
+}
+
+/* the hidden views' steps for this frame */
+void rot_frame(int steps) {
+  struct timeval t0, t1, s0, s1;
+  struct timezone tz;
+  int i, ad, which = 0, any = 0;
+  unsigned long before = 0;
+  static int check = -1;
+  rot_cut_frame = 0;            /* a cut's skip lasts to the next safe point */
+  if (!rot_active) return;
+  if (rule.rule != rot_view) {  /* something else changed the view */
+    rot_end();
+    return;
+  }
+  if (check < 0) check = test_env("ROT_CHECK") != 0;
+  for (i = 0; i < rot_n; i++)
+    if (i != rot_on_screen && rot_slot[i]->live) {
+      which |= rot_slot[i]->boards;
+      any = 1;
+    }
+  while (any && steps-- > 0) {
+    if (check) before = top_state_sum();
+    gettimeofday(&t0, &tz);            /* the cost, without the check */
+    ad = dbuf;
+    if (which) {                       /* the screen's, kept once */
+      boards_to(rot_save, which);
+      memcpy(rot_remap_save, remap, sizeof remap);
+    }
+    for (i = 0; i < rot_n; i++) {
+      rot_slot_t *s = rot_slot[i];
+      if (i == rot_on_screen || !s->live) continue;
+      gettimeofday(&s0, &tz);
+      if (!s->boards) {                /* iris: no boards to swap */
+        step_underneath(rule_iris, &s->look.rule, &s->fb);
+      } else {
+        boards_from(s->store, s->boards);
+        dbuf = s->dbuf;
+        memcpy(remap, s->remap, sizeof remap);
+        step_underneath(s->look.rule.rule, &s->look.rule, &s->fb);
+        boards_to(s->store, s->boards);
+        s->dbuf = dbuf;
+      }
+      gettimeofday(&s1, &tz);
+      s->acc_ms += (s1.tv_sec - s0.tv_sec) * 1000.0 + (s1.tv_usec - s0.tv_usec) / 1000.0;
+    }
+    if (which) {
+      boards_from(rot_save, which);
+      memcpy(remap, rot_remap_save, sizeof remap);
+    }
+    dbuf = ad;
+    gettimeofday(&t1, &tz);
+    rot_acc_ms += (t1.tv_sec - t0.tv_sec) * 1000.0 + (t1.tv_usec - t0.tv_usec) / 1000.0;
+    if (check && top_state_sum() != before) rot_isolation_failures++;
+  }
+  if (++rot_frames % 8 == 0)            /* a few times a second */
+    for (i = 0; i < rot_n; i++)
+      if (i != rot_on_screen && rot_slot[i]->live && rot_slot[i]->boards)
+        rot_revive(rot_slot[i]);
+  rot_acc_t += fps > 1 ? 1.0 / fps : 1.0 / 60;
+  if (rot_acc_t >= 1.0) {               /* average over a second */
+    int slow = -1;
+    rot_ms = rot_acc_ms / (rot_acc_t * (fps > 1 ? fps : 60));
+    for (i = 0; i < rot_n; i++) {
+      if (i != rot_on_screen && rot_slot[i]->live &&
+          (slow < 0 || rot_slot[i]->acc_ms > rot_slot[slow]->acc_ms))
+        slow = i;
+      rot_slot[i]->acc_ms = 0;
+    }
+    rot_acc_ms = rot_acc_t = 0;
+    if (rot_ms > 4.0 && slow >= 0) {  /* too slow: the slowest leaves, and
+                                          auto mode no longer picks it */
+      symb_slow |= 1 << rot_slot[slow]->look.rule.rule;
+      rot_drop(slow);
+    }
+  }
+}
+
+/* puts a slot on screen, at once: no melt, no palette fade */
+void rot_cut(int k) {
+  rot_slot_t *o, *s;
+  int from = rot_on_screen, i;
+  if (!rot_active || k < 0 || k >= rot_n || k == from) return;
+  o = rot_slot[from];
+  s = rot_slot[k];
+  if (o->live) {                       /* keep how it has drifted */
+    o->look.rule = rule;
+    o->look.cmap = cmap;
+    o->look.warp = warp_style_get();
+    o->look.shape = scope_get();
+    if (o->boards) {
+      boards_to(o->store, 7);
+      o->dbuf = dbuf;
+      memcpy(o->remap, remap, sizeof remap);
+    }
+    fb_to(o->pix);
+  }
+  if (s->boards) {
+    boards_from(s->store, 7);
+    dbuf = s->dbuf;
+  }
+  fb_from(s->pix);
+  sdl_cut_next = 1;
+  apply_look(&s->look);
+  if (s->boards) memcpy(remap, s->remap, sizeof remap);
+  for (i = 0; i < 256; i++) {           /* the palette too */
+    current_cmap[3 * i] = target_cmap[i][0];
+    current_cmap[3 * i + 1] = target_cmap[i][1];
+    current_cmap[3 * i + 2] = target_cmap[i][2];
+  }
+  image8_set_cmap(0, 256, current_cmap);
+  rot_on_screen = k;
+  rot_view = rule.rule;
+  rot_cut_frame = 1;
+  if (!o->live) rot_drop(from);         /* it couldn't run hidden */
+}
+
+/* takes a slot out; the rotation ends when one is left */
+void rot_drop(int k) {
+  rot_slot_t *p;
+  int i;
+  if (!rot_active || k < 0 || k >= rot_n) return;
+  p = rot_slot[k];
+  if (k == rot_on_screen) {            /* leave it first */
+    rot_cut(k == 0 ? 1 : 0);
+    for (k = 0; k < rot_n && rot_slot[k] != p; k++) ;
+    if (!rot_active || k >= rot_n) return;   /* the cut dropped it */
+  }
+  rot_free(p);
+  for (i = k; i < rot_n - 1; i++) rot_slot[i] = rot_slot[i + 1];
+  rot_slot[--rot_n] = 0;
+  if (rot_on_screen > k) rot_on_screen--;
+  if (rot_n <= 1) rot_end();
+}
+
+/* keeps what's on screen, frees the rest */
+void rot_end(void) {
+  int i;
+  for (i = 0; i < ROT_MAX; i++) { rot_free(rot_slot[i]); rot_slot[i] = 0; }
+  free(rot_save); rot_save = 0;
+  free(rot_remap_save); rot_remap_save = 0;
+  rot_active = rot_n = rot_on_screen = 0;
+  rot_ms = 0;
+}
+
 /* plays a child of two liked looks; 0 if nothing has been liked yet.
    hold_view keeps the current view (the view lock).  Half the time, when
    a liked look of another view exists, the child is across views: a
@@ -3211,6 +3487,7 @@ bomb_work()
       }
 #if sdl_bomb
       symbiote_frame(symb_steps);
+      rot_frame(symb_steps);
       }
 #endif
 
@@ -3305,6 +3582,8 @@ bomb_work()
 	 rule.rule = tune_pending_rule;
 	 tune_pending_rule = -1;
       }
+      if (rot_cut_frame) rot_cut_frame = 0;   /* a cut brought its boards */
+      else
 #endif
       change_rules(old_rule, rule.rule, &fb);
 
