@@ -516,10 +516,17 @@ static void glyph_auto(Uint32 now) {
   }
 }
 
+/* this frame's, for the cut rotation's hidden views (glyph_replay) */
+static int rep_live = 0, rep_frame = 0;
+static double rep_imprint = 0;
+
 void glyph_frame(int frame) {
   static unsigned char g[GW * GH];
   Uint32 now;
   char err[200];
+  rep_live = 0;
+  rep_imprint = 0;
+  rep_frame = frame;
   if (camera_active && camera_failed(err, sizeof(err))) {
     camera_close();
     camera_active = 0;
@@ -538,6 +545,7 @@ void glyph_frame(int frame) {
     }
   }
   if (!camera_active && !word_active) return;
+  rep_live = live_changed;
 
   if (rug_shows_live()) {
     if (live_changed) drive_rug();
@@ -569,8 +577,25 @@ void glyph_frame(int frame) {
     if (due) {
       glyph_imprint_from(live, GW, GH, due / 10.0);
       last_imprint = now;
+      rep_imprint = due / 10.0;
     }
   }
+}
+
+/* gives the view now in the globals (a hidden view of the cut rotation,
+   swapped in) this frame's glyph, as glyph_frame gave the view on
+   screen.  Returns 1 if something landed */
+int glyph_replay(void) {
+  if (!camera_active && !word_active) return 0;
+  if (rug_shows_live() || rule.rule == rule_fuse) return 0;
+  if (rule.rule == rule_static) {
+    if (!rep_live && 0 != rep_frame % 20) return 0;
+    drive_static();
+    return 1;
+  }
+  if (is_rd() && rep_live) drive_rd();
+  if (rep_imprint > 0) glyph_imprint_from(live, GW, GH, rep_imprint);
+  return rep_imprint > 0 || (is_rd() && rep_live);
 }
 
 #endif /* sdl_bomb */

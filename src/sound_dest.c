@@ -37,6 +37,12 @@ int sound_splash_count = 0;    /* for -tune's status */
 double warp_zoom = 0, warp_rot = 0, warp_amt = 0, warp_echo = 0;
 int sound_hit_frame = 0;       /* something landed this frame */
 static int input_present = 1;
+/* what landed this frame, so the cut rotation can give its hidden views
+   the same (sound_dest_replay) */
+#define REPLAY_MAX 8
+static struct { int dest; double s, pitch, x; } replay[REPLAY_MAX];
+static int replay_n = 0;
+static double replay_tex = 0;
 
 void sound_dest_reset(void) {
   f_bright = 1.0;
@@ -202,13 +208,18 @@ static void texture(double v) {
 
 void sound_dest_apply(const patch_out_t *o, double dt) {
   int i;
+  replay_n = 0;
+  replay_tex = 0;
   f_bright = o->has[D_BRIGHT] && input_present ? o->cont[D_BRIGHT] : 1.0;
   f_sat = o->has[D_SAT] && input_present ? o->cont[D_SAT] : 1.0;
   f_tint = o->has[D_TINT] && input_present ? o->cont[D_TINT] : 0.5;
   if (o->has[D_CYCLE]) cycle_effect((int) (o->cont[D_CYCLE] * 99 + 0.5));
   rotor_pen(o->has[D_PEN], (int) (o->cont[D_PEN] * 99 + 0.5),
             o->has[D_TEXTURE], o->cont[D_TEXTURE]);
-  if (o->has[D_TEXTURE]) texture(o->cont[D_TEXTURE]);
+  if (o->has[D_TEXTURE]) {
+    texture(o->cont[D_TEXTURE]);
+    replay_tex = o->cont[D_TEXTURE];
+  }
   warp_echo = o->has[D_ECHO] && input_present ? o->cont[D_ECHO] : 0;
   warp_zoom = o->has[D_ZOOM] ? o->cont[D_ZOOM] : 0;
   warp_rot = o->has[D_ROT] ? (o->cont[D_ROT] - 0.5) * 2 : 0;
@@ -223,6 +234,12 @@ void sound_dest_apply(const patch_out_t *o, double dt) {
     case D_SPLASH:                    /* at most 6 a second: busy playing */
       if (splash_wait <= 0) {         /* shouldn't turn into noise */
         splash(s, o->fire[i].pitch);
+        if (replay_n < REPLAY_MAX) {
+          replay[replay_n].dest = D_SPLASH;
+          replay[replay_n].s = s;
+          replay[replay_n].pitch = o->fire[i].pitch;
+          replay[replay_n++].x = splash_x;
+        }
         splash_wait = 1.0 / 6;
         sound_splash_count++;
         sound_hit_frame = 1;
@@ -233,9 +250,42 @@ void sound_dest_apply(const patch_out_t *o, double dt) {
       if (imprint_wait <= 0) {
         glyph_imprint(s);
         imprint_wait = 0.5;
+        if (replay_n < REPLAY_MAX) {
+          replay[replay_n].dest = D_IMPRINT;
+          replay[replay_n++].s = s;
+        }
       }
       break;
     case D_CHANGE: sound_section_change(); break;
     }
   }
+}
+
+/* gives the view now in the globals (a hidden view of the cut rotation,
+   swapped in) this frame's splashes, specks and imprints.  boards: the
+   view keeps its state in board, so splashes and specks may land there.
+   Returns how many landed */
+int sound_dest_replay(int boards) {
+  int i, n = 0;
+  double x = splash_x;
+  if (boards && replay_tex > 0) {
+    texture(replay_tex);
+    n++;
+  }
+  for (i = 0; i < replay_n; i++) {
+    if (replay[i].dest == D_SPLASH) {
+      if (!boards) continue;
+      splash_x = replay[i].x;
+      splash(replay[i].s, replay[i].pitch);
+    } else
+      glyph_imprint(replay[i].s);
+    n++;
+  }
+  splash_x = x;
+  return n;
+}
+
+void sound_dest_replay_clear(void) {
+  replay_n = 0;
+  replay_tex = 0;
 }

@@ -2114,10 +2114,13 @@ typedef struct {
   unsigned char pix[320 * 200];
   image8_t fb;
   double acc_ms;                /* its cost this second */
+  double flat_t;                /* how long its picture has been flat */
+  int revives;                  /* noise fills it needed */
 } rot_slot_t;
 int rot_active = 0, rot_n = 0, rot_on_screen = 0;
 double rot_ms = 0;              /* the hidden views' cost per frame, 1 s mean */
-int rot_isolation_failures = 0;
+int rot_isolation_failures = 0, rot_stamps = 0;
+void (*rot_test_hook)(void) = 0;   /* headless checks: at the safe point */
 extern int sdl_cut_next;
 static rot_slot_t *rot_slot[ROT_MAX];
 static board_t *rot_save = 0;   /* the screen's boards while one steps */
@@ -2127,8 +2130,12 @@ static int rot_cut_frame = 0;   /* a cut brought its own boards: no
                                    change_rules this frame */
 static double rot_acc_ms = 0, rot_acc_t = 0;
 static int rot_frames = 0;
+static int rot_beat = 0;        /* this frame's get_beat, from bomb_work */
 void rot_end(void);
 void rot_drop(int slot);
+int glyph_replay(void);
+int sound_dest_replay(int boards);
+void sound_dest_replay_clear(void);
 
 static void rot_free(rot_slot_t *s) {
   if (!s) return;
@@ -2150,10 +2157,11 @@ static void fb_from(const unsigned char *s) {
 
 /* looks[0] is the look on screen; the others start from its picture,
    converted to their own views.  Views that can't run hidden, and a
-   second Iris, are left out (the one on screen stays until the first
-   cut leaves it).  Returns how many views it kept; 0 = refused */
+   second look of a view already in, are left out (the one on screen
+   stays until the first cut leaves it), so each cut changes the view.
+   Returns how many views it kept; 0 = refused */
 int rot_start(const look_t *looks, int n) {
-  int i, have_iris = 0, prev = rule.rule, ad = dbuf;
+  int i, used = 0, prev = rule.rule, ad = dbuf;
   rule_t keep = rule;
   if (rot_active) rot_end();
   if (n > ROT_MAX) n = ROT_MAX;
@@ -2171,7 +2179,7 @@ int rot_start(const look_t *looks, int n) {
   for (i = 0; i < n; i++) {
     int v = looks[i].rule.rule;
     rot_slot_t *s;
-    if (i > 0 && (!underneath_ok(v) || (v == rule_iris && have_iris)))
+    if (i > 0 && (!underneath_ok(v) || (used >> v & 1)))
       continue;
     s = calloc(1, sizeof *s);
     if (!s) break;
@@ -2185,7 +2193,7 @@ int rot_start(const look_t *looks, int n) {
       s->remap = malloc(sizeof remap);
       if (!s->store || !s->remap) { rot_free(s); break; }
     }
-    if (v == rule_iris) have_iris = 1;
+    used |= 1 << v;
     if (i > 0) {
       fb_to(s->pix);
       if (s->boards) {
@@ -2214,29 +2222,69 @@ int rot_start(const look_t *looks, int n) {
   return rot_n;
 }
 
-/* a hidden view gets none of the sound's imprints or fills that keep the
-   one on screen going, and some die out to a flat picture (rd fades
-   within seconds).  Like auto mode's fill of a boring screen, a flat
-   one gets fresh noise; rd already when its contrast fades */
-static void rot_revive(rot_slot_t *s) {
+/* a hidden view runs to the music too: this frame's splashes, specks
+   and glyph imprints land in it as they landed in the view on screen,
+   in its own boards and layout (they are swapped in) */
+static void rot_stamp(rot_slot_t *s) {
+  rule_t keep = rule;
+  image8_t f = fb;
+  rule = s->look.rule;
+  fb = s->fb;
+  rot_stamps += glyph_replay();
+  rot_stamps += sound_dest_replay((s->boards & 1) != 0);
+  rule = keep;
+  fb = f;
+}
+
+/* each frame bomb_work moves the rule on screen with the beat (speed)
+   and its hot/cool cycle (floor); a hidden view's rule moves the same */
+static void rot_drive(rule_t *r) {
+  extern int patch_speed_active;
+  int n = r->hot + r->cool;
+  r->floor = n ? (frame % n) > r->hot : 0;
+  if (sound_present)
+    r->speed = r->speed_base -
+               r->speed_beat_size * rot_beat / (patch_speed_active ? 40 : 3);
+  else if (0 == r->speed_beat_speed)
+    r->speed = r->speed_base;
+  else
+    r->speed = (int) (r->speed_base + 0.5 * r->speed_beat_size *
+                      sin(2.0 * M_PI * frame / r->speed_beat_speed));
+}
+
+/* the fallback: a hidden view flat for 2 s (quiet music, nothing landing)
+   gets fresh noise, like auto mode's fill of a boring screen */
+static void rot_revive(rot_slot_t *s, double dt) {
   int i, lo = 255, hi = 0, x, y;
   board_t *b = &s->store[s->dbuf];
-  int rd = s->look.rule.rule == rule_rd || s->look.rule.rule == rule_rd2;
   for (i = 0; i < 320 * 200; i += 7) {
     if (s->pix[i] < lo) lo = s->pix[i];
     if (s->pix[i] > hi) hi = s->pix[i];
   }
-  if (hi - lo > (rd ? 64 : 2)) return;
+  if (hi - lo > 2) {
+    s->flat_t = 0;
+    return;
+  }
+  if ((s->flat_t += dt) < 2.0) return;
+  s->flat_t = 0;
+  s->revives++;
   for (y = 1; y <= YSIZE; y++)
     for (x = 1; x <= XSIZE; x++)
       (*b)[x][y] = R;
+}
+
+/* for the checks: how many noise fills a slot needed, and its view */
+int rot_slot_info(int k, int *view) {
+  if (k < 0 || k >= rot_n) return -1;
+  *view = rot_slot[k]->look.rule.rule;
+  return rot_slot[k]->revives;
 }
 
 /* the hidden views' steps for this frame */
 void rot_frame(int steps) {
   struct timeval t0, t1, s0, s1;
   struct timezone tz;
-  int i, ad, which = 0, any = 0;
+  int i, ad, which = 0, any = 0, first = 1;
   unsigned long before = 0;
   static int check = -1;
   rot_cut_frame = 0;            /* a cut's skip lasts to the next safe point */
@@ -2263,12 +2311,15 @@ void rot_frame(int steps) {
       rot_slot_t *s = rot_slot[i];
       if (i == rot_on_screen || !s->live) continue;
       gettimeofday(&s0, &tz);
+      if (first) rot_drive(&s->look.rule);
       if (!s->boards) {                /* iris: no boards to swap */
+        if (first) rot_stamp(s);
         step_underneath(rule_iris, &s->look.rule, &s->fb);
       } else {
         boards_from(s->store, s->boards);
         dbuf = s->dbuf;
         memcpy(remap, s->remap, sizeof remap);
+        if (first) rot_stamp(s);
         step_underneath(s->look.rule.rule, &s->look.rule, &s->fb);
         boards_to(s->store, s->boards);
         s->dbuf = dbuf;
@@ -2284,11 +2335,13 @@ void rot_frame(int steps) {
     gettimeofday(&t1, &tz);
     rot_acc_ms += (t1.tv_sec - t0.tv_sec) * 1000.0 + (t1.tv_usec - t0.tv_usec) / 1000.0;
     if (check && top_state_sum() != before) rot_isolation_failures++;
+    first = 0;
   }
+  sound_dest_replay_clear();
   if (++rot_frames % 8 == 0)            /* a few times a second */
     for (i = 0; i < rot_n; i++)
       if (i != rot_on_screen && rot_slot[i]->live && rot_slot[i]->boards)
-        rot_revive(rot_slot[i]);
+        rot_revive(rot_slot[i], 8 * (fps > 1 ? 1.0 / fps : 1.0 / 60));
   rot_acc_t += fps > 1 ? 1.0 / fps : 1.0 / 60;
   if (rot_acc_t >= 1.0) {               /* average over a second */
     int slow = -1;
@@ -2313,6 +2366,12 @@ void rot_cut(int k) {
   rot_slot_t *o, *s;
   int from = rot_on_screen, i;
   if (!rot_active || k < 0 || k >= rot_n || k == from) return;
+  if (rule.rule != rot_view) {  /* something else changed the view: its
+                                   boards need change_rules, not a slot */
+    rot_end();
+    rot_cut_frame = 0;
+    return;
+  }
   o = rot_slot[from];
   s = rot_slot[k];
   if (o->live) {                       /* keep how it has drifted */
@@ -3582,6 +3641,7 @@ bomb_work()
 	 rule.rule = tune_pending_rule;
 	 tune_pending_rule = -1;
       }
+      if (rot_test_hook && test_env("BOMB_TEST")) rot_test_hook();
       if (rot_cut_frame) rot_cut_frame = 0;   /* a cut brought its boards */
       else
 #endif
@@ -3608,6 +3668,9 @@ bomb_work()
 			 rule.drift_time += rule.drift_speed;
          } else {
              s = get_beat(0);
+#if sdl_bomb
+             rot_beat = s;
+#endif
 			 // rule.drift_speed = s;
              if (sound_present) {
 #if sdl_bomb
