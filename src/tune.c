@@ -387,21 +387,28 @@ const char *warp_style_name(void);
 const char *scope_name(void);
 void sdl_message(const char *fmt, ...);
 
-extern int look_bred;
+extern int look_bred, rot_active;
 void bomb_current_look(look_t *l);
+void bomb_look_ago(double secs, look_t *out);
+void bomb_cut_label(char *buf, int n, int vote);
+void bomb_rot_disliked(int view);
 
 void tune_vote(int up) {
   const analysis_t *a = analysis_get();
   look_t look;
   const char *view;
   double bpm;
-  char when[32];
+  char when[32], cut[40];
   time_t t = time(0);
   FILE *f;
-  bomb_current_look(&look);
+  /* while cutting, the look on screen half a second ago (reaction time) */
+  if (rot_active) bomb_look_ago(0.5, &look); else bomb_current_look(&look);
+  bomb_cut_label(cut, sizeof cut, 1);
   breed_load();
   if (up) breed_like(&look); else breed_dislike(&look);
-  view = rule.rule >= 0 && rule.rule < NVIEWS ? view_names[rule.rule] : "?";
+  if (!up) bomb_rot_disliked(look.rule.rule);
+  view = look.rule.rule >= 0 && look.rule.rule < NVIEWS
+       ? view_names[look.rule.rule] : "?";
   bpm = analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
   f = fopen("bomb-votes.jsonl", "a");
   strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%S", localtime(&t));
@@ -409,21 +416,23 @@ void tune_vote(int up) {
   fprintf(f, "{\"time\":\"%s\",\"vote\":%d,\"view\":\"%s\",\"rule\":%d,"
           "\"sound\":\"%s\",\"warp\":\"%s\",\"shape\":\"%s\",\"smooth\":%d,"
           "\"sens\":%d,\"gain\":%d,\"camera\":%d,\"word\":%d,\"bred\":%d,"
-          "\"kind\":\"%s\",",
-          when, up ? 1 : -1, view, rule.rule,
+          "\"kind\":\"%s\",\"cut\":\"%s\",",
+          when, up ? 1 : -1, view, look.rule.rule,
           sound_patch ? sound_patch->name : "classic", warp_style_name(),
           scope_name(), sdl_smooth, sound_sens, sound_gain, camera_active,
           word_active, look_bred,
-          breed_kind_label(look_bred));
+          breed_kind_label(look_bred), cut);
   fprintf(f, "\"cmap\":%d,\"cmap_index\":%d,\"speed\":%d,\"mask\":%d,"
           "\"remap\":%d,\"floor\":%d,\"drift\":%d,\"drift_speed\":%d,"
           "\"brain\":%d,\"brain_shift\":%d,\"cycle_bkg\":%d,\"bsize\":%d,"
           "\"speed_base\":%d,\"speed_beat_speed\":%d,\"speed_beat_size\":%d,"
           "\"fastflip_rate\":%d,\"steps_per_s\":%.1f,",
-          cmap.cmap, cmap.index, rule.speed, rule.mask, rule.remap,
-          rule.floor, rule.drift, rule.drift_speed, rule.brain,
-          rule.brain_shift, rule.cycle_bkg, rule.bsize, rule.speed_base,
-          rule.speed_beat_speed, rule.speed_beat_size, rule.fastflip_rate,
+          look.cmap.cmap, look.cmap.index, look.rule.speed, look.rule.mask,
+          look.rule.remap, look.rule.floor, look.rule.drift,
+          look.rule.drift_speed, look.rule.brain, look.rule.brain_shift,
+          look.rule.cycle_bkg, look.rule.bsize, look.rule.speed_base,
+          look.rule.speed_beat_speed, look.rule.speed_beat_size,
+          look.rule.fastflip_rate,
           view_rate());
   fprintf(f, "\"bpm\":%.0f,\"intensity\":%.2f,\"density\":%.2f,"
           "\"brightness\":%.2f,\"level\":%.2f,\"bass_rel\":%.2f,"

@@ -488,6 +488,14 @@ static void draw_overlays(void) {
         }
         draw_text(2, y + 3 * CELL_H, buf, 0xff80ff80);
       }
+      {
+        void bomb_cut_label(char *buf, int n, int vote);
+        bomb_cut_label(buf, sizeof(buf), 0);   /* the cut rotation */
+        if (buf[0]) {
+          if (!help_visible) dim_rows(4 * CELL_H, 5 * CELL_H);
+          draw_text(2, y + 4 * CELL_H, buf, 0xff80ff80);
+        }
+      }
     }
   }
   if (tune_active && !help_visible && !word_entry) {

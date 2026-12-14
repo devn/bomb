@@ -584,6 +584,45 @@ a bred look is on screen.
 
 
 
+     >>>>> cut rotation <<<<<
+
+In auto mode, when the music gets
+intense, bomb cuts between 2 to 4
+views that keep running, hidden, the
+view on screen and others it picks
+(liked looks among them, never
+disliked ones).  Cuts are hard, with
+no melt, on the beat, every other
+beat or on strong notes, at most 3 a
+second, never to the same view twice
+in a row.  Each view keeps its own
+palette, settings and warp.
+
+Intense means one of two measures,
+picked at random for each rotation:
+lift (louder than the last few
+seconds: short bursts) or stretch
+(louder and busier than the last
+minute: a whole chorus or drop).  It
+starts after 4 beats above 0.7 and
+ends after 4 beats below 0.5, in
+silence, or (lift) after 16 beats.
+While it runs, auto mode's own
+changes wait; the camera and words
+carry on.
+
+Any key (auto mode off), the mode
+lock (L) or F8 ends it, and the view
+on screen stays.  A vote counts for
+the look on screen half a second
+before, and a down vote also takes
+that view out of the rotation.
+Control-F's fifth line shows
+"cutting on beat (lift), 3 views,
+2.4ms" or "cut: stretch armed".
+
+
+
      >>>>> tuning <<<<<
 
 bomb -tune holds one view at a time

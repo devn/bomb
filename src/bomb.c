@@ -28,6 +28,7 @@ static char *bomb_c_id = "@(#) $Id: bomb.c,v 1.1.1.1 2002/12/08 20:49:40 spotspo
 #include "breed.h"
 #include "board_map.h"
 #include "sdl_bomb.h"
+#include "cut.h"
 extern int look_bred;
 int bomb_breed(int from_key);
 extern int chimera_on;
@@ -1772,11 +1773,13 @@ static int maybe_breed(int hold_view) {
 }
 
 int bomb_section_count = 0;      /* glyphs.c starts the auto camera on one */
+extern int rot_active;
 
 static void do_section_change(void) {
    section_pending = 0;
    bomb_section_count++;
    last_look_change = time(0);
+   if (rot_active) return;            /* a cut rotation's cuts are the changes */
    if (chimera_on) {                  /* a chimera turns at sections instead */
       if (frame != chimera_frame0)    /* (not the section that bred it) */
 	 chimera_section = 1;
@@ -2131,6 +2134,16 @@ static int rot_cut_frame = 0;   /* a cut brought its own boards: no
 static double rot_acc_ms = 0, rot_acc_t = 0;
 static int rot_frames = 0;
 static int rot_beat = 0;        /* this frame's get_beat, from bomb_work */
+int rot_cut_count = 0;          /* cuts so far, and when the last was */
+double rot_last_cut_t = 0;
+#define ROT_AGO 8               /* the look each recent cut left, for votes */
+static struct { double t; look_t look; } rot_ago[ROT_AGO];
+static int rot_ago_n = 0;
+static double rot_clock(void) {
+  struct timeval tv;
+  gettimeofday(&tv, 0);
+  return tv.tv_sec + tv.tv_usec / 1e6;
+}
 void rot_end(void);
 void rot_drop(int slot);
 int glyph_replay(void);
@@ -2313,8 +2326,14 @@ void rot_frame(int steps) {
       gettimeofday(&s0, &tz);
       if (first) rot_drive(&s->look.rule);
       if (!s->boards) {                /* iris: no boards to swap */
+        cmap_t c = cmap;
         if (first) rot_stamp(s);
         step_underneath(rule_iris, &s->look.rule, &s->fb);
+        if (memcmp(&c, &cmap, sizeof c)) {   /* its new scene's palette */
+          s->look.cmap = cmap;               /* is its own, not the screen's */
+          cmap = c;
+          fade2cmap(&cmap);
+        }
       } else {
         boards_from(s->store, s->boards);
         dbuf = s->dbuf;
@@ -2374,6 +2393,10 @@ void rot_cut(int k) {
   }
   o = rot_slot[from];
   s = rot_slot[k];
+  rot_last_cut_t = rot_clock();
+  rot_ago[rot_ago_n % ROT_AGO].t = rot_last_cut_t;
+  bomb_current_look(&rot_ago[rot_ago_n++ % ROT_AGO].look);
+  rot_cut_count++;
   if (o->live) {                       /* keep how it has drifted */
     o->look.rule = rule;
     o->look.cmap = cmap;
@@ -2432,6 +2455,185 @@ void rot_end(void) {
   free(rot_remap_save); rot_remap_save = 0;
   rot_active = rot_n = rot_on_screen = 0;
   rot_ms = 0;
+}
+
+/* the look on screen secs ago: the one the first cut since then left,
+   else the one on screen now */
+void bomb_look_ago(double secs, look_t *out) {
+  double t = rot_clock() - secs;
+  int i, k = -1;
+  for (i = rot_ago_n - 1; i >= 0 && i >= rot_ago_n - ROT_AGO &&
+                          rot_ago[i % ROT_AGO].t > t; i--)
+    k = i;
+  if (k >= 0) *out = rot_ago[k % ROT_AGO].look;
+  else bomb_current_look(out);
+}
+
+/* ---- the cut rotation in auto mode ------------------------------------ */
+
+cut_state_t rot_cut_st;         /* entering, leaving and cues (cut.c) */
+static int rot_cut_on = 0;      /* auto mode, view unlocked, last frame */
+static int rot_last_beats = 0;
+static double rot_note_vel = 0; /* this frame's strongest note */
+static int rot_disliked = -1;   /* a view a vote wants out */
+static const char *cut_kind_names[] = { "lift", "stretch" };
+static const char *cut_cue_names[] = { "beat", "beat2", "note", "phrase" };
+
+/* before the sound frame clears them: this frame's notes */
+void rot_notes(void) {
+  const analysis_t *a = analysis_get();
+  int i;
+  rot_note_vel = 0;
+  for (i = 0; i < a->n_notes; i++)
+    if (a->notes[i].vel > rot_note_vel) rot_note_vel = a->notes[i].vel;
+}
+
+/* a dislike during a rotation also takes that view out (at the safe
+   point) */
+void bomb_rot_disliked(int view) {
+  if (rot_active) rot_disliked = view;
+}
+
+static int rot_used = 0;        /* views already picked */
+static int rot_pick_ok(int r) {
+  return !(rot_used >> r & 1) && underneath_ok(r) &&
+         (r == rule_iris || ((1 << r) & rule_mask));
+}
+
+/* the look on screen and 1-3 looks of other views that can run hidden,
+   chosen as auto mode chooses: a liked look (never a disliked one) as
+   often as it would breed, else a fresh random look */
+static int rot_pick_looks(look_t *l) {
+  int want = 2 + breed_rnd() % 3, n = 1, tries;
+  int fill = delayed_fill, keep_p1 = p1, image = current_image;
+  int *rm = malloc(sizeof remap);
+  double p;
+  if (!rm) return 0;
+  memcpy(rm, remap, sizeof remap);   /* distrib sets them for its rule */
+  bomb_current_look(&l[0]);
+  rot_used = 1 << rule.rule;
+  breed_load();
+  p = breed_likes() / 20.0;
+  if (p > 0.5) p = 0.5;
+  for (tries = 0; n < want && tries < 20; tries++) {
+    const look_t *m = (breed_rnd() % 1000) < 1000 * p
+                    ? breed_mate(&l[0], breed_rnd, rot_pick_ok) : 0;
+    if (m) l[n] = *m;
+    else {
+      l[n] = l[0];
+      distrib(distrib_new, &l[n].rule, 0, 0);
+      if (!rot_pick_ok(l[n].rule.rule)) continue;
+      if (l[n].rule.rule == rule_acidlife1)   /* as self_play does */
+        l[n].cmap.cmap = cmap_split;
+      else
+        distrib(distrib_new, 0, &l[n].cmap, 0);
+    }
+    rot_used |= 1 << l[n].rule.rule;
+    n++;
+  }
+  memcpy(remap, rm, sizeof remap);
+  free(rm);
+  delayed_fill = fill;
+  p1 = keep_p1;
+  current_image = image;
+  return n;
+}
+
+static int rot_find(int view) {
+  int k;
+  for (k = 0; k < rot_n; k++)
+    if (rot_slot[k]->look.rule.rule == view) return k;
+  return -1;
+}
+
+/* each frame at the safe point.  In auto mode with the view unlocked:
+   starts a rotation when the music turns intense, ends it as it calms
+   or goes silent, and cuts on its cue.  Auto mode turning off (a key)
+   or the view lock ends it, and so does any other change of view */
+void rot_auto_frame(void) {
+  double t = rot_clock();
+  const analysis_t *a = analysis_get();
+  int beat = grid_beat_count != rot_last_beats, r, k, cut = 0;
+  int on = auto_mode && self_play_enabled && !rule_lock;
+  rot_last_beats = grid_beat_count;
+  if (!on) {
+    if (rot_cut_on) {
+      if (rot_active) rot_end();
+      cut_reset(&rot_cut_st, breed_rnd);
+    }
+    rot_cut_on = 0;
+    rot_disliked = -1;
+    return;
+  }
+  if (!rot_cut_on) cut_reset(&rot_cut_st, breed_rnd);
+  rot_cut_on = 1;
+  if (rot_active && rule.rule != rot_view) rot_end();  /* change_rules converts */
+  if (rot_cut_st.active && !rot_active)        /* it ended some other way */
+    cut_reset(&rot_cut_st, breed_rnd);
+  r = cut_update(&rot_cut_st, t, a->intensity, a->stretch, beat,
+                 a->level < 1e-3, breed_rnd);
+  if (r == CUT_ENTER) {
+    look_t l[ROT_MAX];
+    rot_disliked = -1;
+    /* at least two views that keep running: one the screen can't run
+       hidden leaves at the first cut */
+    if (rot_start(l, rot_pick_looks(l)) < 3 - underneath_ok(rule.rule)) {
+      if (rot_active) rot_end();
+      cut_reset(&rot_cut_st, breed_rnd);
+    }
+    rot_cut_st.last_slot = rot_on_screen;
+    rot_cut_st.n_slots = rot_n;
+    return;
+  }
+  if (r == CUT_LEAVE) {
+    if (rot_active) rot_end();
+    rot_disliked = -1;
+    return;
+  }
+  if (!rot_active) return;
+  if (rot_disliked >= 0 && (k = rot_find(rot_disliked)) < 0)
+    rot_disliked = -1;                  /* not in the rotation */
+  else if (rot_disliked >= 0 && k != rot_on_screen) {
+    rot_drop(k);
+    rot_disliked = -1;
+  } else if (rot_disliked >= 0 && t - rot_cut_st.last_cut >= 1.0 / 3 - 1e-6) {
+    /* on screen: cut away first (within the strobe cap), then drop it;
+       of two views, the rotation ends on the other */
+    if (rot_n > 2) {
+      rot_cut_st.last_slot = rot_on_screen;
+      rot_cut(cut_pick(&rot_cut_st, rot_n, -1, breed_rnd));
+      if (rot_active && (k = rot_find(rot_disliked)) >= 0) rot_drop(k);
+    } else
+      rot_drop(k);
+    rot_cut_st.last_cut = t;
+    rot_disliked = -1;
+    cut = 1;
+  }
+  if (!rot_active) { cut_reset(&rot_cut_st, breed_rnd); return; }
+  rot_cut_st.last_slot = rot_on_screen;   /* drops renumber the slots */
+  rot_cut_st.n_slots = rot_n;
+  if (cut_due(&rot_cut_st, t, beat, rot_note_vel, -1) && !cut) {
+    rot_cut(cut_pick(&rot_cut_st, rot_n, -1, breed_rnd));
+    if (!rot_active) { cut_reset(&rot_cut_st, breed_rnd); return; }
+    rot_cut_st.last_slot = rot_on_screen;
+    rot_cut_st.n_slots = rot_n;
+  }
+}
+
+/* the rotation, for the ^F line ("cutting on beat (lift), 3 views,
+   2.4ms", or "cut: lift armed") or for a vote ("lift/beat"); "" when
+   neither */
+void bomb_cut_label(char *buf, int n, int vote) {
+  const char *kind = cut_kind_names[rot_cut_st.kind & 1];
+  if (rot_active && vote)
+    snprintf(buf, n, "%s/%s", kind, cut_cue_names[rot_cut_st.cue & 3]);
+  else if (rot_active)
+    snprintf(buf, n, "cutting on %s (%s), %d views, %.1fms",
+             cut_cue_names[rot_cut_st.cue & 3], kind, rot_n, rot_ms);
+  else if (!vote && rot_cut_on)
+    snprintf(buf, n, "cut: %s armed", kind);
+  else if (n > 0)
+    buf[0] = 0;
 }
 
 /* plays a child of two liked looks; 0 if nothing has been liked yet.
@@ -2529,11 +2731,19 @@ int bomb_breed(int from_key) {
 }
 #endif
 
+#if sdl_bomb
+#define ROT_HELD rot_active    /* a cut rotation holds auto mode's changes */
+#else
+#define ROT_HELD 0
+#endif
+
 void self_play() {
 
   if (!self_play_enabled)
     return;
 
+      if (0 >= timer && ROT_HELD)
+	 timer = 1;               /* until the rotation ends */
       if (0 >= timer && !timed_changes_allowed())
 	 timer = 100;             /* listen mode: sections change the look */
       if (0 >= timer) {
@@ -2698,7 +2908,7 @@ void self_play() {
       }
 
       if (auto_mode && !(R%500)) image_dst = !image_dst;
-      if (auto_mode && !(frame%1000) && timed_changes_allowed()) {
+      if (auto_mode && !(frame%1000) && timed_changes_allowed() && !ROT_HELD) {
 	 rule.seq[0] = R;
 	 seq_start(rule.seq);
       }
@@ -2708,7 +2918,7 @@ void self_play() {
 	 int tween;
 	 static int tab1[] = {3000, 200, 100, 50};
 	 static int tab2[] = {10000, 200, 100, 50};
-	 if (auto_mode)
+	 if (auto_mode && !ROT_HELD)
 	    switch (rule.rule) {
 	     case rule_slip:
 	     case rule_fuse:
@@ -2722,7 +2932,7 @@ void self_play() {
 		  image_rate = R&3;
 	       break;
 	    }
-	 if (image_rate) {
+	 if (image_rate && !ROT_HELD) {
 	    tween = 1 << ((3-image_rate) * 3);
 	    if (!(frame%tween)) {
 	       if ((3 == flipper2) && (frame > 20000)) {
@@ -3440,6 +3650,7 @@ bomb_work()
 #if sdl_bomb
       /* sound first, right before the organ steps and the frame is drawn,
 	 so a hit shows on this frame rather than after the next sleep */
+      rot_notes();             /* before the sound frame clears them */
       sdl_frame(frame);
 #endif
   
@@ -3633,6 +3844,7 @@ bomb_work()
 	 int sdl_message_no_likes(void);
 	 breed_pending = 0;
 	 breed_pending_key = 1;
+	 if (rot_active) rot_end();  /* the performer chose a child */
 	 if (!bomb_breed(1)) sdl_message_no_likes();
 	 breed_pending_key = 0;
       }
@@ -3641,6 +3853,7 @@ bomb_work()
 	 rule.rule = tune_pending_rule;
 	 tune_pending_rule = -1;
       }
+      rot_auto_frame();
       if (rot_test_hook && test_env("BOMB_TEST")) rot_test_hook();
       if (rot_cut_frame) rot_cut_frame = 0;   /* a cut brought its boards */
       else
