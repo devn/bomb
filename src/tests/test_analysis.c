@@ -386,6 +386,61 @@ static void test_analysis_timing(void) {
 }
 #endif
 
+/* stretch: loudness against the last minute, so it holds through a long
+   loud part (intensity settles) and calms when the music drops back */
+/* the loud part is busy (bursts); the quiet part is steady */
+static void feed_bursts(int amp, double sec, unsigned *seed, int *n) {
+  int i;
+  for (i = 0; i < CHUNKS(sec); i++, (*n)++) {
+    gen_noise(buf, HOP, amp < 3000 || ((*n) / CHUNKS(0.06)) % 2 ? amp : amp / 3, seed);
+    analysis_feed(buf, HOP);
+    check_ranges(analysis_get());
+    assert(finite01(analysis_get()->stretch));
+  }
+}
+
+static void test_analysis_stretch_holds(void) {
+  unsigned seed = 31;
+  int n = 0;
+  fresh();
+  feed_bursts(1800, 20, &seed, &n);
+  feed_bursts(5700, 10, &seed, &n);
+  assert(analysis_get()->stretch >= 0.7);
+  feed_bursts(5700, 15, &seed, &n);
+  printf("  stretch holds: stretch %.2f intensity %.2f\n",
+         analysis_get()->stretch, analysis_get()->intensity);
+  assert(analysis_get()->stretch >= 0.7);
+  assert(analysis_get()->intensity < 0.7);
+  puts("PASS test_analysis_stretch_holds");
+}
+
+static void test_analysis_stretch_calms(void) {
+  unsigned seed = 31;
+  int n = 0;
+  fresh();
+  feed_bursts(1800, 20, &seed, &n);
+  feed_bursts(5700, 30, &seed, &n);
+  feed_bursts(1800, 10, &seed, &n);
+  printf("  stretch calms: %.2f\n", analysis_get()->stretch);
+  assert(analysis_get()->stretch < 0.5);
+  puts("PASS test_analysis_stretch_calms");
+}
+
+static void test_analysis_stretch_silence(void) {
+  unsigned seed = 31;
+  int i, n = 0;
+  fresh();
+  feed_bursts(1800, 20, &seed, &n);
+  feed_bursts(5700, 30, &seed, &n);
+  for (i = 0; i < CHUNKS(2); i++) {
+    gen_silence(buf, HOP);
+    analysis_feed(buf, HOP);
+  }
+  printf("  stretch after silence: %.2f\n", analysis_get()->stretch);
+  assert(analysis_get()->stretch < 0.2);
+  puts("PASS test_analysis_stretch_silence");
+}
+
 int main(int argc, char **argv) {
 #ifdef HAVE_AUBIO
   if (argc > 1 && !strcmp(argv[1], "timing")) { test_analysis_timing(); return 0; }
@@ -399,6 +454,9 @@ int main(int argc, char **argv) {
   test_analysis_brightness();
   test_analysis_clipping();
   test_analysis_bands_passthrough();
+  test_analysis_stretch_holds();
+  test_analysis_stretch_calms();
+  test_analysis_stretch_silence();
 #ifdef HAVE_AUBIO
   test_analysis_density();
   test_analysis_notes_pitch();

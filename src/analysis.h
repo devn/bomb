@@ -6,6 +6,7 @@
 typedef struct {
   /* continuous, 0..1 */
   double level, intensity, density, brightness, pitch, bass, mid, high;
+  double stretch;            /* like intensity, but against the last ~minute, with density */
   double tempo;              /* beats per minute: 60 -> 0, 180 -> 1 */
   /* bands against their own last ~1.3 s: 0.5 = usual for
      this song, 1 = twice as loud or more */

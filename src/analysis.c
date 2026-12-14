@@ -106,6 +106,8 @@ void analysis_init(int r) {
 static long silent_hops = 0;   /* hops below -60 dBFS in a row */
 static double long_db = -100;  /* the last ~12 s's level */
 static int long_started = 0;
+static double long60_db = -100; /* the last ~minute's level */
+static double loud60 = 0;
 static void percussive_reset(void);
 
 void analysis_reset(void) {
@@ -119,6 +121,8 @@ void analysis_reset(void) {
   env_db = lo_db = hi_db = -100;
   long_db = -100;
   long_started = 0;
+  long60_db = -100;
+  loud60 = 0;
   silent_hops = 0;
   percussive_reset();
   inited = 0;
@@ -130,6 +134,8 @@ static void update_intensity(double rms) {
   double up = 0.15 * HOP / rate;              /* dB per hop: 0.15 dB/s */
   if (db < -70.0) {                           /* silence */
     an.intensity *= 1.0 - coef(2.0);
+    loud60 *= 1.0 - coef(1.0);       /* a bit quicker: 2 s must read calm */
+    an.stretch *= 1.0 - coef(1.0);
     return;
   }
   if (!env_started) {
@@ -149,8 +155,11 @@ static void update_intensity(double rms) {
        mastered doesn't matter, and builds and breakdowns still show.
        below -40 dBFS it fades out: a muted input or room noise is calm */
     double gate = clamp01((env_db + 60.0) / 20.0);
-    if (!long_started) { long_db = env_db; long_started = 1; }
+    if (!long_started) { long_db = long60_db = env_db; long_started = 1; }
     long_db += (env_db - long_db) * coef(12.0);
+    long60_db += (env_db - long60_db) * coef(60.0);
+    loud60 = clamp01(gate * (0.5 + (env_db - long60_db) / 20.0));
+    an.stretch = clamp01(0.7 * loud60 + 0.3 * an.density);
     an.intensity = clamp01(gate * (0.5 + (env_db - long_db) / 20.0));
   }
 }
