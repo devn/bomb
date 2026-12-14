@@ -52,7 +52,7 @@ endif
 btrack_c.o btrack/BTrack.o btrack/OnsetDetectionFunction.o: %.o: %.cpp
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
-SRCS = bomb.c sdl.c sdl_audio.c glyphs.c iris.c tune.c scope.c breed.c board_map.c analysis.c patch.c sound_dest.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
+SRCS = bomb.c sdl.c sdl_audio.c glyphs.c iris.c tune.c scope.c breed.c board_map.c cut.c analysis.c patch.c sound_dest.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
        image.c image_rule.c image_seq.c libifs.c match.c quad.c rd.c rotor.c \
        rug.c rug_multi.c rug_rug.c shade.c slip.c sound.c static.c wave.c zio.c
 OBJS = $(SRCS:.c=.o)
@@ -84,7 +84,7 @@ clean:
 
 # unit tests: plain C programs, no SDL
 TEST_CFLAGS = -std=gnu89 -fwrapv -O1 -g -Wall -Wno-unused-function -I. $(AUBIO_CFLAGS)
-TESTS = tests/test_analysis tests/test_patch tests/test_dest tests/test_breed tests/test_board_map
+TESTS = tests/test_analysis tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_cut
 
 # timing is measured on an optimised build without the sanitizers
 tests/test_analysis_fast: tests/test_analysis.c tests/siggen.h analysis.c analysis.h
@@ -101,6 +101,9 @@ tests/test_board_map: tests/test_board_map.c board_map.c board_map.h defs.h bomb
 
 tests/test_breed: tests/test_breed.c breed.c breed.h defs.h bomb.h
 	$(CC) $(TEST_CFLAGS) -Wno-implicit-int -Wno-implicit-function-declaration -fsanitize=address,undefined -o $@ tests/test_breed.c breed.c -lm
+
+tests/test_cut: tests/test_cut.c cut.c cut.h
+	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_cut.c cut.c -lm
 
 tests/test_dest: tests/test_dest.c sound_dest.c patch.h defs.h bomb.h
 	$(CC) $(TEST_CFLAGS) -Wno-implicit-int -Wno-implicit-function-declaration -fsanitize=address,undefined -o $@ tests/test_dest.c sound_dest.c -lm
