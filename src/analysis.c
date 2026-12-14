@@ -159,7 +159,13 @@ static void update_intensity(double rms) {
     long_db += (env_db - long_db) * coef(12.0);
     long60_db += (env_db - long60_db) * coef(60.0);
     loud60 = clamp01(gate * (0.5 + (env_db - long60_db) / 20.0));
+    /* density is last hop's (update_density runs after this); without
+       aubio it isn't measured, so loudness alone decides */
+#ifdef HAVE_AUBIO
     an.stretch = clamp01(0.7 * loud60 + 0.3 * an.density);
+#else
+    an.stretch = loud60;
+#endif
     an.intensity = clamp01(gate * (0.5 + (env_db - long_db) / 20.0));
   }
 }
