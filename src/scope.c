@@ -23,6 +23,9 @@ static int style = SC_OFF;
 #define NWAVE 512
 #define NBAND 64
 static float wave[NWAVE], band[NBAND], held[NBAND];
+/* the ring: each band against its own recent level, so the quiet highs
+   move as much as the bass (music's spectrum falls off toward the top) */
+static float band_avg[NBAND], band_top[NBAND], ring_lvl[NBAND];
 static float raw[NWAVE * 8];            /* ~93 ms of sound */
 static float down[NWAVE * 2];           /* averaged down by 4 */
 static float idx_acc = 0;
@@ -160,6 +163,20 @@ void scope_draw(unsigned char *buf, int stride, int heard) {
     analysis_spectrum(band, NBAND);
     for (i = 0; i < NBAND; i++)      /* jump up, fall back gently */
       held[i] = band[i] > held[i] ? band[i] : held[i] * 0.88f + band[i] * 0.12f;
+    if (style == SC_RING)
+      for (i = 0; i < NBAND; i++) {
+        float lo, v;
+        band_avg[i] += 0.01f * (held[i] - band_avg[i]);      /* ~2 s */
+        band_top[i] = held[i] > band_top[i] ? held[i]
+                    : band_top[i] - 0.003f * (band_top[i] - band_avg[i]);
+        lo = band_avg[i] * 0.8f;
+        v = band_top[i] - lo > 0.04f ? (held[i] - lo) / (band_top[i] - lo) : 0;
+        if (v < 0) v = 0;
+        if (v > 1) v = 1;
+        /* mostly its own scale, some of the true level, so silence and
+           a band that never sounds stay short */
+        ring_lvl[i] = 0.7f * v * (held[i] > 0.05f) + 0.3f * held[i];
+      }
   }
   switch (style) {
   case SC_LINE: {
@@ -195,7 +212,7 @@ void scope_draw(unsigned char *buf, int stride, int heard) {
     for (i = 0; i < 2 * NBAND; i++) {
       int b = i < NBAND ? i : 2 * NBAND - 1 - i;   /* mirrored round */
       double t = 2 * M_PI * i / (2 * NBAND) - M_PI / 2;
-      double r0 = 45, r1 = 45 + 50 * held[b];
+      double r0 = 38, r1 = 38 + 105 * ring_lvl[b];
       line(160 + r0 * cos(t), 100 + r0 * sin(t) * 0.9,
            160 + r1 * cos(t), 100 + r1 * sin(t) * 0.9);
     }
