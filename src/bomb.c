@@ -2124,7 +2124,6 @@ int rot_active = 0, rot_n = 0, rot_on_screen = 0;
 double rot_ms = 0;              /* the hidden views' cost per frame, 1 s mean */
 int rot_isolation_failures = 0, rot_stamps = 0;
 void (*rot_test_hook)(void) = 0;   /* headless checks: at the safe point */
-extern int sdl_cut_next;
 static rot_slot_t *rot_slot[ROT_MAX];
 static board_t *rot_save = 0;   /* the screen's boards while one steps */
 static int *rot_remap_save = 0;
@@ -2383,7 +2382,7 @@ void rot_frame(int steps) {
 /* puts a slot on screen, at once: no melt, no palette fade */
 void rot_cut(int k) {
   rot_slot_t *o, *s;
-  int from = rot_on_screen, i;
+  int from = rot_on_screen;
   if (!rot_active || k < 0 || k >= rot_n || k == from) return;
   if (rule.rule != rot_view) {  /* something else changed the view: its
                                    boards need change_rules, not a slot */
@@ -2414,15 +2413,8 @@ void rot_cut(int k) {
     dbuf = s->dbuf;
   }
   fb_from(s->pix);
-  sdl_cut_next = 1;
-  apply_look(&s->look);
+  apply_look(&s->look);           /* melts and fades as any view change */
   if (s->boards) memcpy(remap, s->remap, sizeof remap);
-  for (i = 0; i < 256; i++) {           /* the palette too */
-    current_cmap[3 * i] = target_cmap[i][0];
-    current_cmap[3 * i + 1] = target_cmap[i][1];
-    current_cmap[3 * i + 2] = target_cmap[i][2];
-  }
-  image8_set_cmap(0, 256, current_cmap);
   rot_on_screen = k;
   rot_view = rule.rule;
   rot_cut_frame = 1;
@@ -2551,6 +2543,14 @@ static int rot_find(int view) {
    or goes silent, and cuts on its cue.  Auto mode turning off (a key)
    or the view lock ends it, and so does any other change of view */
 static void rot_auto_step(void);
+
+/* re-arms with a random kind, keeping the cooldown; cool: a rotation
+   just ended, so the cooldown starts now */
+static void rot_rearm(int cool) {
+  double c = rot_cut_st.cool_until;
+  cut_reset(&rot_cut_st, breed_rnd);
+  rot_cut_st.cool_until = cool ? rot_clock() + CUT_COOL_SECS : c;
+}
 void rot_auto_frame(void) {
   static int was = 0;
   rot_auto_step();
@@ -2573,18 +2573,19 @@ static void rot_auto_step(void) {
   if (!on) {
     rot_last_beats = grid_beat_count;
     if (rot_cut_on) {
+      int was = rot_active;
       if (rot_active) rot_end();
-      cut_reset(&rot_cut_st, breed_rnd);
+      rot_rearm(was);
     }
     rot_cut_on = 0;
     rot_disliked = -1;
     return;
   }
-  if (!rot_cut_on) cut_reset(&rot_cut_st, breed_rnd);
+  if (!rot_cut_on) rot_rearm(0);
   rot_cut_on = 1;
   if (rot_active && rule.rule != rot_view) rot_end();  /* change_rules converts */
   if (rot_cut_st.active && !rot_active)        /* it ended some other way */
-    cut_reset(&rot_cut_st, breed_rnd);
+    rot_rearm(1);
   /* the view changed earlier this frame (self_play, a section, F8, ...):
      its boards are still in the old view's layout until change_rules,
      so a start waits for the next frame, which still sees this beat */
@@ -2598,7 +2599,7 @@ static void rot_auto_step(void) {
     const char *cue = test_env("CUT_CUE");
     rot_disliked = -1;
     if (camera_active || word_active) {   /* they show in rug_image, which */
-      cut_reset(&rot_cut_st, breed_rnd);  /* would end it: wait for them */
+      rot_rearm(0);                       /* would end it: wait for them */
       return;
     }
     for (k = 0; cue && k < 4; k++)        /* headless checks: force a cue */
@@ -2607,7 +2608,7 @@ static void rot_auto_step(void) {
        hidden leaves at the first cut */
     if (rot_start(l, rot_pick_looks(l)) < 3 - underneath_ok(rule.rule)) {
       if (rot_active) rot_end();
-      cut_reset(&rot_cut_st, breed_rnd);
+      rot_rearm(0);
     }
     rot_cut_st.last_slot = rot_on_screen;
     rot_cut_st.n_slots = rot_n;
@@ -2637,12 +2638,12 @@ static void rot_auto_step(void) {
     rot_disliked = -1;
     cut = 1;
   }
-  if (!rot_active) { cut_reset(&rot_cut_st, breed_rnd); return; }
+  if (!rot_active) { rot_rearm(1); return; }
   rot_cut_st.last_slot = rot_on_screen;   /* drops renumber the slots */
   rot_cut_st.n_slots = rot_n;
   if (cut_due(&rot_cut_st, t, beat, rot_note_vel, -1) && !cut) {
     rot_cut(cut_pick(&rot_cut_st, rot_n, -1, breed_rnd));
-    if (!rot_active) { cut_reset(&rot_cut_st, breed_rnd); return; }
+    if (!rot_active) { rot_rearm(1); return; }
     rot_cut_st.last_slot = rot_on_screen;
     rot_cut_st.n_slots = rot_n;
   }
@@ -2658,6 +2659,9 @@ void bomb_cut_label(char *buf, int n, int vote) {
   else if (rot_active)
     snprintf(buf, n, "cutting on %s (%s), %d views, %.1fms",
              cut_cue_names[rot_cut_st.cue & 3], kind, rot_n, rot_ms);
+  else if (!vote && rot_cut_on && rot_clock() < rot_cut_st.cool_until)
+    snprintf(buf, n, "cut: %s armed in %.0fs", kind,
+             rot_cut_st.cool_until - rot_clock());
   else if (!vote && rot_cut_on)
     snprintf(buf, n, "cut: %s armed", kind);
   else if (n > 0)

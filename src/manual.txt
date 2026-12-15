@@ -591,23 +591,26 @@ intense, bomb cuts between 2 to 4
 views that keep running, hidden, the
 view on screen and others it picks
 (liked looks among them, never
-disliked ones).  Cuts are hard, with
-no melt, on the beat, every other
-beat or on notes that stand out (or
-a beat when none has for a while), at
-most 3 a second, never to the same
-view twice in a row.  Each view keeps
-its own palette, settings and warp.
+disliked ones).  Each cut melts like
+any view change, on the beat, every
+other beat or on notes that stand
+out (or a beat when none has for a
+while), at most 3 a second, never to
+the same view twice in a row.  Each
+view keeps its own palette, settings
+and warp.
 
+It is a short burst: 8 to 16 beats,
+then the view on screen stays, and
+no new burst comes for 30 seconds.
 Intense means one of two measures,
-picked at random for each rotation:
+picked at random for each burst:
 lift (louder than the last few
-seconds: short bursts) or stretch
-(louder and busier than the last
-minute: a whole chorus or drop).  It
-starts after 4 beats above 0.7 and
-ends after 4 beats below 0.5, in
-silence, or (lift) after 16 beats.
+seconds) or stretch (louder and
+busier than the last minute).  It
+starts after 4 beats above 0.7, and
+ends early after 4 beats below 0.5
+or in silence.
 While it runs, auto mode's own
 changes wait, and so do its camera
 and words (they switch the view).  It

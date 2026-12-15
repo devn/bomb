@@ -9,7 +9,9 @@ int cut_phrases_ready = 0;
 #define LEAVE_LEVEL 0.5
 #define HOLD_BEATS 4
 #define HOLD_SECS 2.0           /* stands in for 4 beats when none arrive */
-#define LIFT_MAX_BEATS 16
+#define BURST_MIN 8             /* a rotation lasts 8-16 beats ... */
+#define BURST_MAX 16
+#define BURST_SECS_PER_BEAT 1.0 /* ... or that many seconds without beats */
 #define MIN_GAP (1.0 / 3.0 - 1e-6)    /* at most 3 cuts a second */
 #define NOTE_MIN 0.6
 #define NOTE_DEV_K 0.5          /* strong: this many spreads above the mean */
@@ -35,6 +37,11 @@ int cut_update(cut_state_t *s, double t, double lift, double stretch,
   no_beat = t - s->last_beat_t >= HOLD_SECS;
 
   if (!s->active) {
+    if (t < s->cool_until) {   /* after a rotation, the picture stays */
+      s->since = -1;
+      s->beats_held = 0;
+      return CUT_NONE;
+    }
     if (m >= ENTER_LEVEL) {
       if (s->since < 0) s->since = t;
     } else {
@@ -46,6 +53,7 @@ int cut_update(cut_state_t *s, double t, double lift, double stretch,
       int n = cut_phrases_ready ? 4 : 3;
       s->active = 1;
       s->cue = (rnd() & 0xffff) % n;
+      s->burst = BURST_MIN + ((rnd() >> 12) & 0xff) % (BURST_MAX - BURST_MIN + 1);
       s->beats_held = s->beats_low = s->beats_in = s->beat_no = 0;
       s->since = t;
       s->low_since = -1;
@@ -70,8 +78,10 @@ int cut_update(cut_state_t *s, double t, double lift, double stretch,
 
   if (silent || s->beats_low >= HOLD_BEATS ||
       (no_beat && s->low_since >= 0 && t - s->low_since >= HOLD_SECS) ||
-      (s->kind == CUT_LIFT && s->beats_in >= LIFT_MAX_BEATS)) {
+      s->beats_in >= s->burst ||
+      t - s->since >= s->burst * BURST_SECS_PER_BEAT) {
     s->active = 0;
+    s->cool_until = t + CUT_COOL_SECS;
     s->kind = (rnd() & 0x100) ? CUT_STRETCH : CUT_LIFT;
     s->beats_held = 0;
     s->since = -1;

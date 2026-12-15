@@ -30,6 +30,7 @@ static void start(int kind, int cue, double t) {
   S.last_beat_t = t;
   S.since = t;
   S.low_since = -1;
+  S.burst = 1000;       /* cue and leave tests: no burst cap */
 }
 
 /* a beat falls on frame f when it crosses a multiple of the period */
@@ -105,18 +106,55 @@ static void test_leave_on_silence(void) {
   printf("PASS test_leave_on_silence\n");
 }
 
-static void test_lift_cap(void) {
-  double t;
-  int beats = 0, left = 0;
-  start(CUT_LIFT, CUE_BEAT, 0);
-  for (t = DT; t < 30; t += DT) {
+/* every rotation, of either kind, is a burst of 8-16 beats even while
+   the music stays intense */
+static void test_burst(void) {
+  int kind, run, lo = 99, hi = 0;
+  for (kind = CUT_LIFT; kind <= CUT_STRETCH; kind++)
+    for (run = 0; run < 20; run++) {
+      double t, t0 = -1;
+      int beats = 0, left = -1;
+      fresh(kind);
+      for (t = DT; t < 60; t += DT) {
+        int b = beat_at(t, 0.5);
+        int r = cut_update(&S, t, 0.9, 0.9, b, 0, rnd);
+        if (t0 >= 0 && b) beats++;
+        if (r == CUT_ENTER) t0 = t;
+        if (r == CUT_LEAVE) { left = beats; break; }
+      }
+      assert(t0 >= 0 && left >= 8 && left <= 16);
+      if (left < lo) lo = left;
+      if (left > hi) hi = left;
+    }
+  assert(hi > lo);                      /* the length varies */
+  printf("PASS test_burst (%d-%d beats)\n", lo, hi);
+}
+
+/* without beats, a burst ends by the clock: 8-16 s */
+static void test_burst_no_beats(void) {
+  double t, t0 = -1, left = -1;
+  fresh(CUT_STRETCH);
+  for (t = DT; t < 60; t += DT) {
+    int r = cut_update(&S, t, 0.9, 0.9, 0, 0, rnd);
+    if (r == CUT_ENTER) t0 = t;
+    if (r == CUT_LEAVE) { left = t - t0; break; }
+  }
+  assert(t0 >= 0 && left >= 8 - DT && left <= 16 + DT);
+  printf("PASS test_burst_no_beats\n");
+}
+
+/* after a rotation: no new one for 30 s however intense, then one may */
+static void test_cooldown(void) {
+  double t, left = -1, again = -1;
+  fresh(CUT_STRETCH);
+  for (t = DT; t < 120; t += DT) {
     int b = beat_at(t, 0.5);
     int r = cut_update(&S, t, 0.9, 0.9, b, 0, rnd);
-    if (b) beats++;
-    if (r == CUT_LEAVE) { left = beats; break; }
+    if (r == CUT_LEAVE && left < 0) left = t;
+    else if (r == CUT_ENTER && left >= 0) { again = t; break; }
   }
-  assert(left == 16);
-  printf("PASS test_lift_cap\n");
+  assert(left > 0 && again >= left + 30 && again < left + 30 + 4);
+  printf("PASS test_cooldown\n");
 }
 
 static void test_rate_cap(void) {
@@ -258,7 +296,9 @@ int main(void) {
   test_no_flicker();
   test_leave_after_4_low_beats();
   test_leave_on_silence();
-  test_lift_cap();
+  test_burst();
+  test_burst_no_beats();
+  test_cooldown();
   test_rate_cap();
   test_fast_tempo_rotates();
   test_note_strength();

@@ -7,6 +7,7 @@
 enum { CUT_LIFT, CUT_STRETCH };                 /* armed kind */
 enum { CUE_BEAT, CUE_BEAT2, CUE_NOTE, CUE_PHRASE };
 enum { CUT_NONE, CUT_ENTER, CUT_LEAVE };
+#define CUT_COOL_SECS 30.0      /* no new rotation this long after one */
 
 typedef struct {
   int active, kind, cue, beats_held, beats_low, beats_in, beat_no;
@@ -16,6 +17,8 @@ typedef struct {
   double recent_dev;        /* the recent notes' spread (mean |vel - mean|) */
   int notes_seen;           /* notes since the rotation started */
   int beats_no_cut;         /* beats since the last cut */
+  int burst;                /* this rotation's length in beats (8-16) */
+  double cool_until;        /* no ENTER before this */
 } cut_state_t;
 
 /* set to 1 once phrase listening exists; until then ENTER never picks
