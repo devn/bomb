@@ -7,8 +7,8 @@
 enum { CUT_LIFT, CUT_STRETCH };                 /* armed kind */
 enum { CUE_BEAT, CUE_BEAT2, CUE_NOTE, CUE_PHRASE };
 enum { CUT_NONE, CUT_ENTER, CUT_LEAVE, CUT_REFRESH };
-#define CUT_REST_SECS 8.0       /* no new rotation this long after one ... */
-#define CUT_REST_CALM 17.0      /* ... and this much more in calm music */
+#define CUT_REST_SECS 20.0      /* no new rotation this long after one ... */
+#define CUT_REST_CALM 60.0      /* ... and this much more in calm music */
 #define CUT_HIST 120            /* seconds of the song cut_feed keeps */
 
 /* the last two minutes of the song, a sample a second: what "intense"
@@ -37,6 +37,7 @@ typedef struct {
   int hold, hold_len;       /* beats left of a hold on one view, its length */
   double hold_t;            /* when it began */
   double cool_until;        /* no ENTER before this */
+  double enter_t, max_secs; /* when this rotation began, its longest life */
   cut_song_t song;          /* kept by cut_reset */
 } cut_state_t;
 
@@ -72,8 +73,11 @@ double cut_gap(const cut_state_t *s);        /* the least time between cuts */
 int  cut_update(cut_state_t *s, double t, double lift, double stretch,
                 int beat, int silent, int (*rnd)(void));
 /* is a cut due?  note_vel = strongest note this frame (0 = none);
-   phrase_slot = slot of a just-finished repeated bar, -1 = none */
-int  cut_due(cut_state_t *s, double t, int beat, double note_vel, int phrase_slot);
+   phrase_slot = slot of a just-finished repeated bar, -1 = none;
+   clear_secs = seconds since the last melt ended (0 while one runs): a
+   cut waits for 1.5 s + 2.5 s * calm of it */
+int  cut_due(cut_state_t *s, double t, int beat, double note_vel, int phrase_slot,
+             double clear_secs);
 /* which rotation slot to cut to (0..n-1), never s->last_slot */
 int  cut_pick(cut_state_t *s, int n, int phrase_slot, int (*rnd)(void));
 

@@ -2569,6 +2569,7 @@ void rot_auto_frame(void) {
   was = rot_active;
 }
 
+extern double sdl_melt_clear_secs(void);   /* sdl.c: since the last melt */
 static void rot_auto_step(void) {
   double t = rot_clock();
   const analysis_t *a = analysis_get();
@@ -2666,7 +2667,8 @@ static void rot_auto_step(void) {
   if (!rot_active) { rot_rearm(1); return; }
   rot_cut_st.last_slot = rot_on_screen;   /* drops renumber the slots */
   rot_cut_st.n_slots = rot_n;
-  if (cut_due(&rot_cut_st, t, beat, rot_note_vel, -1) && !cut) {
+  if (cut_due(&rot_cut_st, t, beat, rot_note_vel, -1, sdl_melt_clear_secs()) &&
+      !cut) {
     rot_cut(cut_pick(&rot_cut_st, rot_n, -1, breed_rnd));
     if (!rot_active) { rot_rearm(1); return; }
     rot_cut_st.last_slot = rot_on_screen;

@@ -148,7 +148,17 @@ static double ghost_len = 1.2, g_swirl = 1, g_pour = 0.5;
 static int g_lead_dark = 0;
 static Uint32 ghost_tick = 0, ghost_last = 0;
 static int ghost_rule = -1;
+static Uint32 ghost_end = 0;           /* when the last melt finished */
+static int ghost_done = 0;             /* ... and there has been one */
 extern double sound_bass_now(void);
+
+/* seconds since the screen was last melting: 0 while a melt runs, a big
+   number if none has */
+double sdl_melt_clear_secs(void) {
+  if (ghost_t > 0 && ghost_tex) return 0;
+  if (!ghost_done) return 1e9;
+  return (SDL_GetTicks() - ghost_end) / 1000.0;
+}
 
 static void ghost_begin(void) {
   if (ghost_rule >= 0 && rule.rule != ghost_rule && sdl_blend_secs > 0) {
@@ -190,7 +200,12 @@ static void ghost_flow(void) {
   ghost_t = 1 - (now - ghost_tick) / (1000.0 * ghost_len);
   dt = (now - ghost_last) / 1000.0;
   ghost_last = now;
-  if (ghost_t <= 0) { ghost_t = 0; return; }
+  if (ghost_t <= 0) {
+    ghost_t = 0;
+    ghost_end = now;
+    ghost_done = 1;
+    return;
+  }
   if (dt > 0.05) dt = 0.05;
   p = 1 - ghost_t;
   for (i = 0; i < 320 * 200; i++) {

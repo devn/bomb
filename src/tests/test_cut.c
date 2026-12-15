@@ -119,7 +119,7 @@ static void test_rate_cap(void) {
   start(CUT_STRETCH, CUE_BEAT, 0);
   for (t = DT; t < 10; t += DT) {
     int b = beat_at(t, 0.1);
-    if (cut_due(&S, t, b, 0, -1)) {
+    if (cut_due(&S, t, b, 0, -1, 1e9)) {
       assert(t - last >= EPS_GAP);
       last = t;
       n++;
@@ -135,7 +135,7 @@ static void test_fast_tempo_rotates(void) {
   start(CUT_STRETCH, CUE_BEAT, 0);
   for (t = DT; t < 20; t += DT) {
     int b = beat_at(t, 60.0 / 180);
-    if (cut_due(&S, t, b, 0, -1)) {
+    if (cut_due(&S, t, b, 0, -1, 1e9)) {
       int was = S.last_slot;
       int p = cut_pick(&S, 3, -1, rnd);
       assert(p != was && p >= 0 && p < 3);
@@ -152,7 +152,7 @@ static void test_note_strength(void) {
   start(CUT_STRETCH, CUE_NOTE, 0);
   for (t = 0.05; t < 10; t += 0.05, i++) {
     int loud = (i % 20) == 19;
-    if (cut_due(&S, t, 0, loud ? 0.9 : 0.3, -1)) {
+    if (cut_due(&S, t, 0, loud ? 0.9 : 0.3, -1, 1e9)) {
       assert(loud);
       cuts++;
       last_loud = t;
@@ -172,7 +172,7 @@ static void test_note_compressed(void) {
     int accent = (i % 20) == 19;
     double v = accent ? 0.95 : 0.85 + 0.02 * ((rnd() % 2001) / 1000.0 - 1);
     accents += accent;
-    if (cut_due(&S, t, 0, v, -1)) {
+    if (cut_due(&S, t, 0, v, -1, 1e9)) {
       assert(accent);
       cuts++;
     }
@@ -190,7 +190,7 @@ static void test_note_fallback(void) {
     int beat = beat_at(t, 0.5);
     beats += beat;
     since += beat;
-    if (cut_due(&S, t, beat, 0.4, -1)) {
+    if (cut_due(&S, t, beat, 0.4, -1, 1e9)) {
       assert(beat && since == 5);
       since = 0;
       cuts++;
@@ -206,7 +206,7 @@ static void test_beat2(void) {
   start(CUT_STRETCH, CUE_BEAT2, 0);
   for (t = DT; t < 10; t += DT) {
     int b = beat_at(t, 0.5);
-    int d = cut_due(&S, t, b, 0, -1);
+    int d = cut_due(&S, t, b, 0, -1, 1e9);
     if (b) {
       beats++;
       assert(d == ((beats & 1) == 0));
@@ -286,9 +286,28 @@ static void test_adaptive_bar_floor(void) {
     }
     if (cut_update(&S, t, 0.45, 0.45, b, 0, rnd) == CUT_ENTER) enters++;
   }
-  assert(cut_enter_bar(&S) == 0.5 && cut_leave_bar(&S) == 0.4);
+  assert(fabs(cut_enter_bar(&S) - (0.5 + 0.2 * cut_calm(&S))) < 1e-9);
+  assert(cut_leave_bar(&S) == 0.4);
   assert(enters == 0);
   printf("PASS test_adaptive_bar_floor\n");
+}
+
+/* the floor rises with calm: 0.5 energetic .. 0.7 calm, so a relaxed
+   song's modest peaks never start a rotation */
+static void test_bar_floor_calm(void) {
+  double t;
+  fresh(CUT_STRETCH);
+  for (t = DT; t < 60; t += DT) cut_feed(&S, t, 0.55, 0.55, 70, 0.2);
+  assert(cut_calm(&S) > 0.99);
+  assert(fabs(cut_enter_bar(&S) - 0.7) < 1e-9);
+  fresh(CUT_STRETCH);
+  for (t = DT; t < 60; t += DT) cut_feed(&S, t, 0.55, 0.55, 128, 0.7);
+  assert(cut_calm(&S) < 0.01);
+  assert(fabs(cut_enter_bar(&S) - 0.55) < 1e-9);
+  fresh(CUT_STRETCH);        /* a double-timed slow song reads as calm */
+  for (t = DT; t < 60; t += DT) cut_feed(&S, t, 0.55, 0.55, 135, 0.2);
+  assert(fabs(cut_enter_bar(&S) - 0.7) < 1e-9);
+  printf("PASS test_bar_floor_calm\n");
 }
 
 /* a loud song: its own peaks never raise the bar above the fixed 0.7,
@@ -307,7 +326,10 @@ static void test_adaptive_bar_cap(void) {
 static void test_calm_value(void) {
   static const double in[][3] = {           /* bpm, density, calm */
     {70, 0.2, 1}, {128, 0.7, 0}, {100, 0.45, 0.5}, {0, -1, 0.5},
-    {70, 0.7, 0.5}, {0, 0.2, 0.75}, {120, 0.3, 0.5},
+    {70, 0.7, 0.5}, {0, 0.2, 0.75}, {110, 0.3, 0.625},
+    /* aubio double-times slow sparse songs: above 110 bpm with density
+       under 0.45 the tempo counts as half */
+    {120, 0.3, 1}, {135, 0.2, 1}, {135, 0.5, 1.0 / 6}, {135, 0.44, 0.7666667},
   };
   int i;
   double t;
@@ -325,13 +347,17 @@ static void test_calm_value(void) {
 static void test_refresh_cadence(void) {
   double t;
   int beats = 0, last = -1, n = 0, lo = 99, hi = 0, cue = -1, r;
+  double in = 0;
   fresh(CUT_STRETCH);
-  for (t = DT; t < 120; t += DT) {
+  for (t = DT; t < 400; t += DT) {
     int b = beat_at(t, 0.5);
     r = cut_update(&S, t, 0.9, 0.9, b, 0, rnd);
     if (b && last >= 0) beats++;
-    assert(r != CUT_LEAVE);
-    if (r == CUT_ENTER) { last = 0; beats = 0; cue = S.cue; }
+    if (r == CUT_LEAVE) {      /* only the 20-40 s limit ends it */
+      assert(t - in >= 20 - 0.1);
+      last = -1;
+    }
+    if (r == CUT_ENTER) { last = 0; beats = 0; cue = S.cue; in = t; }
     if (r == CUT_REFRESH) {
       assert(beats >= 16 && beats <= 32);
       assert(S.cue != cue);
@@ -342,7 +368,7 @@ static void test_refresh_cadence(void) {
       n++;
     }
   }
-  assert(S.active && n >= 7 && hi > lo);
+  assert(n >= 12 && hi > lo);
   printf("PASS test_refresh_cadence (%d refreshes, %d-%d beats)\n", n, lo, hi);
 }
 
@@ -351,13 +377,14 @@ static void test_refresh_hold(void) {
   double t;
   int refreshes = 0, holds = 0, held = -1, cuts = 0, lo = 99, hi = 0, r;
   fresh(CUT_LIFT);
-  for (t = DT; t < 600; t += DT) {
+  for (t = DT; t < 1800; t += DT) {
     int b = beat_at(t, 0.5);
     r = cut_update(&S, t, 0.9, 0.9, b, 0, rnd);
     if (r == CUT_REFRESH) {
       refreshes++;
       if (cut_holding(&S)) { holds++; held = 0; }
     }
+    if (r == CUT_LEAVE) held = -1;         /* the rotation ran out */
     if (held >= 0 && b && r != CUT_REFRESH) held++;
     if (held >= 0 && !cut_holding(&S)) {
       assert(held >= 4 && held <= 8);
@@ -365,7 +392,7 @@ static void test_refresh_hold(void) {
       if (held > hi) hi = held;
       held = -1;
     }
-    if (cut_due(&S, t, b, b ? 0.99 : 0, -1)) {
+    if (cut_due(&S, t, b, b ? 0.99 : 0, -1, 1e9)) {
       assert(!cut_holding(&S));
       cuts++;
     }
@@ -376,19 +403,18 @@ static void test_refresh_hold(void) {
          holds, refreshes, lo, hi);
 }
 
-/* after LEAVE only a rest: 8 s + 17 s * calm, then it may start again */
+/* after LEAVE only a rest: 20 s + 60 s * calm, then it may start again */
 static double rest_gap(double bpm, double density) {
   double t, left = -1;
   int entered = 0;
   fresh(CUT_STRETCH);
-  for (t = DT; t < 300; t += DT) {
+  for (t = DT; t < 400; t += DT) {
     int b = beat_at(t, 60 / bpm), r;
-    /* high, then a dip from 130 s until it leaves, then high again */
-    double m = t >= 130 && left < 0 ? 0.2 : 0.9;
-    cut_feed(&S, t, m, m, bpm, density);
-    r = cut_update(&S, t, m, m, b, 0, rnd);
+    /* high all along; from 130 s, silence ends the rotation it is in */
+    cut_feed(&S, t, 0.9, 0.9, bpm, density);
+    r = cut_update(&S, t, 0.9, 0.9, b, t >= 130 && left < 0 && S.active, rnd);
     if (r == CUT_ENTER) entered = 1;
-    if (r == CUT_LEAVE) { assert(t > 130); left = t; }
+    if (r == CUT_LEAVE && t >= 130 && left < 0) left = t;
     else if (r == CUT_ENTER && left >= 0) return t - left;
   }
   assert(entered);
@@ -397,9 +423,9 @@ static double rest_gap(double bpm, double density) {
 
 static void test_rest_after_leave(void) {
   double g = rest_gap(128, 0.7);
-  assert(g >= 8 && g < 8 + 3);
+  assert(g >= 20 && g < 20 + 3);
   g = rest_gap(70, 0.2);
-  assert(g >= 25 && g < 25 + 5);
+  assert(g >= 80 && g < 80 + 5);
   printf("PASS test_rest_after_leave\n");
 }
 
@@ -414,7 +440,7 @@ static void test_calm_gap(void) {
   song = S.song;
   activate(CUE_BEAT, t);
   for (t += DT; t < 150; t += DT) {
-    if (cut_due(&S, t, beat_at(t, 0.25), 0, -1)) {
+    if (cut_due(&S, t, beat_at(t, 0.25), 0, -1, 1e9)) {
       assert(t - last >= 1.0 / 3 + 1.0 - 1e-4);
       last = t;
       n++;
@@ -430,15 +456,65 @@ static void test_calm_gap(void) {
     cues[S.cue]++;
   }
   assert(cues[CUE_BEAT] == 0 && cues[CUE_BEAT2] > 0 && cues[CUE_NOTE] > 0);
-  /* busy music still gets every-beat cuts */
+  /* busy music no longer gets every-beat cuts either */
   for (i = 0; i < 200; i++) {
     fresh(CUT_STRETCH);
     for (t = 0; t < 3; t += DT)
       if (cut_update(&S, t, 0.95, 0.95, 0, 0, rnd) == CUT_ENTER) break;
     cues[S.cue]++;
   }
-  assert(cues[CUE_BEAT] > 0);
+  assert(cues[CUE_BEAT] == 0 && cues[CUE_BEAT2] > 0);   /* never every beat */
   printf("PASS test_calm_gap (%d cuts in 20 s)\n", n);
+}
+
+/* no melt running, and the screen clear of one for 1.5 s + 2.5 s * calm,
+   before a cut is due */
+static void test_melt_settle(void) {
+  double t, calms[2] = {0, 1};
+  int i, j, n;
+  for (i = 0; i < 2; i++) {
+    double need = 1.5 + 2.5 * calms[i], first = -1;
+    fresh(CUT_STRETCH);
+    for (t = DT; t < 60; t += DT)
+      cut_feed(&S, t, 0.9, 0.9, i ? 70 : 128, i ? 0.2 : 0.7);
+    assert(fabs(cut_calm(&S) - calms[i]) < 1e-6);
+    for (j = 0; j < 2; j++) {        /* clear 0 (melting) .. just short */
+      activate(CUE_BEAT2, t);
+      S.last_cut = t - 100;
+      for (n = 0; n < 400; n++) {
+        double clear = j ? need - 0.01 : 0;
+        assert(!cut_due(&S, t + n * 0.25, 1, 0, -1, clear));
+      }
+    }
+    activate(CUE_BEAT2, t);
+    S.last_cut = t - 100;
+    for (n = 0; n < 40 && first < 0; n++)     /* clear at last */
+      if (cut_due(&S, t + n * 0.25, 1, 0, -1, need + 0.01)) first = n;
+    assert(first >= 0 && first <= 1);
+  }
+  printf("PASS test_melt_settle\n");
+}
+
+/* a rotation ends 20-40 s after it began even if the music stays
+   intense, and the rest follows */
+static void test_rotation_max(void) {
+  double t, in = -1, lo = 1e9, hi = 0;
+  int leaves = 0, r;
+  fresh(CUT_STRETCH);
+  for (t = DT; t < 900; t += DT) {
+    cut_feed(&S, t, 0.95, 0.95, 128, 0.7);
+    r = cut_update(&S, t, 0.95, 0.95, beat_at(t, 0.5), 0, rnd);
+    if (r == CUT_ENTER) in = t;
+    if (r == CUT_LEAVE) {
+      assert(in >= 0 && !S.active);
+      if (t - in < lo) lo = t - in;
+      if (t - in > hi) hi = t - in;
+      leaves++;
+    }
+    if (r == CUT_REFRESH) assert(S.active);   /* refreshes still work */
+  }
+  assert(leaves >= 10 && lo >= 20 - 0.1 && hi <= 40 + 0.1 && hi > lo + 3);
+  printf("PASS test_rotation_max (%d rotations, %.1f-%.1f s)\n", leaves, lo, hi);
 }
 
 /* every ^F status fits its line: all cues, kinds, holding or not, many
@@ -493,6 +569,9 @@ int main(void) {
   test_adaptive_bar_cap();
   test_calm_value();
   test_calm_gap();
+  test_bar_floor_calm();
+  test_melt_settle();
+  test_rotation_max();
   test_status_fits();
   return 0;
 }

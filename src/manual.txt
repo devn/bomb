@@ -592,22 +592,25 @@ views that keep running, hidden, the
 view on screen and others it picks
 (liked looks among them, never
 disliked ones).  Each cut melts like
-any view change, on the beat, every
-other beat or on notes that stand
-out (or a beat when none has for a
-while), at most 3 a second, never to
-the same view twice in a row.  Each
-view keeps its own palette, settings
-and warp.
+any view change, every other beat or
+on notes that stand out (or a beat
+when none has for a while), never to
+the same view twice in a row.  A cut
+waits until the last melt has
+finished and the new view has played
+clean for 1.5 seconds (up to 4 in
+calm songs).  Each view keeps its
+own palette, settings and warp.
 
 It runs while the music stays
-intense.  Every 16 to 32 beats it
+intense, but never longer than 20 to
+40 seconds.  Every 16 to 32 beats it
 refreshes: new views join the one on
 screen, the cue changes, and half
 the time that view holds for 4 to 8
 beats before the cuts resume.  When
 it ends, the view on screen stays,
-and the next waits at least 8
+and the next waits at least 20
 seconds.
 Intense means one of two measures,
 picked at random for each rotation:
@@ -616,17 +619,20 @@ seconds) or stretch (louder and
 busier than the last minute).  It
 starts after 4 beats in the song's
 own top 15% (of the last 2 minutes,
-kept between 0.5 and 0.7; 0.7 for
-the first 20 seconds), and ends after
+kept between 0.5 and 0.7, the lower
+limit rising to 0.7 in calm songs;
+0.7 for the first 20 seconds), and
+ends after
 4 beats 0.15 below that, or in
 silence.
 
 Calm songs (slow, under 120 bpm, and
 sparse) cut less often and slower:
-up to 25 seconds between rotations,
+up to 80 seconds between rotations,
 up to a second more between cuts,
-never on every beat when calm, and
-cuts melt up to twice as long.
+and cuts melt up to twice as long.
+A sparse song that reads over 110 bpm
+counts as half that tempo.
 
 While it runs, auto mode's own
 changes wait, and so do its camera

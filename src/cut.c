@@ -13,12 +13,19 @@ const char *cut_cue_names[4] = { "beat", "beat2", "note", "phrase" };
 #define LEAVE_LEVEL 0.5
 #define SONG_MIN 20             /* seconds before the song's own bars */
 #define SONG_TOP 0.85           /* enter at the song's top 15% ... */
-#define ENTER_MIN 0.5           /* ... but never below this, and never */
+#define ENTER_MIN 0.5           /* ... but never below this (more when calm, */
+#define ENTER_MIN_CALM 0.2      /* up to 0.7), and never */
 #define ENTER_MAX ENTER_LEVEL   /* above the fixed bar: peaks only lower it */
 #define LEAVE_BELOW 0.15        /* leave this far below the enter bar */
 #define LEAVE_MIN 0.4
 #define BAR_EPS 1e-9            /* a steady measure sits on its own bar */
+#define DOUBLE_BPM 110          /* faster than this and sparser than this */
+#define DOUBLE_DENS 0.45        /* reads as a double-time: half the tempo */
 #define CALM_GAP 1.0            /* calm music: this much more between cuts */
+#define SETTLE_SECS 1.5         /* a melt over, the new view plays this long */
+#define SETTLE_CALM 2.5         /* (and this much more in calm music) */
+#define ROT_MIN_SECS 20         /* a rotation ends 20-40 s after it began */
+#define ROT_MAX_SECS 40
 #define HOLD_BEATS 4
 #define HOLD_SECS 2.0           /* stands in for 4 beats when none arrive */
 #define REFRESH_MIN 16          /* fresh views and cue every 16-32 beats */
@@ -61,6 +68,15 @@ static double clamp01(double x) {
 static void song_judge(cut_song_t *g) {
   double v[CUT_HIST], bpm = 0, dens = 0, tempo_c, dens_c;
   int i, k, nb = 0, nd = 0;
+  for (i = 0; i < g->n; i++) {
+    if (g->bpm[i] > 0) { bpm += g->bpm[i]; nb++; }
+    if (g->density[i] >= 0) { dens += g->density[i]; nd++; }
+  }
+  /* slow (80 bpm or less) and sparse (density 0.3 or less) are calm;
+     120 bpm and 0.6 are busy; what isn't known counts half */
+  tempo_c = nb ? clamp01((120 - bpm / nb) / 40) : 0.5;
+  dens_c = nd ? clamp01((0.6 - dens / nd) / 0.3) : 0.5;
+  g->calm = (tempo_c + dens_c) / 2;
   for (k = 0; k < 2; k++) {
     const double *h = k == CUT_LIFT ? g->lift : g->stretch;
     if (g->n < SONG_MIN) {
@@ -71,20 +87,12 @@ static void song_judge(cut_song_t *g) {
     memcpy(v, h, g->n * sizeof v[0]);
     qsort(v, g->n, sizeof v[0], cmp_double);
     g->enter[k] = v[(int) ceil(SONG_TOP * g->n) - 1];     /* nearest rank */
-    if (g->enter[k] < ENTER_MIN) g->enter[k] = ENTER_MIN;
+    if (g->enter[k] < ENTER_MIN + ENTER_MIN_CALM * g->calm)
+      g->enter[k] = ENTER_MIN + ENTER_MIN_CALM * g->calm;
     if (g->enter[k] > ENTER_MAX) g->enter[k] = ENTER_MAX;
     g->leave[k] = g->enter[k] - LEAVE_BELOW;
     if (g->leave[k] < LEAVE_MIN) g->leave[k] = LEAVE_MIN;
   }
-  for (i = 0; i < g->n; i++) {
-    if (g->bpm[i] > 0) { bpm += g->bpm[i]; nb++; }
-    if (g->density[i] >= 0) { dens += g->density[i]; nd++; }
-  }
-  /* slow (80 bpm or less) and sparse (density 0.3 or less) are calm;
-     120 bpm and 0.6 are busy; what isn't known counts half */
-  tempo_c = nb ? clamp01((120 - bpm / nb) / 40) : 0.5;
-  dens_c = nd ? clamp01((0.6 - dens / nd) / 0.3) : 0.5;
-  g->calm = (tempo_c + dens_c) / 2;
 }
 
 void cut_feed(cut_state_t *s, double t, double lift, double stretch,
@@ -98,6 +106,8 @@ void cut_feed(cut_state_t *s, double t, double lift, double stretch,
   g->sum_lift += lift;
   g->sum_stretch += stretch;
   g->sum_n++;
+  if (bpm > DOUBLE_BPM && density >= 0 && density < DOUBLE_DENS)
+    bpm /= 2;           /* aubio double-times a slow sparse song */
   if (bpm > 0) { g->sum_bpm += bpm; g->bpm_n++; }
   if (density >= 0) { g->sum_density += density; g->density_n++; }
   if (t - g->sec_t >= 1.0) {             /* keep the second's means */
@@ -137,10 +147,11 @@ double cut_gap(const cut_state_t *s) {
   return MIN_GAP + CALM_GAP * cut_calm(s);
 }
 
-/* a cue other than not (-1: any); calm music never cuts every beat */
+/* a cue other than not (-1: any); never CUE_BEAT, a cut every beat is
+   too busy */
 static int pick_cue(const cut_state_t *s, int not, int (*rnd)(void)) {
   int n = cut_phrases_ready ? 4 : 3;
-  int lo = cut_calm(s) > 0.5 ? CUE_BEAT2 : CUE_BEAT, k = n - lo, c;
+  int lo = CUE_BEAT2, k = n - lo, c;
   if (not >= lo && not < n && k > 1) {
     c = lo + (rnd() & 0xffff) % (k - 1);
     if (c >= not) c++;
@@ -180,6 +191,9 @@ int cut_update(cut_state_t *s, double t, double lift, double stretch,
     if (s->beats_held >= HOLD_BEATS ||
         (no_beat && s->since >= 0 && t - s->since >= HOLD_SECS)) {
       s->active = 1;
+      s->enter_t = t;
+      s->max_secs = ROT_MIN_SECS +
+                    ((rnd() >> 4) & 0xffff) % (ROT_MAX_SECS - ROT_MIN_SECS + 1);
       s->cue = pick_cue(s, -1, rnd);
       next_refresh(s, t, rnd);
       s->hold = 0;
@@ -211,6 +225,7 @@ int cut_update(cut_state_t *s, double t, double lift, double stretch,
   if (beat) s->beats_low = m < leave ? s->beats_low + 1 : 0;
 
   if (silent || s->beats_low >= HOLD_BEATS ||
+      (s->max_secs > 0 && t - s->enter_t >= s->max_secs) ||
       (no_beat && s->low_since >= 0 && t - s->low_since >= HOLD_SECS)) {
     s->active = 0;
     s->hold = 0;
@@ -240,7 +255,8 @@ int cut_update(cut_state_t *s, double t, double lift, double stretch,
   return CUT_NONE;
 }
 
-int cut_due(cut_state_t *s, double t, int beat, double note_vel, int phrase_slot) {
+int cut_due(cut_state_t *s, double t, int beat, double note_vel, int phrase_slot,
+            double clear_secs) {
   int want = 0;
 
   if (!s->active || s->hold > 0) return 0;
@@ -277,6 +293,7 @@ int cut_due(cut_state_t *s, double t, int beat, double note_vel, int phrase_slot
     break;
   }
   if (!want || t - s->last_cut < cut_gap(s)) return 0;
+  if (clear_secs < SETTLE_SECS + SETTLE_CALM * cut_calm(s)) return 0;
   s->last_cut = t;
   s->beats_no_cut = 0;
   return 1;
