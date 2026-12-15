@@ -492,6 +492,10 @@ static void glyph_auto(Uint32 now) {
     auto_word_on = 0;
     word_due = now + between(30000, 90000);
   }
+  if (rot_active) {                     /* after a rotation, a while yet */
+    if ((Sint32) (cam_due - (now + 10000)) < 0) cam_due = now + 10000;
+    if ((Sint32) (word_due - (now + 10000)) < 0) word_due = now + 10000;
+  }
   if (!auto_mode || camera_active || word_active || rot_active) return;
 
   if (glyph_auto_camera && !auto_cam_dead && now >= cam_due &&

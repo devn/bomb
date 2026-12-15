@@ -2550,13 +2550,28 @@ static int rot_find(int view) {
    starts a rotation when the music turns intense, ends it as it calms
    or goes silent, and cuts on its cue.  Auto mode turning off (a key)
    or the view lock ends it, and so does any other change of view */
+static void rot_auto_step(void);
 void rot_auto_frame(void) {
+  static int was = 0;
+  rot_auto_step();
+  /* a rotation ended (calm, silence, a drop to one view, another view
+     change) with auto mode still on: the view on screen stays a while,
+     as after any change, rather than auto's held-off change landing at
+     once.  A rug_image flip from before the rotation is forgotten */
+  if (was && !rot_active && auto_mode) {
+    if (timer < 300) timer = 300;
+    pop_back = 0;
+  }
+  was = rot_active;
+}
+
+static void rot_auto_step(void) {
   double t = rot_clock();
   const analysis_t *a = analysis_get();
   int beat = grid_beat_count != rot_last_beats, r, k, cut = 0;
   int on = auto_mode && self_play_enabled && !rule_lock;
-  rot_last_beats = grid_beat_count;
   if (!on) {
+    rot_last_beats = grid_beat_count;
     if (rot_cut_on) {
       if (rot_active) rot_end();
       cut_reset(&rot_cut_st, breed_rnd);
@@ -2570,6 +2585,11 @@ void rot_auto_frame(void) {
   if (rot_active && rule.rule != rot_view) rot_end();  /* change_rules converts */
   if (rot_cut_st.active && !rot_active)        /* it ended some other way */
     cut_reset(&rot_cut_st, breed_rnd);
+  /* the view changed earlier this frame (self_play, a section, F8, ...):
+     its boards are still in the old view's layout until change_rules,
+     so a start waits for the next frame, which still sees this beat */
+  if (!rot_active && rule.rule != old_rule) return;
+  rot_last_beats = grid_beat_count;
   r = cut_update(&rot_cut_st, t, a->intensity, a->stretch, beat,
                  a->level < 1e-3, breed_rnd);
   if (r == CUT_ENTER) {
