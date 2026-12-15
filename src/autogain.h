@@ -12,20 +12,29 @@
 #define AG_SLOW_SECS 15.0       /* the level follower's time constant */
 #define AG_FAST_SECS 3.0        /* ... while the level rises quickly */
 #define AG_RISE_DB 10.0         /* "quickly": this far above the follower */
-#define AG_SILENCE_DB -70.0     /* below this raw level nothing is followed */
+#define AG_SILENCE_DB -60.0     /* below this raw level nothing is followed
+                                   (the analysis' own rest line) ... */
+#define AG_RESUME_DB -57.0      /* ... until the level is back above this */
+#define AG_SLEW_DBPS 60.0       /* the applied gain moves this fast at most */
+#define AG_RESEED_SECS 1.0      /* a hold this long: follow the next level afresh */
 
 typedef struct {
   int off;                /* 1: pass the input through untouched */
   int started;            /* the follower has a level */
   double follower;        /* the input's RMS level, dBFS, slowly followed */
-  double gain_db;         /* the correction held now, dB */
+  double gain_db;         /* the correction wanted now, dB (held in silence) */
+  double applied;         /* the correction in use, dB: slewed toward it */
+  int held;               /* in a hold: below AG_SILENCE_DB, not resumed */
+  double held_secs;       /* how long this hold has lasted */
 } autogain_t;
 
 void autogain_init(autogain_t *g);
 /* corrects n samples (in and out may be the same array); returns the gain
-   applied in dB.  Below AG_SILENCE_DB the state is held and the gain
-   applied is never above 0, so silence is never lifted into view. */
+   applied in dB.  In a hold (see AG_SILENCE_DB) the state is kept and the
+   gain aimed at is never above 0, so silence and noise floors are never
+   lifted into view; the gain applied moves toward its aim at most
+   AG_SLEW_DBPS. */
 double autogain_block(autogain_t *g, const short *in, int n, short *out);
-double autogain_db(const autogain_t *g);   /* the correction held, dB */
+double autogain_db(const autogain_t *g);   /* the correction applied, dB */
 
 #endif
