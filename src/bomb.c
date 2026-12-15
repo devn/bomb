@@ -2706,7 +2706,7 @@ void bomb_cut_label(char *buf, int n, int vote) {
   const char *kind = cut_kind_names[rot_cut_st.kind & 1];
   if (rot_active && vote)
     snprintf(buf, n, "%s/%s", kind, cut_cue_names[rot_cut_st.cue & 3]);
-  else if (rot_active || (!vote && rot_cut_on))
+  else if (rot_active || (!vote && (rot_cut_on || !cut_enabled)))
     cut_status(buf, n, &rot_cut_st, rot_active, rot_n, rot_ms,
                rot_cut_st.cool_until - rot_clock());
   else if (n > 0)
