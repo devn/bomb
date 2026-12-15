@@ -168,6 +168,44 @@ static void test_note_strength(void) {
   printf("PASS test_note_strength\n");
 }
 
+/* aubio's compressed velocities: a steady stream of 0.85 +- 0.02 with an
+   accent at 0.95 every 2 s cuts on the accents only */
+static void test_note_compressed(void) {
+  double t;
+  int cuts = 0, accents = 0, i = 0;
+  start(CUT_STRETCH, CUE_NOTE, 0);
+  for (t = 0.1; t < 20; t += 0.1, i++) {
+    int accent = (i % 20) == 19;
+    double v = accent ? 0.95 : 0.85 + 0.02 * ((rnd() % 2001) / 1000.0 - 1);
+    accents += accent;
+    if (cut_due(&S, t, 0, v, -1)) {
+      assert(accent);
+      cuts++;
+    }
+  }
+  assert(cuts >= accents - 1);
+  printf("PASS test_note_compressed\n");
+}
+
+/* no note stands out: the beat keeps the cuts coming, every 5th beat */
+static void test_note_fallback(void) {
+  double t;
+  int cuts = 0, beats = 0, since = 0;
+  start(CUT_STRETCH, CUE_NOTE, 0);
+  for (t = DT; t < 20; t += DT) {
+    int beat = beat_at(t, 0.5);
+    beats += beat;
+    since += beat;
+    if (cut_due(&S, t, beat, 0.4, -1)) {
+      assert(beat && since == 5);
+      since = 0;
+      cuts++;
+    }
+  }
+  assert(cuts >= beats / 5 - 1);
+  printf("PASS test_note_fallback\n");
+}
+
 static void test_beat2(void) {
   double t;
   int beats = 0, cuts = 0;
@@ -224,6 +262,8 @@ int main(void) {
   test_rate_cap();
   test_fast_tempo_rotates();
   test_note_strength();
+  test_note_compressed();
+  test_note_fallback();
   test_beat2();
   test_pick_two();
   test_phrase_pick();

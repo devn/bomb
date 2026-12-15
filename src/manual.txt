@@ -593,10 +593,11 @@ view on screen and others it picks
 (liked looks among them, never
 disliked ones).  Cuts are hard, with
 no melt, on the beat, every other
-beat or on strong notes, at most 3 a
-second, never to the same view twice
-in a row.  Each view keeps its own
-palette, settings and warp.
+beat or on notes that stand out (or
+a beat when none has for a while), at
+most 3 a second, never to the same
+view twice in a row.  Each view keeps
+its own palette, settings and warp.
 
 Intense means one of two measures,
 picked at random for each rotation:
@@ -608,8 +609,9 @@ starts after 4 beats above 0.7 and
 ends after 4 beats below 0.5, in
 silence, or (lift) after 16 beats.
 While it runs, auto mode's own
-changes wait; the camera and words
-carry on.
+changes wait, and so do its camera
+and words (they switch the view).  It
+doesn't start while one is showing.
 
 Any key (auto mode off), the mode
 lock (L) or F8 ends it, and the view

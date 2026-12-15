@@ -2573,8 +2573,16 @@ void rot_auto_frame(void) {
   r = cut_update(&rot_cut_st, t, a->intensity, a->stretch, beat,
                  a->level < 1e-3, breed_rnd);
   if (r == CUT_ENTER) {
+    extern int camera_active, word_active;
     look_t l[ROT_MAX];
+    const char *cue = test_env("CUT_CUE");
     rot_disliked = -1;
+    if (camera_active || word_active) {   /* they show in rug_image, which */
+      cut_reset(&rot_cut_st, breed_rnd);  /* would end it: wait for them */
+      return;
+    }
+    for (k = 0; cue && k < 4; k++)        /* headless checks: force a cue */
+      if (!strcmp(cue, cut_cue_names[k])) rot_cut_st.cue = k;
     /* at least two views that keep running: one the screen can't run
        hidden leaves at the first cut */
     if (rot_start(l, rot_pick_looks(l)) < 3 - underneath_ok(rule.rule)) {

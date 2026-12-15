@@ -13,6 +13,9 @@ typedef struct {
   double since, low_since, last_cut, last_beat_t, recent_vel;
   int last_slot, n_slots;
   double last_note_t;       /* when recent_vel was last updated */
+  double recent_dev;        /* the recent notes' spread (mean |vel - mean|) */
+  int notes_seen;           /* notes since the rotation started */
+  int beats_no_cut;         /* beats since the last cut */
 } cut_state_t;
 
 /* set to 1 once phrase listening exists; until then ENTER never picks

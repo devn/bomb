@@ -12,8 +12,10 @@ int cut_phrases_ready = 0;
 #define LIFT_MAX_BEATS 16
 #define MIN_GAP (1.0 / 3.0 - 1e-6)    /* at most 3 cuts a second */
 #define NOTE_MIN 0.6
-#define NOTE_RATIO 1.5
+#define NOTE_DEV_K 0.5          /* strong: this many spreads above the mean */
+#define NOTE_DEV_MIN 0.06       /* so a steady stream doesn't fire on noise */
 #define NOTE_MEAN_SECS 2.0
+#define NOTE_FALLBACK_BEATS 4   /* no strong note this long: cut on a beat */
 
 void cut_reset(cut_state_t *s, int (*rnd)(void)) {
   memset(s, 0, sizeof *s);
@@ -48,7 +50,9 @@ int cut_update(cut_state_t *s, double t, double lift, double stretch,
       s->since = t;
       s->low_since = -1;
       s->last_cut = t;
-      s->recent_vel = 0;
+      s->recent_vel = s->recent_dev = 0;
+      s->notes_seen = 0;
+      s->beats_no_cut = 0;
       s->last_note_t = -1e9;
       s->last_slot = 0;       /* slot 0 is the view on screen */
       return CUT_ENTER;
@@ -81,25 +85,40 @@ int cut_due(cut_state_t *s, double t, int beat, double note_vel, int phrase_slot
 
   if (!s->active) return 0;
   if (beat) s->beat_no++;
+  if (beat) s->beats_no_cut++;
   switch (s->cue) {
   case CUE_BEAT: want = beat; break;
   case CUE_BEAT2: want = beat && (s->beat_no & 1) == 0; break;
   case CUE_PHRASE: want = phrase_slot >= 0; break;
   case CUE_NOTE:
     if (note_vel > 0) {
-      double bar = NOTE_RATIO * s->recent_vel;
+      /* against the recent notes' mean and spread: aubio's velocities
+         are compressed (most notes 0.8-0.9), so a ratio can't work */
       double dt = t - s->last_note_t;
       double a = dt > 1e6 ? 1 : 1 - exp(-dt / NOTE_MEAN_SECS);
+      /* the first few: a plain average, so one odd note doesn't set it */
+      if (++s->notes_seen > 1 && a < 1.0 / s->notes_seen) a = 1.0 / s->notes_seen;
+      double dev = s->recent_dev < NOTE_DEV_MIN ? NOTE_DEV_MIN : s->recent_dev;
+      double bar = s->recent_vel + NOTE_DEV_K * dev;
       if (bar < NOTE_MIN) bar = NOTE_MIN;
       want = note_vel >= bar;
-      if (dt > 1e6) s->recent_vel = note_vel;
-      else s->recent_vel += a * (note_vel - s->recent_vel);
+      if (dt > 1e6) {
+        s->recent_vel = note_vel;
+        s->recent_dev = 0;
+      } else {
+        s->recent_dev += a * (fabs(note_vel - s->recent_vel) - s->recent_dev);
+        s->recent_vel += a * (note_vel - s->recent_vel);
+      }
       s->last_note_t = t;
     }
+    /* aubio hears only a note or two a second in busy music: if none
+       stands out for a while, the beat keeps the cuts coming */
+    if (beat && s->beats_no_cut > NOTE_FALLBACK_BEATS) want = 1;
     break;
   }
   if (!want || t - s->last_cut < MIN_GAP) return 0;
   s->last_cut = t;
+  s->beats_no_cut = 0;
   return 1;
 }
 

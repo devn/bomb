@@ -415,8 +415,9 @@ static void camera_process(const unsigned char *g) {
    for 10-20 s, at a section change if one comes within 30 s; a word shows
    every 30-90 s for 3-6 s, on a beat.  Both are pressed into the picture
    like a typed word, with no on-screen text.  Whatever the performer
-   starts (^W, Tab) is theirs: auto mode never starts over it or ends it. */
-extern int auto_mode;
+   starts (^W, Tab) is theirs: auto mode never starts over it or ends it.
+   Neither starts during a cut rotation: showing switches the view. */
+extern int auto_mode, rot_active;
 extern int bomb_section_count;              /* bomb.c: sections so far */
 int glyph_auto_camera = 1, glyph_auto_words = 1;   /* -noautocam, -noautowords */
 const char *glyph_words_path = 0;           /* -words FILE; 0 = the dictionary */
@@ -491,7 +492,7 @@ static void glyph_auto(Uint32 now) {
     auto_word_on = 0;
     word_due = now + between(30000, 90000);
   }
-  if (!auto_mode || camera_active || word_active) return;
+  if (!auto_mode || camera_active || word_active || rot_active) return;
 
   if (glyph_auto_camera && !auto_cam_dead && now >= cam_due &&
       (section || now >= cam_due + 30000 * glyph_auto_scale)) {
