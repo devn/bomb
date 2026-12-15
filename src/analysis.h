@@ -32,5 +32,6 @@ int analysis_has_aubio(void);
 
 /* n log-spaced bands, 40 Hz .. 11 kHz, 0..1 (for drawing the sound) */
 void analysis_spectrum(float *out, int n);
+void analysis_spectrum_db(float *out, int n);   /* the same bands in dB */
 
 #endif

@@ -23,9 +23,11 @@ static int style = SC_OFF;
 #define NWAVE 512
 #define NBAND 64
 static float wave[NWAVE], band[NBAND], held[NBAND];
-/* the ring: each band against its own recent level, so the quiet highs
-   move as much as the bass (music's spectrum falls off toward the top) */
-static float band_avg[NBAND], band_top[NBAND], ring_lvl[NBAND];
+/* the ring: each band in dB against its own recent level and spread, so
+   the highs (often 25 dB below the bass) move as much as the bass does */
+static float ring_db[NBAND], ring_held[NBAND], ring_mean[NBAND],
+             ring_dev[NBAND], ring_lvl[NBAND];
+static int ring_started = 0;
 static float raw[NWAVE * 8];            /* ~93 ms of sound */
 static float down[NWAVE * 2];           /* averaged down by 4 */
 static float idx_acc = 0;
@@ -163,20 +165,22 @@ void scope_draw(unsigned char *buf, int stride, int heard) {
     analysis_spectrum(band, NBAND);
     for (i = 0; i < NBAND; i++)      /* jump up, fall back gently */
       held[i] = band[i] > held[i] ? band[i] : held[i] * 0.88f + band[i] * 0.12f;
-    if (style == SC_RING)
+    if (style == SC_RING) {
+      int quiet = analysis_get()->level < 1e-3;
+      analysis_spectrum_db(ring_db, NBAND);
       for (i = 0; i < NBAND; i++) {
-        float lo, v;
-        band_avg[i] += 0.01f * (held[i] - band_avg[i]);      /* ~2 s */
-        band_top[i] = held[i] > band_top[i] ? held[i]
-                    : band_top[i] - 0.003f * (band_top[i] - band_avg[i]);
-        lo = band_avg[i] * 0.8f;
-        v = band_top[i] - lo > 0.04f ? (held[i] - lo) / (band_top[i] - lo) : 0;
-        if (v < 0) v = 0;
-        if (v > 1) v = 1;
-        /* mostly its own scale, some of the true level, so silence and
-           a band that never sounds stay short */
-        ring_lvl[i] = 0.7f * v * (held[i] > 0.05f) + 0.3f * held[i];
+        float x, d;
+        if (!ring_started) { ring_mean[i] = ring_db[i]; ring_dev[i] = 6; }
+        ring_held[i] = ring_db[i] > ring_held[i] ? ring_db[i]
+                     : ring_held[i] - 0.6f;               /* falls ~36 dB/s */
+        ring_mean[i] += 0.01f * (ring_db[i] - ring_mean[i]);   /* ~2 s */
+        ring_dev[i] += 0.01f * (fabsf(ring_db[i] - ring_mean[i]) - ring_dev[i]);
+        d = ring_dev[i] < 3 ? 3 : ring_dev[i];
+        x = 0.05f + (ring_held[i] - ring_mean[i]) / (2.5f * d);
+        ring_lvl[i] = quiet || x < 0 ? 0 : x > 1 ? 1 : x;
       }
+      ring_started = 1;
+    }
   }
   switch (style) {
   case SC_LINE: {
