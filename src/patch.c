@@ -190,12 +190,16 @@ static const char *builtin_bands =
   "mid cycle 1.0 lin 0\n"
   "high pen 1.0 lin 0\n";
 
+/* as approved in the tuning sessions: motion follows the tempo, a soft
+   flash on each beat, drum hits splash, loudness lifts the colour */
 static const char *builtin_listen =
-  "intensity  speed   0.5 sq  3\n"
-  "intensity  bright  0.6 lin 2\n"
-  "intensity  sat     0.5 lin 2\n"
+  "tempo      speed   0.5 lin 4\n"
+  "intensity  bright  0.4 lin 2\n"
+  "intensity  sat     0.3 lin 2\n"
   "brightness tint    1.0 lin 3\n"
   "density    texture 0.3 lin 2\n"
+  "beat       flash   0.5\n"
+  "onset      splash  0.8\n"
   "note       splash  0.6 min=0.4\n"
   "note       imprint 0.8 min=0.75\n"
   "section    imprint 1.0\n"
