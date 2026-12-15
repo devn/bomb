@@ -40,6 +40,16 @@ typedef struct {
   cut_song_t song;          /* kept by cut_reset */
 } cut_state_t;
 
+/* the ^F status line holds this many characters (320 px of 6 px cells,
+   from x 2) */
+#define CUT_STATUS_MAX 53
+extern const char *cut_kind_names[2], *cut_cue_names[4];
+/* the ^F status: while rotating "cutting: beat2 (lift) 3 views 0.7ms
+   calm 0.6" or "holding: ...", else "cut: lift armed in 12s, calm 0.6"
+   (rest_left > 0) or "cut: lift armed, calm 0.6" */
+void cut_status(char *buf, int n, const cut_state_t *s, int rotating,
+                int views, double ms, double rest_left);
+
 /* set to 1 once phrase listening exists; until then ENTER never picks
    CUE_PHRASE */
 extern int cut_phrases_ready;

@@ -1,10 +1,13 @@
 /* cut.c: decisions for the cut rotation (see cut.h) */
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "cut.h"
 
 int cut_phrases_ready = 0;
+const char *cut_kind_names[2] = { "lift", "stretch" };
+const char *cut_cue_names[4] = { "beat", "beat2", "note", "phrase" };
 
 #define ENTER_LEVEL 0.7         /* the bars until the song is known */
 #define LEAVE_LEVEL 0.5
@@ -292,4 +295,21 @@ int cut_pick(cut_state_t *s, int n, int phrase_slot, int (*rnd)(void)) {
     if (pick >= s->last_slot) pick++;
   }
   return s->last_slot = pick;
+}
+
+void cut_status(char *buf, int n, const cut_state_t *s, int rotating,
+                int views, double ms, double rest_left) {
+  const char *kind = cut_kind_names[s->kind & 1];
+  if (ms > 99.9) ms = 99.9;             /* keep it on the line */
+  if (views > 9) views = 9;
+  if (rest_left > 99) rest_left = 99;
+  if (rotating)
+    snprintf(buf, n, "%s: %s (%s) %d views %.1fms calm %.1f",
+             cut_holding(s) ? "holding" : "cutting",
+             cut_cue_names[s->cue & 3], kind, views, ms, cut_calm(s));
+  else if (rest_left > 0)
+    snprintf(buf, n, "cut: %s armed in %.0fs, calm %.1f", kind, rest_left,
+             cut_calm(s));
+  else
+    snprintf(buf, n, "cut: %s armed, calm %.1f", kind, cut_calm(s));
 }

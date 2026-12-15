@@ -640,11 +640,10 @@ the look on screen half a second
 before, and a down vote also takes
 that view out of the rotation.
 Control-F's fifth line shows
-"cutting on beat (lift), 3 views,
-2.4ms, calm 0.6" ("holding, then
-beat ..." in a hold) or "cut:
-stretch armed, calm 0.6" (calm: 0
-busy, 1 slow and sparse).
+"cutting: beat (lift) 3 views 2.4ms
+calm 0.6" ("holding: ..." in a hold)
+or "cut: stretch armed, calm 0.6"
+(calm: 0 busy, 1 slow and sparse).
 
 
 

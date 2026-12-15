@@ -2473,8 +2473,6 @@ static int rot_cut_on = 0;      /* auto mode, view unlocked, last frame */
 static int rot_last_beats = 0;
 static double rot_note_vel = 0; /* this frame's strongest note */
 static int rot_disliked = -1;   /* a view a vote wants out */
-static const char *cut_kind_names[] = { "lift", "stretch" };
-static const char *cut_cue_names[] = { "beat", "beat2", "note", "phrase" };
 
 /* before the sound frame clears them: this frame's notes */
 void rot_notes(void) {
@@ -2676,25 +2674,16 @@ static void rot_auto_step(void) {
   }
 }
 
-/* the rotation, for the ^F line ("cutting on beat (lift), 3 views,
-   2.4ms, calm 0.6", "holding, then ...", or "cut: lift armed, calm
-   0.6") or for a vote ("lift/beat"); "" when
-   neither */
+/* the rotation, for the ^F line (cut_status: "cutting: beat (lift)
+   3 views 2.4ms calm 0.6", "holding: ...", "cut: lift armed, calm 0.6")
+   or for a vote ("lift/beat"); "" when neither */
 void bomb_cut_label(char *buf, int n, int vote) {
   const char *kind = cut_kind_names[rot_cut_st.kind & 1];
   if (rot_active && vote)
     snprintf(buf, n, "%s/%s", kind, cut_cue_names[rot_cut_st.cue & 3]);
-  else if (rot_active)
-    snprintf(buf, n, "%s %s (%s), %d views, %.1fms, calm %.1f",
-             cut_holding(&rot_cut_st) ? "holding, then" : "cutting on",
-             cut_cue_names[rot_cut_st.cue & 3], kind, rot_n, rot_ms,
-             cut_calm(&rot_cut_st));
-  else if (!vote && rot_cut_on && rot_clock() < rot_cut_st.cool_until)
-    snprintf(buf, n, "cut: %s armed in %.0fs, calm %.1f", kind,
-             rot_cut_st.cool_until - rot_clock(), cut_calm(&rot_cut_st));
-  else if (!vote && rot_cut_on)
-    snprintf(buf, n, "cut: %s armed, calm %.1f", kind,
-             cut_calm(&rot_cut_st));
+  else if (rot_active || (!vote && rot_cut_on))
+    cut_status(buf, n, &rot_cut_st, rot_active, rot_n, rot_ms,
+               rot_cut_st.cool_until - rot_clock());
   else if (n > 0)
     buf[0] = 0;
 }

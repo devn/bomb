@@ -441,6 +441,35 @@ static void test_calm_gap(void) {
   printf("PASS test_calm_gap (%d cuts in 20 s)\n", n);
 }
 
+/* every ^F status fits its line: all cues, kinds, holding or not, many
+   views, slow frames, a long rest, any calm */
+static void test_status_fits(void) {
+  static const double ms[] = {0, 9.9, 12.3, 99.9, 1234.5};
+  static const double rest[] = {0, 8, 25, 99};
+  char buf[256];
+  int cue, kind, hold, rot, i, views, longest = 0;
+  double t;
+  fresh(CUT_LIFT);
+  for (t = DT; t < 30; t += DT) cut_feed(&S, t, 0.5, 0.5, 70, 0.2);
+  for (cue = 0; cue < 4; cue++)
+    for (kind = 0; kind < 2; kind++)
+      for (hold = 0; hold < 2; hold++)
+        for (rot = 0; rot < 2; rot++)
+          for (views = 2; views <= 4; views++)
+            for (i = 0; i < 5; i++) {
+              S.kind = kind;
+              S.cue = cue;
+              S.active = rot;
+              S.hold = hold ? 5 : 0;
+              cut_status(buf, sizeof buf, &S, rot, views, ms[i], rest[i % 4]);
+              if ((int) strlen(buf) > longest) longest = (int) strlen(buf);
+              assert(strlen(buf) <= CUT_STATUS_MAX - 3);   /* with margin */
+              assert(!hold || !rot || strstr(buf, "holding"));
+              assert(strstr(buf, "calm 1.0"));
+            }
+  printf("PASS test_status_fits (longest %d)\n", longest);
+}
+
 int main(void) {
   test_enter_after_4_beats();
   test_enter_without_beats();
@@ -464,5 +493,6 @@ int main(void) {
   test_adaptive_bar_cap();
   test_calm_value();
   test_calm_gap();
+  test_status_fits();
   return 0;
 }
