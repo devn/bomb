@@ -1775,12 +1775,24 @@ static int maybe_breed(int hold_view) {
 
 int bomb_section_count = 0;      /* glyphs.c starts the auto camera on one */
 extern int rot_active;
+int glyph_auto_showing(void);   /* glyphs.c: auto mode's own camera/word */
 
 static void do_section_change(void) {
    section_pending = 0;
    bomb_section_count++;
    last_look_change = time(0);
-   if (rot_active) return;            /* a cut rotation's cuts are the changes */
+   if (rot_active || glyph_auto_showing()) {   /* a rotation's cuts, or auto
+                                         mode's camera or word, are the
+                                         view: only the palette changes */
+      if (auto_mode) {
+	 if (rule.rule == rule_acidlife1) {
+	    cmap.cmap = cmap_split;
+	 } else
+	    distrib(distrib_new, 0, &cmap, 0);
+	 fade2cmap(&cmap);
+      }
+      return;
+   }
    if (chimera_on) {                  /* a chimera turns at sections instead */
       if (frame != chimera_frame0)    /* (not the section that bred it) */
 	 chimera_section = 1;
@@ -2572,12 +2584,20 @@ void rot_auto_frame(void) {
   was = rot_active;
 }
 
+/* F10: cut rotation on/off.  Off ends a running rotation at the next
+   safe point (rot_auto_step sees it), the view on screen stays */
+void bomb_cut_toggle(void) {
+  extern void sdl_message(const char *fmt, ...);
+  cut_enabled = !cut_enabled;
+  sdl_message("cut rotation %s (F10)", cut_enabled ? "on" : "off");
+}
+
 extern double sdl_melt_clear_secs(void);   /* sdl.c: since the last melt */
 static void rot_auto_step(void) {
   double t = rot_clock();
   const analysis_t *a = analysis_get();
   int beat = grid_beat_count != rot_last_beats, r, k, cut = 0;
-  int on = auto_mode && self_play_enabled && !rule_lock;
+  int on = auto_mode && self_play_enabled && !rule_lock && cut_enabled;
   /* the song so far, for its own bars and how calm it is: the tempo
      listen mode uses, and density (only aubio measures it) */
   double bpm = tempo_from_taps ? tempo_bpm
@@ -2790,8 +2810,12 @@ int bomb_breed(int from_key) {
 
 #if sdl_bomb
 #define ROT_HELD rot_active    /* a cut rotation holds auto mode's changes */
+/* ... and so does auto mode's own camera or word, which shows only in
+   its view: auto mode's changes of view wait, palettes and drift go on */
+#define VIEW_HELD (rot_active || glyph_auto_showing())
 #else
 #define ROT_HELD 0
+#define VIEW_HELD 0
 #endif
 
 void self_play() {
@@ -2799,16 +2823,15 @@ void self_play() {
   if (!self_play_enabled)
     return;
 
-      if (0 >= timer && ROT_HELD)
-	 timer = 1;               /* until the rotation ends */
       if (0 >= timer && !timed_changes_allowed())
 	 timer = 100;             /* listen mode: sections change the look */
       if (0 >= timer) {
+	 int held = VIEW_HELD;   /* no changes of view; palette and drift go on */
 #if sdl_bomb
 	 last_look_change = time(0);
 #endif
 	 auto_mode = 1;
-	 if (pop_back) {
+	 if (pop_back && !held) {
 	    rule.rule = back_to;
 	    pop_back = 0;
 	    timer = 100;
@@ -2830,7 +2853,7 @@ void self_play() {
 	       break;
 	    }
 	    timer = 50;
-	 } else if (flipper && (rule_rug == rule.rule) && (R%5)) {
+	 } else if (flipper && !held && (rule_rug == rule.rule) && (R%5)) {
 	    if (2 == flipper) {
 	       rule.rule = rule_rug_image;
 	       pop_back = 1;
@@ -2860,7 +2883,7 @@ void self_play() {
 	 } else if (flipper && (rule_fuse == rule.rule) && (R%5)) {
 	   rule.drift = (R%5) ? (R%2) : ((R%2)+2);
 	   timer = 100;
-	 } else if (flipper && (rule_rug_image == rule.rule) && (R%5)) {
+	 } else if (flipper && !held && (rule_rug_image == rule.rule) && (R%5)) {
 	    static here = 0;
 	    /* create an echo */
 	    if (here = 1-here) {
@@ -2927,7 +2950,7 @@ void self_play() {
 	 } else if (rule.rule == rule_quad && R%4) {
 	   rule.brain++;
 	   timer = 200;
-	 } else if (R%4) {
+	 } else if (R%4 && !held) {
 	    int t = rule_lock;
 	    /* this is the same condition as used for overdrive */
 	    if (3 == flipper)
@@ -4338,6 +4361,9 @@ char *endptr;
        argc--, argv++;
        glyph_words_path = *argv;
      }
+     else if (strcmp(*argv, "-nocut") == 0) {
+       cut_enabled = 0;
+     }
      else if (strcmp(*argv, "-noautocam") == 0) {
        extern int glyph_auto_camera;
        glyph_auto_camera = 0;
@@ -4488,6 +4514,7 @@ char *endptr;
 	       "  -words FILE      words auto mode shows now and then (default: the dictionary)\n"
 	       "  -noautowords     auto mode shows no words\n"
 	       "  -noautocam       auto mode never turns the camera on\n"
+	       "  -nocut           start with cut rotation off; F10 toggles\n"
 	       "  -tune            step through the views to set how fast each moves\n"
 	       "                   ([ ] slower/faster, return ok, \\ music type);\n"
 	       "                   kept in bomb-tune.txt, logged to bomb-tune.log\n"

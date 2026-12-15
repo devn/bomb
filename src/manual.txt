@@ -469,6 +469,7 @@ whatever the organs are doing:
   F7  vote down
   F8  breed
   F9  on-screen messages on / off
+  F10 cut rotation on / off
 
 Iris (F2) is a kaleidoscope tunnel
 drawn at high resolution.  Notes and
@@ -590,20 +591,22 @@ a bred look is on screen.
      >>>>> cut rotation <<<<<
 
 In auto mode, when the music gets
-intense, bomb cuts between 2 to 4
-views that keep running, hidden, the
-view on screen and others it picks
-(liked looks among them, never
-disliked ones).  Each cut melts like
-any view change, every other beat or
-on notes that stand out (or a beat
-when none has for a while), never to
-the same view twice in a row.  A cut
-waits until the last melt has
-finished and the new view has played
-clean for 1.5 seconds (up to 4 in
-calm songs).  Each view keeps its
-own palette, settings and warp.
+intense, bomb sometimes (one chance
+in 3, then it rests) cuts between
+2 to 4 views that keep running,
+hidden: the view on screen and
+others it picks (liked looks among
+them, never disliked ones).  Each
+cut melts like any view change,
+every other beat or on notes that
+stand out (or a beat when none has
+for a while), never to the same view
+twice in a row.  A cut waits until
+the last melt has finished and the
+new view has played clean for 1.5
+seconds (up to 4 in calm songs).
+Each view keeps its own palette,
+settings and warp.
 
 It runs while the music stays
 intense, but never longer than 20 to
@@ -637,10 +640,20 @@ and cuts melt up to twice as long.
 A sparse song that reads over 110 bpm
 counts as half that tempo.
 
-While it runs, auto mode's own
-changes wait, and so do its camera
+While it runs, auto mode's changes
+of view wait, and so do its camera
 and words (they switch the view).  It
 doesn't start while one is showing.
+Palette changes and setting drift
+go on, and a new section only
+changes the palette.  Auto mode's
+own camera or word also keeps its
+view that way.
+
+F10 turns cut rotation off, and on
+again (-nocut starts it off).  Off,
+a running rotation ends and auto
+mode acts as it did before it.
 
 Any key (auto mode off), the mode
 lock (L) or F8 ends it, and the view

@@ -55,6 +55,12 @@ void cut_status(char *buf, int n, const cut_state_t *s, int rotating,
    CUE_PHRASE */
 extern int cut_phrases_ready;
 
+/* rotations are an occasional event: when the music qualifies, one starts
+   1 time in cut_enter_one_in (default 3, rolled with the rnd passed in);
+   a declined chance starts the rest as a finished rotation does.
+   cut_enabled 0 (F10, -nocut): the ^F status says "cut: off" */
+extern int cut_enter_one_in, cut_enabled;
+
 void cut_reset(cut_state_t *s, int (*rnd)(void));   /* arms a random kind */
 void cut_forget(cut_state_t *s);    /* forgets the song (s->song starts so) */
 /* once per frame, before cut_update: the song so far.  bpm 0 = unknown,

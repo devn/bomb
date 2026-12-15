@@ -546,7 +546,54 @@ static void test_status_fits(void) {
   printf("PASS test_status_fits (longest %d)\n", longest);
 }
 
+/* a rotation starts only about 1 time in 3; a declined chance starts the
+   rest, so it is not rolled again every frame */
+static void test_enter_chance(void) {
+  int tries, started = 0, declined = 0;
+  double t;
+  cut_enter_one_in = 3;
+  for (tries = 0; tries < 600; tries++) {
+    int entered = 0, k, n_enter = 0;
+    fresh(CUT_LIFT);
+    for (t = DT, k = 0; t < 4; t += DT) {
+      int b = beat_at(t, 0.5);
+      int r = cut_update(&S, t, 0.8, 0.0, b, 0, rnd);
+      if (r == CUT_ENTER) { entered = 1; n_enter++; break; }
+      if (!S.active && S.cool_until > t) {          /* declined */
+        double t0 = t;
+        declined++;
+        assert(S.cool_until >= t0 + 20 && S.cool_until < t0 + 20 + 3);
+        /* still intense for the whole rest: never a start, no re-roll */
+        for (k = 0, t += DT; t < t0 + 19; t += DT, k++)
+          assert(cut_update(&S, t, 0.8, 0.0, beat_at(t, 0.5), 0, rnd) ==
+                 CUT_NONE);
+        break;
+      }
+    }
+    started += entered;
+    assert(n_enter <= 1);
+  }
+  assert(started + declined == 600);
+  assert(started > 150 && started < 250);   /* about a third */
+  cut_enter_one_in = 1;
+  printf("PASS test_enter_chance (%d of 600 started)\n", started);
+}
+
+/* ^F status when cut rotation is off */
+static void test_status_off(void) {
+  char buf[256];
+  fresh(CUT_LIFT);
+  cut_enabled = 0;
+  cut_status(buf, sizeof buf, &S, 0, 0, 0, 0);
+  assert(!strcmp(buf, "cut: off"));
+  cut_enabled = 1;
+  cut_status(buf, sizeof buf, &S, 0, 0, 0, 0);
+  assert(strstr(buf, "armed"));
+  printf("PASS test_status_off\n");
+}
+
 int main(void) {
+  cut_enter_one_in = 1;     /* the other tests start at the first chance */
   test_enter_after_4_beats();
   test_enter_without_beats();
   test_no_flicker();
@@ -573,5 +620,7 @@ int main(void) {
   test_melt_settle();
   test_rotation_max();
   test_status_fits();
+  test_enter_chance();
+  test_status_off();
   return 0;
 }

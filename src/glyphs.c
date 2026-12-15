@@ -305,6 +305,9 @@ static void restore_live_slot(void) {
    the performer takes over, so auto mode never ends what they started */
 static int auto_cam_on = 0, auto_word_on = 0;
 
+/* auto mode's own camera or word is on: auto mode keeps its view */
+int glyph_auto_showing(void) { return auto_cam_on || auto_word_on; }
+
 static void word_show(const char *text, int quiet) {
   if (camera_active) {              /* the word replaces the camera */
     camera_close();

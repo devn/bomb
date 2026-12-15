@@ -590,6 +590,9 @@ static void pump_events(void) {
         word_buf[0] = 0;
         if (sdl_quiet)
           fprintf(stderr, "bomb: type a word (return: use as glyph, esc: cancel)\n");
+      } else if (s == SDLK_F10) {
+        void bomb_cut_toggle(void);
+        bomb_cut_toggle();            /* cut rotation on / off */
       } else if (s == SDLK_F9) {
         sdl_quiet = !sdl_quiet;
         message_until = 0;

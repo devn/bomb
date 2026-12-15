@@ -6,6 +6,7 @@
 #include "cut.h"
 
 int cut_phrases_ready = 0;
+int cut_enter_one_in = 3, cut_enabled = 1;
 const char *cut_kind_names[2] = { "lift", "stretch" };
 const char *cut_cue_names[4] = { "beat", "beat2", "note", "phrase" };
 
@@ -190,6 +191,13 @@ int cut_update(cut_state_t *s, double t, double lift, double stretch,
     if (beat) s->beats_held = m >= enter ? s->beats_held + 1 : 0;
     if (s->beats_held >= HOLD_BEATS ||
         (no_beat && s->since >= 0 && t - s->since >= HOLD_SECS)) {
+      if (cut_enter_one_in > 1 &&
+          ((rnd() >> 4) & 0xffff) % cut_enter_one_in != 0) {
+        s->cool_until = t + cut_rest_secs(s);     /* declined: rest */
+        s->beats_held = 0;
+        s->since = -1;
+        return CUT_NONE;
+      }
       s->active = 1;
       s->enter_t = t;
       s->max_secs = ROT_MIN_SECS +
@@ -320,7 +328,9 @@ void cut_status(char *buf, int n, const cut_state_t *s, int rotating,
   if (ms > 99.9) ms = 99.9;             /* keep it on the line */
   if (views > 9) views = 9;
   if (rest_left > 99) rest_left = 99;
-  if (rotating)
+  if (!rotating && !cut_enabled)
+    snprintf(buf, n, "cut: off");
+  else if (rotating)
     snprintf(buf, n, "%s: %s (%s) %d views %.1fms calm %.1f",
              cut_holding(s) ? "holding" : "cutting",
              cut_cue_names[s->cue & 3], kind, views, ms, cut_calm(s));
