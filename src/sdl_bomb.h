@@ -12,6 +12,8 @@ void sdl_message(const char *fmt, ...);   /* show a short note on screen */
 
 /* sdl_audio.c: audio input and analysis */
 extern int sound_gain;                    /* up/down arrows */
+extern int sound_autogain_on;             /* -noautogain clears it */
+double sound_autogain_db(void);           /* the auto-gain now, dB */
 extern int sound_level, max_power, min_power;
 #define BAND_BASS 0
 #define BAND_MID  1

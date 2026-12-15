@@ -4361,6 +4361,10 @@ char *endptr;
        argc--, argv++;
        glyph_words_path = *argv;
      }
+     else if (strcmp(*argv, "-noautogain") == 0) {
+       extern int sound_autogain_on;
+       sound_autogain_on = 0;
+     }
      else if (strcmp(*argv, "-nocut") == 0) {
        cut_enabled = 0;
      }
@@ -4514,6 +4518,7 @@ char *endptr;
 	       "  -words FILE      words auto mode shows now and then (default: the dictionary)\n"
 	       "  -noautowords     auto mode shows no words\n"
 	       "  -noautocam       auto mode never turns the camera on\n"
+	       "  -noautogain      no slow auto-gain on the sound input\n"
 	       "  -nocut           start with cut rotation off; F10 toggles\n"
 	       "  -tune            step through the views to set how fast each moves\n"
 	       "                   ([ ] slower/faster, return ok, \\ music type);\n"

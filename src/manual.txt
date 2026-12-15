@@ -330,6 +330,18 @@ line the bass, mid and high bands and
 the tempo.  Peaks of 30 to 70 are
 usually fine.
 
+The input also has a slow auto-gain,
+so quiet playback reacts nearly as
+well as loud.  It follows the level
+over about 15 seconds and corrects
+three quarters of the way to a set
+level, up to +30 dB.  A big volume
+change still shows, just smaller
+(30 dB down shows as 7.5), and
+the arrows are a trim on top.  ^F
+shows it (auto +7).  Silence is
+left alone.  -noautogain turns it off.
+
 ^B cycles the sound modes:
 
   classic  overall loudness, as in

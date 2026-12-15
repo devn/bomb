@@ -462,8 +462,13 @@ static void draw_overlays(void) {
         snprintf(tempo, sizeof(tempo), "%3.0f bpm%s", bpm,
                  tempo_from_taps ? " tap" : "");
     }
-    snprintf(buf, sizeof(buf), "%03d %03d %03d %5.1f fps  gain %+d",
-             sound_level, max_power, min_power, fps, sound_gain);
+    if (sound_autogain_on)
+      snprintf(buf, sizeof(buf), "%03d %03d %03d %5.1f fps  gain %+d auto %+.0f",
+               sound_level, max_power, min_power, fps, sound_gain,
+               sound_autogain_db());
+    else
+      snprintf(buf, sizeof(buf), "%03d %03d %03d %5.1f fps  gain %+d",
+               sound_level, max_power, min_power, fps, sound_gain);
     if (!help_visible) dim_rows(0, 2 * CELL_H);
     draw_text(2, y, buf, 0xff80ff80);
     snprintf(buf, sizeof(buf), "B%02d M%02d H%02d  %s  %s%s",

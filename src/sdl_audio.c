@@ -20,6 +20,7 @@
 #include "iris.h"
 #include "tune.h"
 #include "patch.h"
+#include "autogain.h"
 
 char *sdl_sound_device = NULL;  /* -sounddev: substring of input device name */
 
@@ -59,16 +60,31 @@ int sound_buf_end = SND_BUF_SIZE;
 static Sint16 snd_ring16[SND_BUF_SIZE];   /* full-resolution samples */
 static volatile int snd_write_pos = 0;
 static SDL_AudioDeviceID snd_dev = 0;
+static autogain_t snd_ag;              /* the slow auto-gain (autogain.c) */
+int sound_autogain_on = 1;             /* -noautogain clears it */
+
+/* the auto-gain now, in dB (0 when off), for the ^F line */
+double sound_autogain_db(void) {
+  return sound_autogain_on ? autogain_db(&snd_ag) : 0.0;
+}
 
 /* capture 16-bit samples so quiet inputs survive until the gain is
    applied; bomb_sound_buf keeps an unsigned 8-bit copy for the rules */
 static void snd_callback(void *userdata, Uint8 *stream, int len) {
   Sint16 *in = (Sint16 *) stream;
-  int i, n = len / 2, p = snd_write_pos;
-  for (i = 0; i < n; i++) {
-    snd_ring16[p] = in[i];
-    snd_ring[p] = (unsigned char) ((in[i] >> 8) + 128);
-    p = (p + 1) % SND_BUF_SIZE;
+  Sint16 fixed[1024];
+  int i, j, m, n = len / 2, p = snd_write_pos;
+  /* the auto-gain sits here, ahead of everything that hears the input:
+     the bands, the analysis, the scope and the rules' 8-bit copy */
+  snd_ag.off = !sound_autogain_on;
+  for (j = 0; j < n; j += m) {
+    m = n - j < 1024 ? n - j : 1024;
+    autogain_block(&snd_ag, in + j, m, fixed);
+    for (i = 0; i < m; i++) {
+      snd_ring16[p] = fixed[i];
+      snd_ring[p] = (unsigned char) ((fixed[i] >> 8) + 128);
+      p = (p + 1) % SND_BUF_SIZE;
+    }
   }
   snd_write_pos = p;
 }
@@ -83,6 +99,7 @@ void init_sound() {
             SDL_GetError());
     return;
   }
+  autogain_init(&snd_ag);
   SDL_zero(want);
   want.freq = SND_RATE;
   want.format = AUDIO_S16SYS;
