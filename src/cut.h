@@ -6,8 +6,22 @@
 
 enum { CUT_LIFT, CUT_STRETCH };                 /* armed kind */
 enum { CUE_BEAT, CUE_BEAT2, CUE_NOTE, CUE_PHRASE };
-enum { CUT_NONE, CUT_ENTER, CUT_LEAVE };
-#define CUT_COOL_SECS 30.0      /* no new rotation this long after one */
+enum { CUT_NONE, CUT_ENTER, CUT_LEAVE, CUT_REFRESH };
+#define CUT_REST_SECS 8.0       /* no new rotation this long after one ... */
+#define CUT_REST_CALM 17.0      /* ... and this much more in calm music */
+#define CUT_HIST 120            /* seconds of the song cut_feed keeps */
+
+/* the last two minutes of the song, a sample a second: what "intense"
+   and "calm" mean for this song */
+typedef struct {
+  double lift[CUT_HIST], stretch[CUT_HIST], bpm[CUT_HIST], density[CUT_HIST];
+  int n, head;              /* samples kept, next slot */
+  double sec_t;             /* when this second's sums began */
+  double sum_lift, sum_stretch, sum_bpm, sum_density;
+  int sum_n, bpm_n, density_n;
+  double enter[2], leave[2];    /* per kind: the bars */
+  double calm;              /* 0 busy and fast .. 1 slow and sparse */
+} cut_song_t;
 
 typedef struct {
   int active, kind, cue, beats_held, beats_low, beats_in, beat_no;
@@ -17,8 +31,13 @@ typedef struct {
   double recent_dev;        /* the recent notes' spread (mean |vel - mean|) */
   int notes_seen;           /* notes since the rotation started */
   int beats_no_cut;         /* beats since the last cut */
-  int burst;                /* this rotation's length in beats (8-16) */
+  int refresh_in;           /* beats from one refresh to the next (16-32) */
+  int beats_refresh;        /* beats since the last refresh (or ENTER) */
+  double refresh_t;         /* when that was */
+  int hold, hold_len;       /* beats left of a hold on one view, its length */
+  double hold_t;            /* when it began */
   double cool_until;        /* no ENTER before this */
+  cut_song_t song;          /* kept by cut_reset */
 } cut_state_t;
 
 /* set to 1 once phrase listening exists; until then ENTER never picks
@@ -26,7 +45,20 @@ typedef struct {
 extern int cut_phrases_ready;
 
 void cut_reset(cut_state_t *s, int (*rnd)(void));   /* arms a random kind */
-/* once per frame; t in seconds; beat = a beat arrived this frame */
+void cut_forget(cut_state_t *s);    /* forgets the song (s->song starts so) */
+/* once per frame, before cut_update: the song so far.  bpm 0 = unknown,
+   density < 0 = not measured */
+void cut_feed(cut_state_t *s, double t, double lift, double stretch,
+              double bpm, double density);
+double cut_calm(const cut_state_t *s);       /* 0..1, from cut_feed */
+double cut_enter_bar(const cut_state_t *s);  /* the armed kind's bars */
+double cut_leave_bar(const cut_state_t *s);
+double cut_rest_secs(const cut_state_t *s);  /* the rest after a rotation */
+int  cut_holding(const cut_state_t *s);      /* holding one view: no cuts */
+double cut_gap(const cut_state_t *s);        /* the least time between cuts */
+/* once per frame; t in seconds; beat = a beat arrived this frame.
+   CUT_REFRESH: the rotation goes on with fresh views and a new cue
+   (and maybe a hold on the view on screen first) */
 int  cut_update(cut_state_t *s, double t, double lift, double stretch,
                 int beat, int silent, int (*rnd)(void));
 /* is a cut due?  note_vel = strongest note this frame (0 = none);

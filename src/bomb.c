@@ -2413,6 +2413,11 @@ void rot_cut(int k) {
     dbuf = s->dbuf;
   }
   fb_from(s->pix);
+  {
+    extern double sdl_blend_next;
+    extern cut_state_t rot_cut_st;
+    sdl_blend_next = 1 + cut_calm(&rot_cut_st);   /* calm: a slower melt */
+  }
   apply_look(&s->look);           /* melts and fades as any view change */
   if (s->boards) memcpy(remap, s->remap, sizeof remap);
   rot_on_screen = k;
@@ -2540,16 +2545,17 @@ static int rot_find(int view) {
 
 /* each frame at the safe point.  In auto mode with the view unlocked:
    starts a rotation when the music turns intense, ends it as it calms
-   or goes silent, and cuts on its cue.  Auto mode turning off (a key)
+   or goes silent, cuts on its cue and refreshes its views and cue
+   every so often.  Auto mode turning off (a key)
    or the view lock ends it, and so does any other change of view */
 static void rot_auto_step(void);
 
-/* re-arms with a random kind, keeping the cooldown; cool: a rotation
-   just ended, so the cooldown starts now */
+/* re-arms with a random kind, keeping the rest; cool: a rotation just
+   ended, so the rest starts now */
 static void rot_rearm(int cool) {
   double c = rot_cut_st.cool_until;
   cut_reset(&rot_cut_st, breed_rnd);
-  rot_cut_st.cool_until = cool ? rot_clock() + CUT_COOL_SECS : c;
+  rot_cut_st.cool_until = cool ? rot_clock() + cut_rest_secs(&rot_cut_st) : c;
 }
 void rot_auto_frame(void) {
   static int was = 0;
@@ -2570,6 +2576,13 @@ static void rot_auto_step(void) {
   const analysis_t *a = analysis_get();
   int beat = grid_beat_count != rot_last_beats, r, k, cut = 0;
   int on = auto_mode && self_play_enabled && !rule_lock;
+  /* the song so far, for its own bars and how calm it is: the tempo
+     listen mode uses, and density (only aubio measures it) */
+  double bpm = tempo_from_taps ? tempo_bpm
+             : analysis_btrack_bpm() > 0 ? analysis_btrack_bpm()
+             : analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
+  cut_feed(&rot_cut_st, t, a->intensity, a->stretch, bpm,
+           analysis_has_aubio() ? a->density : -1);
   if (!on) {
     rot_last_beats = grid_beat_count;
     if (rot_cut_on) {
@@ -2619,14 +2632,28 @@ static void rot_auto_step(void) {
     rot_disliked = -1;
     return;
   }
+  if (r == CUT_REFRESH && rot_active) {
+    /* still intense after a while: fresh views around the one on
+       screen (rot_start lets the old ones go; the screen is untouched) */
+    look_t l[ROT_MAX];
+    rot_disliked = -1;
+    if (rot_start(l, rot_pick_looks(l)) < 3 - underneath_ok(rule.rule)) {
+      if (rot_active) rot_end();
+      rot_rearm(1);
+      return;
+    }
+    rot_cut_st.last_slot = rot_on_screen;
+    rot_cut_st.n_slots = rot_n;
+    return;
+  }
   if (!rot_active) return;
   if (rot_disliked >= 0 && (k = rot_find(rot_disliked)) < 0)
     rot_disliked = -1;                  /* not in the rotation */
   else if (rot_disliked >= 0 && k != rot_on_screen) {
     rot_drop(k);
     rot_disliked = -1;
-  } else if (rot_disliked >= 0 && t - rot_cut_st.last_cut >= 1.0 / 3 - 1e-6) {
-    /* on screen: cut away first (within the strobe cap), then drop it;
+  } else if (rot_disliked >= 0 && t - rot_cut_st.last_cut >= cut_gap(&rot_cut_st)) {
+    /* on screen: cut away first (within the cuts' gap), then drop it;
        of two views, the rotation ends on the other */
     if (rot_n > 2) {
       rot_cut_st.last_slot = rot_on_screen;
@@ -2650,20 +2677,24 @@ static void rot_auto_step(void) {
 }
 
 /* the rotation, for the ^F line ("cutting on beat (lift), 3 views,
-   2.4ms", or "cut: lift armed") or for a vote ("lift/beat"); "" when
+   2.4ms, calm 0.6", "holding, then ...", or "cut: lift armed, calm
+   0.6") or for a vote ("lift/beat"); "" when
    neither */
 void bomb_cut_label(char *buf, int n, int vote) {
   const char *kind = cut_kind_names[rot_cut_st.kind & 1];
   if (rot_active && vote)
     snprintf(buf, n, "%s/%s", kind, cut_cue_names[rot_cut_st.cue & 3]);
   else if (rot_active)
-    snprintf(buf, n, "cutting on %s (%s), %d views, %.1fms",
-             cut_cue_names[rot_cut_st.cue & 3], kind, rot_n, rot_ms);
+    snprintf(buf, n, "%s %s (%s), %d views, %.1fms, calm %.1f",
+             cut_holding(&rot_cut_st) ? "holding, then" : "cutting on",
+             cut_cue_names[rot_cut_st.cue & 3], kind, rot_n, rot_ms,
+             cut_calm(&rot_cut_st));
   else if (!vote && rot_cut_on && rot_clock() < rot_cut_st.cool_until)
-    snprintf(buf, n, "cut: %s armed in %.0fs", kind,
-             rot_cut_st.cool_until - rot_clock());
+    snprintf(buf, n, "cut: %s armed in %.0fs, calm %.1f", kind,
+             rot_cut_st.cool_until - rot_clock(), cut_calm(&rot_cut_st));
   else if (!vote && rot_cut_on)
-    snprintf(buf, n, "cut: %s armed", kind);
+    snprintf(buf, n, "cut: %s armed, calm %.1f", kind,
+             cut_calm(&rot_cut_st));
   else if (n > 0)
     buf[0] = 0;
 }

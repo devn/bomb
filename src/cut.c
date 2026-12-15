@@ -1,17 +1,28 @@
 /* cut.c: decisions for the cut rotation (see cut.h) */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include "cut.h"
 
 int cut_phrases_ready = 0;
 
-#define ENTER_LEVEL 0.7
+#define ENTER_LEVEL 0.7         /* the bars until the song is known */
 #define LEAVE_LEVEL 0.5
+#define SONG_MIN 20             /* seconds before the song's own bars */
+#define SONG_TOP 0.85           /* enter at the song's top 15% ... */
+#define ENTER_MIN 0.5           /* ... but never below this, and never */
+#define ENTER_MAX ENTER_LEVEL   /* above the fixed bar: peaks only lower it */
+#define LEAVE_BELOW 0.15        /* leave this far below the enter bar */
+#define LEAVE_MIN 0.4
+#define BAR_EPS 1e-9            /* a steady measure sits on its own bar */
+#define CALM_GAP 1.0            /* calm music: this much more between cuts */
 #define HOLD_BEATS 4
 #define HOLD_SECS 2.0           /* stands in for 4 beats when none arrive */
-#define BURST_MIN 8             /* a rotation lasts 8-16 beats ... */
-#define BURST_MAX 16
-#define BURST_SECS_PER_BEAT 1.0 /* ... or that many seconds without beats */
+#define REFRESH_MIN 16          /* fresh views and cue every 16-32 beats */
+#define REFRESH_MAX 32
+#define HOLD_MIN 4              /* sometimes a refresh first holds the view */
+#define HOLD_MAX 8              /* on screen 4-8 beats */
+#define NOBEAT_SECS 0.5         /* without beats, a beat's worth of time */
 #define MIN_GAP (1.0 / 3.0 - 1e-6)    /* at most 3 cuts a second */
 #define NOTE_MIN 0.6
 #define NOTE_DEV_K 0.5          /* strong: this many spreads above the mean */
@@ -20,7 +31,9 @@ int cut_phrases_ready = 0;
 #define NOTE_FALLBACK_BEATS 4   /* no strong note this long: cut on a beat */
 
 void cut_reset(cut_state_t *s, int (*rnd)(void)) {
+  cut_song_t song = s->song;
   memset(s, 0, sizeof *s);
+  s->song = song;
   s->kind = (rnd() & 0x100) ? CUT_STRETCH : CUT_LIFT;
   s->since = -1;
   s->low_since = -1;
@@ -28,9 +41,122 @@ void cut_reset(cut_state_t *s, int (*rnd)(void)) {
   s->last_note_t = -1e9;
 }
 
+void cut_forget(cut_state_t *s) {
+  memset(&s->song, 0, sizeof s->song);
+}
+
+static int cmp_double(const void *a, const void *b) {
+  double x = *(const double *) a, y = *(const double *) b;
+  return x < y ? -1 : x > y;
+}
+
+static double clamp01(double x) {
+  return x < 0 ? 0 : x > 1 ? 1 : x;
+}
+
+/* the bars and calm from the kept seconds */
+static void song_judge(cut_song_t *g) {
+  double v[CUT_HIST], bpm = 0, dens = 0, tempo_c, dens_c;
+  int i, k, nb = 0, nd = 0;
+  for (k = 0; k < 2; k++) {
+    const double *h = k == CUT_LIFT ? g->lift : g->stretch;
+    if (g->n < SONG_MIN) {
+      g->enter[k] = ENTER_LEVEL;
+      g->leave[k] = LEAVE_LEVEL;
+      continue;
+    }
+    memcpy(v, h, g->n * sizeof v[0]);
+    qsort(v, g->n, sizeof v[0], cmp_double);
+    g->enter[k] = v[(int) ceil(SONG_TOP * g->n) - 1];     /* nearest rank */
+    if (g->enter[k] < ENTER_MIN) g->enter[k] = ENTER_MIN;
+    if (g->enter[k] > ENTER_MAX) g->enter[k] = ENTER_MAX;
+    g->leave[k] = g->enter[k] - LEAVE_BELOW;
+    if (g->leave[k] < LEAVE_MIN) g->leave[k] = LEAVE_MIN;
+  }
+  for (i = 0; i < g->n; i++) {
+    if (g->bpm[i] > 0) { bpm += g->bpm[i]; nb++; }
+    if (g->density[i] >= 0) { dens += g->density[i]; nd++; }
+  }
+  /* slow (80 bpm or less) and sparse (density 0.3 or less) are calm;
+     120 bpm and 0.6 are busy; what isn't known counts half */
+  tempo_c = nb ? clamp01((120 - bpm / nb) / 40) : 0.5;
+  dens_c = nd ? clamp01((0.6 - dens / nd) / 0.3) : 0.5;
+  g->calm = (tempo_c + dens_c) / 2;
+}
+
+void cut_feed(cut_state_t *s, double t, double lift, double stretch,
+              double bpm, double density) {
+  cut_song_t *g = &s->song;
+  if (g->sum_n == 0 || t < g->sec_t) {   /* a new second (or clock) */
+    g->sec_t = t;
+    g->sum_lift = g->sum_stretch = g->sum_bpm = g->sum_density = 0;
+    g->sum_n = g->bpm_n = g->density_n = 0;
+  }
+  g->sum_lift += lift;
+  g->sum_stretch += stretch;
+  g->sum_n++;
+  if (bpm > 0) { g->sum_bpm += bpm; g->bpm_n++; }
+  if (density >= 0) { g->sum_density += density; g->density_n++; }
+  if (t - g->sec_t >= 1.0) {             /* keep the second's means */
+    int k = g->head;
+    g->lift[k] = g->sum_lift / g->sum_n;
+    g->stretch[k] = g->sum_stretch / g->sum_n;
+    g->bpm[k] = g->bpm_n ? g->sum_bpm / g->bpm_n : 0;
+    g->density[k] = g->density_n ? g->sum_density / g->density_n : -1;
+    g->head = (k + 1) % CUT_HIST;
+    if (g->n < CUT_HIST) g->n++;
+    g->sum_n = 0;
+    song_judge(g);
+  }
+}
+
+double cut_calm(const cut_state_t *s) {
+  return s->song.n ? s->song.calm : 0;
+}
+
+double cut_enter_bar(const cut_state_t *s) {
+  return s->song.n < SONG_MIN ? ENTER_LEVEL : s->song.enter[s->kind & 1];
+}
+
+double cut_leave_bar(const cut_state_t *s) {
+  return s->song.n < SONG_MIN ? LEAVE_LEVEL : s->song.leave[s->kind & 1];
+}
+
+double cut_rest_secs(const cut_state_t *s) {
+  return CUT_REST_SECS + CUT_REST_CALM * cut_calm(s);
+}
+
+int cut_holding(const cut_state_t *s) {
+  return s->active && s->hold > 0;
+}
+
+double cut_gap(const cut_state_t *s) {
+  return MIN_GAP + CALM_GAP * cut_calm(s);
+}
+
+/* a cue other than not (-1: any); calm music never cuts every beat */
+static int pick_cue(const cut_state_t *s, int not, int (*rnd)(void)) {
+  int n = cut_phrases_ready ? 4 : 3;
+  int lo = cut_calm(s) > 0.5 ? CUE_BEAT2 : CUE_BEAT, k = n - lo, c;
+  if (not >= lo && not < n && k > 1) {
+    c = lo + (rnd() & 0xffff) % (k - 1);
+    if (c >= not) c++;
+  } else
+    c = lo + (rnd() & 0xffff) % k;
+  return c;
+}
+
+static void next_refresh(cut_state_t *s, double t, int (*rnd)(void)) {
+  s->refresh_in = REFRESH_MIN +
+                  ((rnd() >> 4) & 0xffff) % (REFRESH_MAX - REFRESH_MIN + 1);
+  s->beats_refresh = 0;
+  s->refresh_t = t;
+}
+
 int cut_update(cut_state_t *s, double t, double lift, double stretch,
                int beat, int silent, int (*rnd)(void)) {
   double m = s->kind == CUT_LIFT ? lift : stretch;
+  double enter = cut_enter_bar(s) - BAR_EPS, leave = cut_leave_bar(s);
   int no_beat;
 
   if (beat) s->last_beat_t = t;
@@ -42,18 +168,18 @@ int cut_update(cut_state_t *s, double t, double lift, double stretch,
       s->beats_held = 0;
       return CUT_NONE;
     }
-    if (m >= ENTER_LEVEL) {
+    if (m >= enter) {
       if (s->since < 0) s->since = t;
     } else {
       s->since = -1;
     }
-    if (beat) s->beats_held = m >= ENTER_LEVEL ? s->beats_held + 1 : 0;
+    if (beat) s->beats_held = m >= enter ? s->beats_held + 1 : 0;
     if (s->beats_held >= HOLD_BEATS ||
         (no_beat && s->since >= 0 && t - s->since >= HOLD_SECS)) {
-      int n = cut_phrases_ready ? 4 : 3;
       s->active = 1;
-      s->cue = (rnd() & 0xffff) % n;
-      s->burst = BURST_MIN + ((rnd() >> 12) & 0xff) % (BURST_MAX - BURST_MIN + 1);
+      s->cue = pick_cue(s, -1, rnd);
+      next_refresh(s, t, rnd);
+      s->hold = 0;
       s->beats_held = s->beats_low = s->beats_in = s->beat_no = 0;
       s->since = t;
       s->low_since = -1;
@@ -69,23 +195,44 @@ int cut_update(cut_state_t *s, double t, double lift, double stretch,
   }
 
   if (beat) s->beats_in++;
-  if (m < LEAVE_LEVEL) {
+  if (s->hold > 0 && (beat || (no_beat &&
+      t - s->hold_t >= s->hold_len * NOBEAT_SECS))) {
+    if (beat) s->hold--;          /* this beat may cut again */
+    else s->hold = 0;
+  }
+  if (m < leave) {
     if (s->low_since < 0) s->low_since = t;
   } else {
     s->low_since = -1;
   }
-  if (beat) s->beats_low = m < LEAVE_LEVEL ? s->beats_low + 1 : 0;
+  if (beat) s->beats_low = m < leave ? s->beats_low + 1 : 0;
 
   if (silent || s->beats_low >= HOLD_BEATS ||
-      (no_beat && s->low_since >= 0 && t - s->low_since >= HOLD_SECS) ||
-      s->beats_in >= s->burst ||
-      t - s->since >= s->burst * BURST_SECS_PER_BEAT) {
+      (no_beat && s->low_since >= 0 && t - s->low_since >= HOLD_SECS)) {
     s->active = 0;
-    s->cool_until = t + CUT_COOL_SECS;
+    s->hold = 0;
+    s->cool_until = t + cut_rest_secs(s);
     s->kind = (rnd() & 0x100) ? CUT_STRETCH : CUT_LIFT;
     s->beats_held = 0;
     s->since = -1;
     return CUT_LEAVE;
+  }
+  /* still intense: every so often, fresh views and another cue, and
+     half the time a hold on the view on screen first */
+  if (beat) s->beats_refresh++;
+  if (s->beats_refresh >= s->refresh_in ||
+      (no_beat && t - s->refresh_t >= s->refresh_in * NOBEAT_SECS)) {
+    s->cue = pick_cue(s, s->cue, rnd);
+    next_refresh(s, t, rnd);
+    s->beat_no = 0;
+    s->beats_no_cut = 0;
+    if ((rnd() >> 8) & 1) {
+      s->hold = s->hold_len = HOLD_MIN +
+                ((rnd() >> 4) & 0xffff) % (HOLD_MAX - HOLD_MIN + 1);
+      s->hold_t = t;
+    } else
+      s->hold = 0;
+    return CUT_REFRESH;
   }
   return CUT_NONE;
 }
@@ -93,7 +240,7 @@ int cut_update(cut_state_t *s, double t, double lift, double stretch,
 int cut_due(cut_state_t *s, double t, int beat, double note_vel, int phrase_slot) {
   int want = 0;
 
-  if (!s->active) return 0;
+  if (!s->active || s->hold > 0) return 0;
   if (beat) s->beat_no++;
   if (beat) s->beats_no_cut++;
   switch (s->cue) {
@@ -126,7 +273,7 @@ int cut_due(cut_state_t *s, double t, int beat, double note_vel, int phrase_slot
     if (beat && s->beats_no_cut > NOTE_FALLBACK_BEATS) want = 1;
     break;
   }
-  if (!want || t - s->last_cut < MIN_GAP) return 0;
+  if (!want || t - s->last_cut < cut_gap(s)) return 0;
   s->last_cut = t;
   s->beats_no_cut = 0;
   return 1;

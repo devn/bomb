@@ -136,6 +136,7 @@ static void warp_pass(Uint32 *px, int w, int h) {
    darkest) structures first.  swirl direction, swirl against pour and
    which parts lead change every time; bass hits push the flow */
 double sdl_blend_secs = 1.8;           /* -blend: average length; 0 = cut */
+double sdl_blend_next = 1;             /* the next melt's length, times this */
 static Uint32 last_rgb[320 * 200];     /* the previous frame, no overlays */
 static float gr[320 * 200], gg[320 * 200], gb[320 * 200];   /* the liquid */
 static float tr_[320 * 200], tg_[320 * 200], tb_[320 * 200];
@@ -166,7 +167,8 @@ static void ghost_begin(void) {
         gg[i] = (float) ((c >> 8) & 255);
         gb[i] = (float) (c & 255);
       }
-      ghost_len = sdl_blend_secs * (0.75 + 0.5 * (rand() % 1000) / 1000.0);
+      ghost_len = sdl_blend_secs * sdl_blend_next *
+                  (0.75 + 0.5 * (rand() % 1000) / 1000.0);
       g_swirl = (rand() % 2 ? 1 : -1) * (0.6 + 0.8 * (rand() % 1000) / 1000.0);
       g_pour = (rand() % 1000) / 1000.0 * 1.2 - 0.3;   /* a little away .. toward */
       g_lead_dark = rand() % 4 == 0;
@@ -175,6 +177,7 @@ static void ghost_begin(void) {
     }
   }
   ghost_rule = rule.rule;
+  sdl_blend_next = 1;                  /* it was for this change only */
 }
 
 /* one step of the liquid, then its alpha against the new frame (in
