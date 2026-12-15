@@ -370,7 +370,10 @@ In listen mode:
   sections  when the music changes
             character, the colors
             change (and in auto mode
-            the organ too)
+            the organ too; with no
+            new section for 30 s, or
+            60 s in calm music, auto
+            mode changes anyway)
   silence   after half a second of
             quiet everything rests:
             neutral colors, slow,

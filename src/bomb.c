@@ -1748,7 +1748,8 @@ void step_rule_rd2(int frame, rule_t *p, image8_t *fb);
 /* sound patches with a change route (listen mode) change the look when the
    music changes character.  under manual control only the palette changes,
    so the performer's mode stays; in auto mode the mode can change too, and
-   bomb's timed changes wait, except as a safety net after 3 minutes. */
+   bomb's timed changes wait, except as a safety net when no section has
+   come for 30 s (up to 60 s in calm music). */
 int patch_change_active(void);
 static time_t last_look_change = 0;
 
@@ -1804,8 +1805,10 @@ static void do_section_change(void) {
 /* may bomb's own timed changes run now? */
 static int timed_changes_allowed(void) {
    if (!patch_change_active() || !auto_mode) return 1;
+   extern cut_state_t rot_cut_st;
    if (!last_look_change) last_look_change = time(0);
-   return time(0) - last_look_change >= 180;
+   /* steady songs can go minutes without a section: don't sit that long */
+   return time(0) - last_look_change >= 30 + 30 * cut_calm(&rot_cut_st);
 }
 #else
 static int timed_changes_allowed(void) { return 1; }
