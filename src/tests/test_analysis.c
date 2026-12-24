@@ -305,8 +305,9 @@ static void test_analysis_bass_hit(void) {
   puts("PASS test_analysis_bass_hit");
 }
 
-/* jump: +10 dB step fires once; a 10 dB swell over 10 s does not; music
-   starting after silence does */
+/* jump: +10 dB step fires once; a single 0.2 s burst of +10 dB over steady
+   music and a 10 dB swell over 10 s do not; music starting after silence
+   does */
 static void test_analysis_jump(void) {
   int i, n = 0, early = 0;
   song_t s;
@@ -327,10 +328,26 @@ static void test_analysis_jump(void) {
     analysis_clear_events();
   }
   assert(n == 1);
+  /* one 0.2 s burst, 10 dB up, in the middle of steady music */
+  fresh();
+  song_init(&s);
+  for (i = 0; i < CHUNKS(8); i++) {
+    song_chunk(&s, 1.0, 1.0, buf);
+    analysis_feed(buf, HOP);
+  }
+  analysis_clear_events();
+  n = 0;
+  for (i = 0; i < CHUNKS(3); i++) {
+    song_chunk(&s, 1.0, i < CHUNKS(0.2) ? 3.16 : 1.0, buf);
+    analysis_feed(buf, HOP);
+    n += analysis_get()->jump;
+    analysis_clear_events();
+  }
+  assert(n == 0);
   /* a swell of 10 dB over 10 s */
   fresh();
   song_init(&s);
-  for (i = 0; i < CHUNKS(5); i++) {
+  for (i = 0; i < CHUNKS(8); i++) {
     song_chunk(&s, 1.0, 1.0, buf);
     analysis_feed(buf, HOP);
   }

@@ -18,7 +18,7 @@ typedef struct {
   struct { double pitch, vel; } notes[AN_MAX_NOTES];
   int onset, beat, section;
   int bass_hit;              /* bass at least 1.8 x its usual, on the rise */
-  int jump;                  /* the last 0.2 s is 6 dB over the 3 s before */
+  int jump;                  /* the last 1 s is 6 dB over the 6 s before */
 } analysis_t;
 
 void analysis_init(int rate);            /* idempotent */

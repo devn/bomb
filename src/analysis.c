@@ -320,11 +320,11 @@ static void update_bands_rel(void) {
   }
 }
 
-/* jump: the level over the last 0.2 s against the average power of the 3 s
+/* jump: the level over the last 1 s against the average power of the 6 s
    before it.  6 dB over fires; below 3 dB it is ready again.  music
    starting after silence is a jump too */
-#define JF 17                        /* hops in 0.2 s */
-#define JS 258                       /* hops in the 3 s before */
+#define JF 86                        /* hops in 1 s */
+#define JS 517                       /* hops in the 6 s before */
 static double jpow[JF + JS];
 static int jhead = 0;
 static double jfast = 0, jslow = 0;
