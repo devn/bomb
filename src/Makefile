@@ -52,7 +52,7 @@ endif
 btrack_c.o btrack/BTrack.o btrack/OnsetDetectionFunction.o: %.o: %.cpp
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
-SRCS = bomb.c sdl.c sdl_audio.c autogain.c glyphs.c iris.c tune.c scope.c breed.c board_map.c cut.c analysis.c patch.c sound_dest.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
+SRCS = bomb.c sdl.c sdl_audio.c autogain.c glyphs.c iris.c tune.c scope.c breed.c board_map.c cut.c pace.c analysis.c patch.c sound_dest.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
        image.c image_rule.c image_seq.c libifs.c match.c quad.c rd.c rotor.c \
        rug.c rug_multi.c rug_rug.c shade.c slip.c sound.c static.c wave.c zio.c
 OBJS = $(SRCS:.c=.o)
@@ -84,7 +84,7 @@ clean:
 
 # unit tests: plain C programs, no SDL
 TEST_CFLAGS = -std=gnu89 -fwrapv -O1 -g -Wall -Wno-unused-function -I. $(AUBIO_CFLAGS)
-TESTS = tests/test_analysis tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_cut tests/test_autogain
+TESTS = tests/test_analysis tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_cut tests/test_pace tests/test_autogain
 
 # timing is measured on an optimised build without the sanitizers
 tests/test_analysis_fast: tests/test_analysis.c tests/siggen.h analysis.c analysis.h
@@ -105,6 +105,9 @@ tests/test_breed: tests/test_breed.c breed.c breed.h defs.h bomb.h
 tests/test_cut: tests/test_cut.c cut.c cut.h
 	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_cut.c cut.c -lm
 
+tests/test_pace: tests/test_pace.c pace.c pace.h
+	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_pace.c pace.c
+
 tests/test_autogain: tests/test_autogain.c autogain.c autogain.h
 	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_autogain.c autogain.c -lm
 
@@ -116,3 +119,14 @@ test: $(TESTS) $(if $(AUBIO_LIBS),tests/test_analysis_fast)
 	@if [ -n "$(AUBIO_LIBS)" ]; then ./tests/test_analysis_fast timing || exit 1; fi
 
 .PHONY: test
+
+# auto mode's pace, checked by running all of bomb without a screen on a
+# sound file named by PACE_MUSIC (see the test); it runs in real time
+tests/test_pacing_run: tests/test_pacing_run.c $(OBJS) $(BTRACK_OBJS)
+	$(CC) $(CFLAGS) $(PACE_FLAGS) -c -o tests/test_pacing_run.o tests/test_pacing_run.c
+	$(CC) $(LDFLAGS) -o $@ tests/test_pacing_run.o $(OBJS) $(BTRACK_OBJS) $(LDLIBS)
+
+test-pacing: tests/test_pacing_run
+	./tests/test_pacing_run
+
+.PHONY: test-pacing

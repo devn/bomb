@@ -381,11 +381,7 @@ In listen mode:
             sounds, cool for bright
   sections  when the music changes
             character, the colors
-            change (and in auto mode
-            the organ too; with no
-            new section for 30 s, or
-            60 s in calm music, auto
-            mode changes anyway)
+            change
   bass      pushes the motion
   mids      slide the colors when
             louder than usual
@@ -397,6 +393,20 @@ In listen mode:
             quiet everything rests:
             neutral colors, slow,
             no flashes
+
+In auto mode each view stays 20 to 40
+seconds, so you can see it react, then
+a whole new look comes: another view
+(the same one if L locks it), colors
+and settings.  If the music suddenly
+gets louder, the view changes at once,
+with a quicker melt, but never in its
+first 20 seconds.  The view left by F8,
+a word, the camera or a cut rotation
+gets its own 20 to 40 seconds.  A patch
+file with a change route works the same
+way.  In bands and classic, auto mode
+keeps its older, quicker pace.
 
 Static (A) follows the music too in
 listen mode: dark when quiet, denser

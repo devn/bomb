@@ -29,6 +29,7 @@ static char *bomb_c_id = "@(#) $Id: bomb.c,v 1.1.1.1 2002/12/08 20:49:40 spotspo
 #include "board_map.h"
 #include "sdl_bomb.h"
 #include "cut.h"
+#include "pace.h"
 extern int look_bred;
 int bomb_breed(int from_key);
 extern int chimera_on;
@@ -1745,11 +1746,9 @@ void step_rule_rd(int frame, rule_t *p, image8_t *fb);
 void step_rule_rd2(int frame, rule_t *p, image8_t *fb);
 
 #if sdl_bomb
-/* sound patches with a change route (listen mode) change the look when the
-   music changes character.  under manual control only the palette changes,
-   so the performer's mode stays; in auto mode the mode can change too, and
-   bomb's timed changes wait, except as a safety net when no section has
-   come for 30 s (up to 60 s in calm music). */
+/* sound patches with a change route (listen mode) change the palette when
+   the music changes character.  in auto mode the view changes at its own
+   pace instead of bomb's timed changes (pace.c, pace_frame below). */
 int patch_change_active(void);
 static time_t last_look_change = 0;
 
@@ -1798,26 +1797,20 @@ static void do_section_change(void) {
 	 chimera_section = 1;
       return;
    }
-   if (auto_mode) {
-      if (maybe_breed(rule_lock != 0)) return;
-      distrib(distrib_new | rule_lock, &rule, 0, 0);
-      if (rule.rule == rule_acidlife1) {   /* as self_play does */
-	 cmap.cmap = cmap_split;
-	 fade2cmap(&cmap);
-      } else if (R%2) {
-	 distrib(distrib_new, 0, &cmap, 0);
-	 fade2cmap(&cmap);
-      }
-   } else {
+   if (auto_mode && rule.rule == rule_acidlife1)   /* as self_play does */
+      cmap.cmap = cmap_split;
+   else
       distrib(distrib_new, 0, &cmap, 0);
-      fade2cmap(&cmap);
-   }
+   fade2cmap(&cmap);
 }
 
-/* may bomb's own timed changes run now? */
+/* may bomb's own timed changes run now?  in listen mode the pace changes
+   the look, and only during a rotation do palettes and drift go on, when
+   no section has come for 30 s (up to 60 s in calm music) */
 static int timed_changes_allowed(void) {
    if (!patch_change_active() || !auto_mode) return 1;
    extern cut_state_t rot_cut_st;
+   if (!rot_active) return 0;
    if (!last_look_change) last_look_change = time(0);
    /* steady songs can go minutes without a section: don't sit that long */
    return time(0) - last_look_change >= 30 + 30 * cut_calm(&rot_cut_st);
@@ -1856,11 +1849,13 @@ static const char *test_env(const char *name) {
   return on ? getenv(name) : 0;
 }
 
-/* which views may be parents: none the -rule mask leaves out, and only
-   the current one while the view is locked */
+/* which views may be parents: none the -rule mask leaves out, only the
+   current one while the view is locked, and not the one the pace leaves */
 static int breed_hold_view = 0;
+static int breed_not_view = -1;
 static int breed_view_ok(int r) {
   if (breed_hold_view && r != rule.rule) return 0;
+  if (r == breed_not_view) return 0;
   return r == rule_iris || ((1 << r) & rule_mask);
 }
 
@@ -2487,12 +2482,14 @@ cut_state_t rot_cut_st;         /* entering, leaving and cues (cut.c) */
 static int rot_cut_on = 0;      /* auto mode, view unlocked, last frame */
 static int rot_last_beats = 0;
 static double rot_note_vel = 0; /* this frame's strongest note */
+int pace_jump = 0;              /* the loudness jumped this frame */
 static int rot_disliked = -1;   /* a view a vote wants out */
 
-/* before the sound frame clears them: this frame's notes */
+/* before the sound frame clears them: this frame's notes, and a jump */
 void rot_notes(void) {
   const analysis_t *a = analysis_get();
   int i;
+  pace_jump = a->jump;
   rot_note_vel = 0;
   for (i = 0; i < a->n_notes; i++)
     if (a->notes[i].vel > rot_note_vel) rot_note_vel = a->notes[i].vel;
@@ -2763,8 +2760,8 @@ int bomb_breed_held(int hold_view) {
 
 /* each frame at the safe point: a chimera switches halves every 16
    beats, at a section change, or after 20 s if the beats are slower than
-   that.  It ends after CHIMERA_TURNS turns (so in listen mode the next
-   section brings a new look), when the view is locked, or when anything
+   that.  It ends after CHIMERA_TURNS turns (and in listen mode the view
+   then on screen gets its own 20-40 s), when the view is locked, or when anything
    else changes the look or the view; the look on screen then stays, no
    longer counted as bred */
 void bomb_cross_frame(void) {
@@ -2798,13 +2795,50 @@ void bomb_cross_frame(void) {
   }
 }
 
+pace_state_t pace_st;           /* how long this view stays (pace.c) */
+
 int bomb_breed(int from_key) {
   int ok = bomb_breed_held(rule_lock != 0);
   if (ok && from_key) {          /* auto mode leaves the child a while */
     if (timer < 300) timer = 300;
     last_look_change = time(0);
+    pace_off(&pace_st);          /* a child may keep the view: start anew */
   }
   return ok;
+}
+
+/* each frame at the safe point.  In auto mode with a patch that changes
+   the look (listen mode), a view stays 20-40 s, then a whole new look
+   comes: a child of liked looks or a random one, of another view unless
+   the view is locked.  A jump in loudness brings it early, with a
+   shorter melt */
+static void pace_frame(void) {
+  extern double sdl_blend_next;
+  int from = rule.rule, why, tries, fill = delayed_fill;
+  if (!auto_mode || !patch_change_active()) {
+    pace_off(&pace_st);
+    return;
+  }
+  why = pace_update(&pace_st, rot_clock(), rule.rule,
+                    rot_active || glyph_auto_showing() || chimera_on,
+                    pace_jump, breed_rnd);
+  if (why == PACE_NONE) return;
+  if (!rule_lock) breed_not_view = from;
+  if (!maybe_breed(rule_lock != 0)) {
+    /* distrib may pick the same view again; -rule may allow no other */
+    for (tries = 0; tries < 40; tries++) {
+      delayed_fill = fill;       /* a rejected view may have wanted noise */
+      distrib(distrib_new | rule_lock, &rule, 0, 0);
+      if (rule_lock || rule.rule != from) break;
+    }
+    distrib(distrib_new, 0, &cmap, 0);
+    if (rule.rule == rule_acidlife1) cmap.cmap = cmap_split;
+    fade2cmap(&cmap);
+  }
+  breed_not_view = -1;
+  if (why == PACE_JUMP) sdl_blend_next = PACE_JUMP_MELT;
+  last_look_change = time(0);
+  pace_restart(&pace_st, rot_clock(), rule.rule, breed_rnd);
 }
 #endif
 
@@ -2824,7 +2858,7 @@ void self_play() {
     return;
 
       if (0 >= timer && !timed_changes_allowed())
-	 timer = 100;             /* listen mode: sections change the look */
+	 timer = 100;             /* listen mode: the pace changes the look */
       if (0 >= timer) {
 	 int held = VIEW_HELD;   /* no changes of view; palette and drift go on */
 #if sdl_bomb
@@ -3928,6 +3962,7 @@ bomb_work()
 	 if (!bomb_breed(1)) sdl_message_no_likes();
 	 breed_pending_key = 0;
       }
+      pace_frame();
       bomb_cross_frame();
       if (tune_pending_rule >= 0) {
 	 rule.rule = tune_pending_rule;
