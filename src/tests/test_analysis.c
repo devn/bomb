@@ -186,6 +186,209 @@ static void test_analysis_bands_relative(void) {
   puts("PASS test_analysis_bands_relative");
 }
 
+/* ---- bass, mid and high against the song, eased, and two events ------
+   A test song: two bass tones, a 1 kHz tone and hiss, at a steady level with
+   0.3 s bursts (4 x the amplitude, all bands) at the given seconds. g
+   scales the whole signal, so the same song can be played quiet. */
+typedef struct { double hiss[4], ph, ph2, ph3; unsigned seed2; } song_t;
+
+static void song_init(song_t *s) {
+  memset(s, 0, sizeof(*s));
+  s->seed2 = 9;
+}
+
+static void song_chunk(song_t *s, double g, double boost, short *out) {
+  short a[HOP], a2[HOP], b[HOP], c[HOP];
+  int i;
+  gen_sine(a, HOP, 70, 700, &s->ph2);
+  gen_sine(a2, HOP, 110, 700, &s->ph3);
+  gen_sine(b, HOP, 1000, 1500, &s->ph);
+  gen_highpass_noise(c, HOP, 600, 4000, s->hiss, &s->seed2);
+  for (i = 0; i < HOP; i++)
+    out[i] = sg_clip(g * boost * ((double) a[i] + a2[i] + b[i] + c[i]));
+}
+
+/* a log of what happened in one run of the test song */
+typedef struct {
+  double v[6];              /* last values: rel x3, att x3 */
+  int hits, jumps;
+  double peak_rel, att_100ms, att_after;
+} songlog_t;
+
+static void read6(double *v) {
+  const analysis_t *a = analysis_get();
+  v[0] = a->bass_rel; v[1] = a->mid_rel; v[2] = a->high_rel;
+  v[3] = a->bass_att; v[4] = a->mid_att; v[5] = a->high_att;
+}
+
+static void test_analysis_bands_steady(void) {
+  int i;
+  double ph = 0;
+  short b[HOP];
+  fresh();
+  for (i = 0; i < CHUNKS(8); i++) {
+    gen_sine(b, HOP, 100, 8000, &ph);
+    analysis_feed(b, HOP);
+  }
+  printf("  steady 100 Hz: bass_rel %.3f bass_att %.3f\n",
+         analysis_get()->bass_rel, analysis_get()->bass_att);
+  assert(fabs(analysis_get()->bass_rel - 0.5) < 0.03);
+  assert(fabs(analysis_get()->bass_att - 0.5) < 0.05);
+  puts("PASS test_analysis_bands_steady");
+}
+
+/* a burst reads high at once in _rel; _att rises within 0.1 s and is
+   still above usual 0.2 s after the burst ends */
+static void test_analysis_bands_burst(void) {
+  int i;
+  song_t s;
+  double peak100 = 0, att100 = 0, att_after = 0, rel_before = 0;
+  fresh();
+  song_init(&s);
+  for (i = 0; i < CHUNKS(8); i++) {
+    song_chunk(&s, 1.0, 1.0, buf);
+    analysis_feed(buf, HOP);
+    if (i >= CHUNKS(7)) rel_before += analysis_get()->bass_rel / (CHUNKS(8) - CHUNKS(7));
+  }
+  for (i = 0; i < CHUNKS(0.3); i++) {
+    song_chunk(&s, 1.0, 4.0, buf);
+    analysis_feed(buf, HOP);
+    if (i * HOP < 0.1 * SG_RATE) {
+      if (analysis_get()->bass_rel > peak100) peak100 = analysis_get()->bass_rel;
+      if (analysis_get()->bass_att > att100) att100 = analysis_get()->bass_att;
+    }
+  }
+  for (i = 0; i < CHUNKS(0.2); i++) {
+    song_chunk(&s, 1.0, 1.0, buf);
+    analysis_feed(buf, HOP);
+  }
+  att_after = analysis_get()->bass_att;
+  printf("  burst: before %.2f, rel within 0.1 s %.2f, att within 0.1 s %.2f, "
+         "att 0.2 s after %.2f\n", rel_before, peak100, att100, att_after);
+  assert(fabs(rel_before - 0.5) < 0.12);
+  assert(peak100 > 0.8);
+  assert(att100 > 0.65);
+  assert(att_after > 0.5);
+  puts("PASS test_analysis_bands_burst");
+}
+
+/* bursts at 4, 6 and 8 s: three bass_hits, not on the steady song */
+static void run_song(double g, songlog_t *lg, double sec_end) {
+  int i, hits = 0, jumps = 0;
+  song_t s;
+  fresh();
+  song_init(&s);
+  memset(lg, 0, sizeof(*lg));
+  for (i = 0; i < CHUNKS(sec_end); i++) {
+    double t = (double) i * HOP / SG_RATE;
+    double boost = ((t >= 4 && t < 4.3) || (t >= 6 && t < 6.3) ||
+                    (t >= 8 && t < 8.3)) ? 4.0 : 1.0;
+    song_chunk(&s, g, boost, buf);
+    analysis_feed(buf, HOP);
+    if (t > 2) {                        /* skip the start-up jump */
+      hits += analysis_get()->bass_hit;
+      jumps += analysis_get()->jump;
+    }
+    analysis_clear_events();
+    read6(lg->v);
+  }
+  lg->hits = hits; lg->jumps = jumps;
+}
+
+static void test_analysis_bass_hit(void) {
+  songlog_t lg;
+  run_song(1.0, &lg, 12);
+  printf("  3 bursts: bass_hit %d\n", lg.hits);
+  assert(lg.hits == 3);
+  run_song(1.0, &lg, 3.9);              /* the steady song only */
+  assert(lg.hits == 0);
+  puts("PASS test_analysis_bass_hit");
+}
+
+/* jump: +10 dB step fires once; a 10 dB swell over 10 s does not; music
+   starting after silence does */
+static void test_analysis_jump(void) {
+  int i, n = 0, early = 0;
+  song_t s;
+  double g;
+  fresh();
+  song_init(&s);
+  for (i = 0; i < CHUNKS(5); i++) {          /* start from silence */
+    song_chunk(&s, 1.0, 1.0, buf);
+    analysis_feed(buf, HOP);
+    if (analysis_get()->jump) early++;
+    analysis_clear_events();
+  }
+  assert(early == 1);
+  for (i = 0; i < CHUNKS(1.5); i++) {
+    song_chunk(&s, 1.0, 3.16, buf);          /* +10 dB step */
+    analysis_feed(buf, HOP);
+    n += analysis_get()->jump;
+    analysis_clear_events();
+  }
+  assert(n == 1);
+  /* a swell of 10 dB over 10 s */
+  fresh();
+  song_init(&s);
+  for (i = 0; i < CHUNKS(5); i++) {
+    song_chunk(&s, 1.0, 1.0, buf);
+    analysis_feed(buf, HOP);
+  }
+  analysis_clear_events();
+  n = 0;
+  for (i = 0; i < CHUNKS(10); i++) {
+    g = pow(10.0, 10.0 * i / CHUNKS(10) / 20.0);
+    song_chunk(&s, 1.0, g, buf);
+    analysis_feed(buf, HOP);
+    n += analysis_get()->jump;
+    analysis_clear_events();
+  }
+  assert(n == 0);
+  puts("PASS test_analysis_jump");
+}
+
+/* the same song 30 dB quieter: the same events and values */
+static void test_analysis_quiet_same(void) {
+  songlog_t loud, quiet;
+  int k;
+  double worst = 0;
+  run_song(1.0, &loud, 12);
+  run_song(0.0316, &quiet, 12);
+  for (k = 0; k < 6; k++)
+    if (fabs(loud.v[k] - quiet.v[k]) > worst) worst = fabs(loud.v[k] - quiet.v[k]);
+  printf("  -30 dB: hits %d/%d jumps %d/%d, worst final diff %.3f\n",
+         loud.hits, quiet.hits, loud.jumps, quiet.jumps, worst);
+  assert(loud.hits == quiet.hits && loud.jumps == quiet.jumps);
+  assert(worst < 0.02);
+  puts("PASS test_analysis_quiet_same");
+}
+
+/* silence: all six values zero and no events */
+static void test_analysis_bands_silence(void) {
+  int i, k, events = 0;
+  song_t s;
+  double v[6];
+  fresh();
+  song_init(&s);
+  for (i = 0; i < CHUNKS(6); i++) {
+    song_chunk(&s, 1.0, 1.0, buf);
+    analysis_feed(buf, HOP);
+  }
+  analysis_clear_events();
+  memset(buf, 0, sizeof(buf));
+  for (i = 0; i < CHUNKS(3); i++) {
+    analysis_feed(buf, HOP);
+    if (i > CHUNKS(0.6)) {
+      events += analysis_get()->bass_hit + analysis_get()->jump;
+      read6(v);
+      for (k = 0; k < 6; k++) assert(v[k] == 0);
+    }
+    analysis_clear_events();
+  }
+  assert(events == 0);
+  puts("PASS test_analysis_bands_silence");
+}
+
 static void test_analysis_brightness(void) {
   int i, n = CHUNKS(10), m = 0;
   double st[4] = {0, 0, 0, 0}, low = 0, high = 0;
@@ -451,6 +654,12 @@ int main(int argc, char **argv) {
   test_analysis_muted_is_calm();
   test_analysis_silence_rests();
   test_analysis_bands_relative();
+  test_analysis_bands_steady();
+  test_analysis_bands_burst();
+  test_analysis_bass_hit();
+  test_analysis_jump();
+  test_analysis_quiet_same();
+  test_analysis_bands_silence();
   test_analysis_brightness();
   test_analysis_clipping();
   test_analysis_bands_passthrough();

@@ -180,6 +180,7 @@ static void update_intensity(double rms) {
 
 static int resting(void);
 static void update_bands_rel(void);
+static void jump_reset(void);
 
 #define HP_K 256          /* bins used: up to about 11 kHz */
 #define HP_T 9            /* hops of history for the harmonic median */
@@ -269,29 +270,99 @@ static void update_percussive(void) {
 double analysis_btrack_bpm(void) { return btrack_bpm_v; }
 
 /* bass (40-150 Hz), mid (150 Hz-2 kHz), high (2-11 kHz), each as its
-   energy now over its average of the last ~1.3 s (bass, mid
-   and treb, scaled so 0.5 is usual) */
+   energy now over its average of the last ~4 s (scaled so
+   0.5 is usual), and the same eased 0.05 s
+   rising and 0.3 s falling.  bass_hit: bass at least 1.8 x its usual, on
+   the rise, one per 0.25 s, ready again below 1.2 x.  nothing while
+   resting. */
 static double band_hist[3];
+static long band_n = 0;              /* hops averaged so far */
+static double att_v[3];
+static int hit_armed = 1;
+static long hops_since_hit = 1000;
 static void update_bands_rel(void) {
   static const double edge[4] = { 40, 150, 2000, 11000 };
-  double *out[3];
+  double *out[3], *att[3];
+  double k_hist = coef(4.0);
   int b, k;
   out[0] = &an.bass_rel; out[1] = &an.mid_rel; out[2] = &an.high_rel;
+  att[0] = &an.bass_att; att[1] = &an.mid_att; att[2] = &an.high_att;
+  /* a plain average until 4 s have gone by, so a start isn't a surprise */
+  if (1.0 / (band_n + 1) > k_hist) k_hist = 1.0 / (band_n + 1);
+  band_n++;
+  hops_since_hit++;
   for (b = 0; b < 3; b++) {
     int k0 = (int) (edge[b] * WIN / rate), k1 = (int) (edge[b + 1] * WIN / rate);
-    double e = 0;
+    double e = 0, ratio = 0;
     if (k0 < 1) k0 = 1;
     if (k1 > WIN / 2) k1 = WIN / 2;
     for (k = k0; k < k1; k++) e += (double) fre[k] * fre[k] + (double) fim[k] * fim[k];
     e /= (k1 - k0);
     if (band_hist[b] <= 0) band_hist[b] = e;   /* first sound: usual */
-    *out[b] = band_hist[b] > 1e-9 ? clamp01(0.5 * e / band_hist[b]) : 0;
-    band_hist[b] += (e - band_hist[b]) * coef(1.3);
+    if (band_hist[b] > 1e-9) ratio = e / band_hist[b];
+    *out[b] = clamp01(0.5 * ratio);
+    band_hist[b] += (e - band_hist[b]) * k_hist;
+    att_v[b] += (*out[b] - att_v[b]) * coef(*out[b] > att_v[b] ? 0.05 : 0.3);
+    *att[b] = clamp01(att_v[b]);
+    if (b == 0) {
+      if (ratio < 1.2) hit_armed = 1;
+      if (hit_armed && ratio >= 1.8 && hops_since_hit * HOP >= 0.25 * rate
+          && !resting()) {
+        an.bass_hit = 1;
+        hit_armed = 0;
+        hops_since_hit = 0;
+      }
+    }
+  }
+  if (resting()) {
+    for (b = 0; b < 3; b++) { *out[b] = 0; *att[b] = 0; att_v[b] = 0; }
+    an.bass_hit = 0;
+  }
+}
+
+/* jump: the level over the last 0.2 s against the average power of the 3 s
+   before it.  6 dB over fires; below 3 dB it is ready again.  music
+   starting after silence is a jump too */
+#define JF 17                        /* hops in 0.2 s */
+#define JS 258                       /* hops in the 3 s before */
+static double jpow[JF + JS];
+static int jhead = 0;
+static double jfast = 0, jslow = 0;
+static int jump_armed = 1;
+static void jump_reset(void) {
+  memset(jpow, 0, sizeof(jpow));
+  jhead = 0;
+  jfast = jslow = 0;
+  jump_armed = 1;
+}
+
+static void update_jump(double power) {
+  double d, f, s;
+  int n = JF + JS;
+  double leave_f = jpow[(jhead + n - JF) % n];  /* fast -> slow */
+  jfast += power - leave_f;
+  jslow += leave_f - jpow[jhead];                /* oldest drops out */
+  jpow[jhead] = power;
+  jhead = (jhead + 1) % n;
+  if (jfast < 0) jfast = 0;
+  if (jslow < 0) jslow = 0;
+  f = jfast / JF;
+  s = jslow / JS;
+  d = 10.0 * log10((f + 1e-12) / (s + 1e-12));
+  if (d < 3.0) jump_armed = 1;
+  if (jump_armed && d >= 6.0 && f > 1e-6 && !resting()) {
+    an.jump = 1;
+    jump_armed = 0;
   }
 }
 
 static void percussive_reset(void) {
   memset(band_hist, 0, sizeof(band_hist));
+  memset(att_v, 0, sizeof(att_v));
+  band_n = 0;
+  hit_armed = 1;
+  hops_since_hit = 1000;
+  jump_reset();
   memset(hp_hist, 0, sizeof(hp_hist));
   memset(hp_prev, 0, sizeof(hp_prev));
   hp_head = 0;
@@ -343,6 +414,7 @@ static void hop(void) {
   else silent_hops = 0;
   update_intensity(sqrt(s2 / HOP));
   update_brightness();
+  update_jump(s2 / HOP);
   if (resting()) rest();
 #ifdef HAVE_AUBIO
   aubio_hop(h);
@@ -380,6 +452,7 @@ const analysis_t *analysis_get(void) { return &an; }
 void analysis_clear_events(void) {
   an.n_notes = 0;
   an.onset = an.beat = an.section = 0;
+  an.bass_hit = an.jump = 0;
 }
 
 int analysis_has_aubio(void) {

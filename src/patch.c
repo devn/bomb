@@ -20,7 +20,9 @@
 
 static const char *src_names[SRC_N] = {
   "level", "intensity", "density", "brightness", "pitch",
-  "bass", "mid", "high", "tempo", "bass_rel", "mid_rel", "high_rel", "always", "note", "onset", "beat", "section" };
+  "bass", "mid", "high", "tempo", "bass_rel", "mid_rel", "high_rel", "always",
+  "bass_att", "mid_att", "high_att", "note", "onset", "beat", "section",
+  "bass_hit" };
 static const char *dest_names[D_N] = {
   "speed", "bright", "sat", "tint", "cycle", "pen", "texture",
   "zoom", "rot", "warp", "echo",
@@ -203,7 +205,10 @@ static const char *builtin_listen =
   "note       splash  0.6 min=0.4\n"
   "note       imprint 0.8 min=0.75\n"
   "section    imprint 1.0\n"
-  "section    change  1.0\n";
+  "section    change  1.0\n"
+  "bass_att   bright  0.25 lin 0\n"
+  "mid_att    cycle   0.4 lin 0\n"
+  "high_rel   pen     0.5 lin 0\n";
 
 int patch_builtin(const char *name, patch_t *p) {
   char err[100];
@@ -241,6 +246,9 @@ static double source_value(const analysis_t *a, int src) {
   case SRC_BASS_REL: return a->bass_rel;
   case SRC_MID_REL: return a->mid_rel;
   case SRC_HIGH_REL: return a->high_rel;
+  case SRC_BASS_ATT: return a->bass_att;
+  case SRC_MID_ATT: return a->mid_att;
+  case SRC_HIGH_ATT: return a->high_att;
   case SRC_ALWAYS: return 1.0;           /* a base amount for a destination */
   }
   return 0;
@@ -314,6 +322,7 @@ void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
     case SRC_ONSET: if (a->onset) fire(o, r->dest, amt, a->pitch); break;
     case SRC_BEAT: if (a->beat) fire(o, r->dest, amt, a->pitch); break;
     case SRC_SECTION: if (a->section) fire(o, r->dest, amt, a->pitch); break;
+    case SRC_BASS_HIT: if (a->bass_hit) fire(o, r->dest, amt, a->pitch); break;
     }
   }
   for (i = 0; i < D_N; i++)

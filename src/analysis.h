@@ -8,13 +8,17 @@ typedef struct {
   double level, intensity, density, brightness, pitch, bass, mid, high;
   double stretch;            /* like intensity, but against the last ~minute, with density */
   double tempo;              /* beats per minute: 60 -> 0, 180 -> 1 */
-  /* bands against their own last ~1.3 s: 0.5 = usual for
-     this song, 1 = twice as loud or more */
+  /* bands against their own last ~4 s: 0.5 =
+     usual for this song, 1 = twice as loud or more */
   double bass_rel, mid_rel, high_rel;
+  /* the same, eased: 0.05 s rising, 0.3 s falling */
+  double bass_att, mid_att, high_att;
   /* events since analysis_clear_events() */
   int n_notes;
   struct { double pitch, vel; } notes[AN_MAX_NOTES];
   int onset, beat, section;
+  int bass_hit;              /* bass at least 1.8 x its usual, on the rise */
+  int jump;                  /* the last 0.2 s is 6 dB over the 3 s before */
 } analysis_t;
 
 void analysis_init(int rate);            /* idempotent */

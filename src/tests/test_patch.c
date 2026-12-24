@@ -79,7 +79,7 @@ static void test_patch_builtins(void) {
   assert(has_route(&p, SRC_HIGH, D_PEN, 1.0));
   assert(!patch_has_dest(&p, D_SPEED));
   assert(patch_builtin("listen", &p));
-  assert(p.n == 11);          /* the warp comes from the warp styles */
+  assert(p.n == 14);          /* the warp comes from the warp styles */
   /* the tuning session's approved routes: motion follows the tempo,
      a soft flash on each beat, drum hits splash */
   i = has_route(&p, SRC_TEMPO, D_SPEED, 0.5);
@@ -96,6 +96,10 @@ static void test_patch_builtins(void) {
   assert(i && fabs(p.r[i-1].min - 0.75) < 1e-9);
   assert(has_route(&p, SRC_SECTION, D_IMPRINT, 1.0));
   assert(has_route(&p, SRC_SECTION, D_CHANGE, 1.0));
+  /* the eased bands and the treble over its usual */
+  assert(has_route(&p, SRC_BASS_ATT, D_BRIGHT, 0.25));
+  assert(has_route(&p, SRC_MID_ATT, D_CYCLE, 0.4));
+  assert(has_route(&p, SRC_HIGH_REL, D_PEN, 0.5));
   assert(!patch_builtin("nope", &p));
   puts("PASS test_patch_builtins");
 }
@@ -221,6 +225,30 @@ static void write_file(const char *path, const char *text, long when) {
   utime(path, &t);
 }
 
+/* the eased bands are continuous sources, bass_hit is an event */
+static void test_patch_band_sources(void) {
+  patch_t p;
+  patch_out_t o;
+  analysis_t a;
+  assert(patch_parse("bass_att bright 1.0\nmid_att cycle 1.0\n"
+                     "high_att pen 1.0\nbass_hit splash 0.7\n", "t", &p, err,
+                     sizeof(err)) == 0 && p.n == 4);
+  assert(p.r[0].src == SRC_BASS_ATT && p.r[1].src == SRC_MID_ATT);
+  assert(p.r[2].src == SRC_HIGH_ATT && p.r[3].src == SRC_BASS_HIT);
+  /* an event source needs an event destination, as for the others */
+  assert(patch_parse("bass_hit bright 1.0\n", "t", &p, err, sizeof(err)) != 0);
+  assert(patch_parse("bass_att splash 1.0\n", "t", &p, err, sizeof(err)) != 0);
+  patch_parse("bass_att bright 1.0\nbass_hit splash 0.7\n", "t", &p, err,
+              sizeof(err));
+  memset(&a, 0, sizeof(a));
+  a.bass_att = 0.8; a.bass_hit = 1;
+  patch_eval(&p, &a, 0, 0.03, &o);
+  assert(o.cont[D_BRIGHT] > 0);
+  assert(o.has[D_BRIGHT]);
+  assert(o.nfire == 1 && o.fire[0].dest == D_SPLASH);
+  puts("PASS test_patch_band_sources");
+}
+
 static void test_patch_reload(void) {
   char path[] = "/tmp/bomb_patch_XXXXXX";
   int fd = mkstemp(path);
@@ -338,6 +366,7 @@ int main(void) {
   test_patch_eval_dip_and_centre();
   test_patch_eval_events();
   test_patch_sum_and_clamp();
+  test_patch_band_sources();
   test_patch_reload();
   test_patch_reset_starts_at_target();
   test_patch_views();

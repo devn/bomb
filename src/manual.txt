@@ -386,6 +386,13 @@ In listen mode:
             new section for 30 s, or
             60 s in calm music, auto
             mode changes anyway)
+  bass      the bass lifts the
+            brightness; a loud mid
+            shifts the colors; loud
+            highs widen the pen.
+            All against the song's
+            own last 4 seconds, so
+            volume doesn't matter
   silence   after half a second of
             quiet everything rests:
             neutral colors, slow,
@@ -432,11 +439,15 @@ or sqrt; smooth is seconds (0-30);
 Sources, all 0 to 1: level intensity
 density brightness pitch bass mid high
 tempo, bass_rel mid_rel high_rel (each
-band against its own last second or
-so: 0.5 is usual, 1 is twice as loud),
-and always (a steady 1).  Events: note
-onset beat section.  A note route can
-add min=0.6 to skip quiet notes.
+band against its own last 4 seconds:
+0.5 is usual, 1 is twice as loud), bass_att mid_att
+high_att (the same, rising in 0.05 s
+and falling over 0.3 s), and always
+(a steady 1).  Events: note onset
+beat section bass_hit (bass at least
+1.8 times its usual, on the rise).
+A note route can add min=0.6 to skip
+quiet notes.
 
 Destinations: speed cycle pen texture
 (added up), bright sat (dim as the
