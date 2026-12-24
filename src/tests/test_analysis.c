@@ -380,6 +380,43 @@ static void test_analysis_quiet_same(void) {
   puts("PASS test_analysis_quiet_same");
 }
 
+/* music returning after a long silence: the band averages start over, so
+   the values read usual within half a second and no bass_hit fires on a
+   steady tone; jump does fire */
+static void test_analysis_bands_return(void) {
+  int i, hits = 0, jumps = 0, k;
+  double mean[6] = {0, 0, 0, 0, 0, 0};
+  song_t s;
+  fresh();
+  song_init(&s);
+  for (i = 0; i < CHUNKS(8); i++) {
+    song_chunk(&s, 1.0, 1.0, buf);
+    analysis_feed(buf, HOP);
+  }
+  memset(buf, 0, sizeof(buf));
+  for (i = 0; i < CHUNKS(20); i++) analysis_feed(buf, HOP);
+  analysis_clear_events();
+  for (i = 0; i < CHUNKS(4); i++) {
+    double v[6];
+    song_chunk(&s, 1.0, 1.0, buf);
+    analysis_feed(buf, HOP);
+    hits += analysis_get()->bass_hit;
+    if (i < CHUNKS(0.5)) jumps += analysis_get()->jump;
+    analysis_clear_events();
+    read6(v);
+    if (i >= CHUNKS(0.1) && i < CHUNKS(0.5))
+      for (k = 0; k < 6; k++) {   /* single hops wobble: mean near, none pegged */
+        mean[k] += v[k] / (CHUNKS(0.5) - CHUNKS(0.1));
+        assert(v[k] < 0.8);
+      }
+  }
+  for (k = 0; k < 6; k++) assert(fabs(mean[k] - 0.5) < 0.1);
+  printf("  return: hits %d jumps %d, mean bass_rel %.2f\n", hits, jumps, mean[0]);
+  assert(hits == 0);
+  assert(jumps >= 1);
+  puts("PASS test_analysis_bands_return");
+}
+
 /* silence: all six values zero and no events */
 static void test_analysis_bands_silence(void) {
   int i, k, events = 0;
@@ -677,6 +714,7 @@ int main(int argc, char **argv) {
   test_analysis_jump();
   test_analysis_quiet_same();
   test_analysis_bands_silence();
+  test_analysis_bands_return();
   test_analysis_brightness();
   test_analysis_clipping();
   test_analysis_bands_passthrough();

@@ -386,10 +386,10 @@ In listen mode:
             new section for 30 s, or
             60 s in calm music, auto
             mode changes anyway)
-  bass      the bass lifts the
-            brightness; a loud mid
-            shifts the colors; loud
-            highs widen the pen.
+  bass      pushes the motion
+  mids      slide the colors when
+            louder than usual
+  treble    widens rotorug's pen
             All against the song's
             own last 4 seconds, so
             volume doesn't matter

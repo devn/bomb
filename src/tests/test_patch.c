@@ -82,7 +82,7 @@ static void test_patch_builtins(void) {
   assert(p.n == 14);          /* the warp comes from the warp styles */
   /* the tuning session's approved routes: motion follows the tempo,
      a soft flash on each beat, drum hits splash */
-  i = has_route(&p, SRC_TEMPO, D_SPEED, 0.5);
+  i = has_route(&p, SRC_TEMPO, D_SPEED, 0.4);
   assert(i && p.r[i-1].curve == CURVE_LIN && fabs(p.r[i-1].smooth - 4) < 1e-9);
   assert(!has_route(&p, SRC_INTENSITY, D_SPEED, 0.5));
   assert(has_route(&p, SRC_INTENSITY, D_BRIGHT, 0.4));
@@ -97,9 +97,16 @@ static void test_patch_builtins(void) {
   assert(has_route(&p, SRC_SECTION, D_IMPRINT, 1.0));
   assert(has_route(&p, SRC_SECTION, D_CHANGE, 1.0));
   /* the eased bands and the treble over its usual */
-  assert(has_route(&p, SRC_BASS_ATT, D_BRIGHT, 0.25));
-  assert(has_route(&p, SRC_MID_ATT, D_CYCLE, 0.4));
-  assert(has_route(&p, SRC_HIGH_REL, D_PEN, 0.5));
+  i = has_route(&p, SRC_BASS_ATT, D_SPEED, 0.3);
+  assert(i && p.r[i-1].curve == CURVE_SQ && p.r[i-1].smooth == 0);
+  i = has_route(&p, SRC_MID_ATT, D_CYCLE, 0.4);
+  assert(i && p.r[i-1].curve == CURVE_SQ && p.r[i-1].smooth == 0);
+  i = has_route(&p, SRC_HIGH_ATT, D_PEN, 0.4);
+  assert(i && p.r[i-1].curve == CURVE_LIN && p.r[i-1].smooth == 0);
+  /* the bass does not touch the brightness */
+  assert(!has_route(&p, SRC_BASS_ATT, D_BRIGHT, 0.25));
+  assert(!has_route(&p, SRC_BASS_REL, D_BRIGHT, 0.25));
+  assert(!has_route(&p, SRC_HIGH_REL, D_PEN, 0.5));
   assert(!patch_builtin("nope", &p));
   puts("PASS test_patch_builtins");
 }

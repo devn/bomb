@@ -195,7 +195,7 @@ static const char *builtin_bands =
 /* as approved in the tuning sessions: motion follows the tempo, a soft
    flash on each beat, drum hits splash, loudness lifts the colour */
 static const char *builtin_listen =
-  "tempo      speed   0.5 lin 4\n"
+  "tempo      speed   0.4 lin 4\n"
   "intensity  bright  0.4 lin 2\n"
   "intensity  sat     0.3 lin 2\n"
   "brightness tint    1.0 lin 3\n"
@@ -206,9 +206,9 @@ static const char *builtin_listen =
   "note       imprint 0.8 min=0.75\n"
   "section    imprint 1.0\n"
   "section    change  1.0\n"
-  "bass_att   bright  0.25 lin 0\n"
-  "mid_att    cycle   0.4 lin 0\n"
-  "high_rel   pen     0.5 lin 0\n";
+  "bass_att   speed   0.3 sq 0\n"
+  "mid_att    cycle   0.4 sq 0\n"
+  "high_att   pen     0.4 lin 0\n";
 
 int patch_builtin(const char *name, patch_t *p) {
   char err[100];

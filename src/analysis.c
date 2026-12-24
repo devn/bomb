@@ -280,18 +280,34 @@ static long band_n = 0;              /* hops averaged so far */
 static double att_v[3];
 static int hit_armed = 1;
 static long hops_since_hit = 1000;
+static int was_resting = 0;
+static int band_warm = 0;            /* hops left while the window fills */
 static void update_bands_rel(void) {
   static const double edge[4] = { 40, 150, 2000, 11000 };
   double *out[3], *att[3];
   double k_hist = coef(4.0);
-  int b, k;
+  int b, k, warming;
   out[0] = &an.bass_rel; out[1] = &an.mid_rel; out[2] = &an.high_rel;
   att[0] = &an.bass_att; att[1] = &an.mid_att; att[2] = &an.high_att;
   /* a plain average until 4 s have gone by, so a start isn't a surprise */
   if (1.0 / (band_n + 1) > k_hist) k_hist = 1.0 / (band_n + 1);
-  band_n++;
   hops_since_hit++;
-  for (b = 0; b < 3; b++) {
+  /* music back after silence: start over as at the very start, and wait
+     for the window to fill with it before measuring */
+  if (was_resting && !resting()) {
+    band_warm = WIN / HOP;
+    band_n = 0;
+    hit_armed = 1;
+    for (b = 0; b < 3; b++) { band_hist[b] = 0; att_v[b] = 0.5; }
+  }
+  was_resting = resting();
+  warming = band_warm > 0;
+  if (warming) {
+    band_warm--;
+    for (b = 0; b < 3; b++) { *out[b] = 0.5; *att[b] = att_v[b] = 0.5; }
+  } else
+    band_n++;
+  for (b = 0; b < 3 && !warming; b++) {
     int k0 = (int) (edge[b] * WIN / rate), k1 = (int) (edge[b + 1] * WIN / rate);
     double e = 0, ratio = 0;
     if (k0 < 1) k0 = 1;
@@ -323,31 +339,43 @@ static void update_bands_rel(void) {
 /* jump: the level over the last 1 s against the average power of the 6 s
    before it.  6 dB over fires; below 3 dB it is ready again.  music
    starting after silence is a jump too */
-#define JF 86                        /* hops in 1 s */
-#define JS 517                       /* hops in the 6 s before */
-static double jpow[JF + JS];
+#define JMAX 1400                    /* ring size: enough up to 96 kHz */
+static double jpow[JMAX];
+static int jf = 86, js = 517;        /* hops in 1 s, and in the 6 s before */
+static int jrate = 0;                /* the rate they were sized for */
 static int jhead = 0;
 static double jfast = 0, jslow = 0;
 static int jump_armed = 1;
 static void jump_reset(void) {
   memset(jpow, 0, sizeof(jpow));
+  jrate = 0;                         /* sized again on the next hop */
   jhead = 0;
   jfast = jslow = 0;
   jump_armed = 1;
 }
 
 static void update_jump(double power) {
-  double d, f, s;
-  int n = JF + JS;
-  double leave_f = jpow[(jhead + n - JF) % n];  /* fast -> slow */
+  double d, f, s, leave_f;
+  int n;
+  if (jrate != rate) {
+    jrate = rate;
+    jf = (int) (1.0 * rate / HOP + 0.5);
+    js = (int) (6.0 * rate / HOP + 0.5);
+    if (jf < 1) jf = 1;
+    if (jf > JMAX / 7) jf = JMAX / 7;
+    if (js < 1) js = 1;
+    if (js > JMAX - jf) js = JMAX - jf;
+  }
+  n = jf + js;
+  leave_f = jpow[(jhead + n - jf) % n];  /* fast -> slow */
   jfast += power - leave_f;
   jslow += leave_f - jpow[jhead];                /* oldest drops out */
   jpow[jhead] = power;
   jhead = (jhead + 1) % n;
   if (jfast < 0) jfast = 0;
   if (jslow < 0) jslow = 0;
-  f = jfast / JF;
-  s = jslow / JS;
+  f = jfast / jf;
+  s = jslow / js;
   d = 10.0 * log10((f + 1e-12) / (s + 1e-12));
   if (d < 3.0) jump_armed = 1;
   if (jump_armed && d >= 6.0 && f > 1e-6 && !resting()) {
@@ -360,6 +388,8 @@ static void percussive_reset(void) {
   memset(band_hist, 0, sizeof(band_hist));
   memset(att_v, 0, sizeof(att_v));
   band_n = 0;
+  was_resting = 0;
+  band_warm = WIN / HOP;
   hit_armed = 1;
   hops_since_hit = 1000;
   jump_reset();
