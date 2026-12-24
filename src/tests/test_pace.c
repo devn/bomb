@@ -102,6 +102,89 @@ static void test_off(void) {
   printf("PASS test_off\n");
 }
 
+static void test_clock_back(void) {
+  fresh(1000, 3);
+  assert(pace_update(&S, 500, 3, 0, 0, rnd) == PACE_NONE);
+  assert(S.since == 500);
+  assert(pace_update(&S, 540.1, 3, 0, 0, rnd) == PACE_TIMED);
+  /* a wait can't be longer than the clock says either */
+  fresh(1000, 3);
+  assert(!pace_ask(&S, 1000, 3, PACE_WORD));
+  pace_ask(&S, 500, 3, PACE_WORD);
+  assert(S.wait[PACE_WORD] == 500);
+  printf("PASS test_clock_back\n");
+}
+
+static void test_show_waits(void) {
+  fresh(0, 3);
+  S.hold = 35;
+  assert(!pace_ask(&S, 5, 3, PACE_WORD));
+  assert(!pace_ask(&S, 19.9, 3, PACE_WORD));
+  assert(pace_ask(&S, 20.1, 3, PACE_WORD));
+  assert(pace_ask(&S, 20.1, 3, PACE_CAMERA));
+  assert(!pace_ask(&S, 20.1, 4, PACE_WORD));    /* the view just changed */
+  assert(S.waiting[PACE_WORD] && S.wait[PACE_WORD] == 5);
+  pace_shown(&S, PACE_WORD);
+  assert(!S.waiting[PACE_WORD] && S.waiting[PACE_CAMERA]);
+  /* something else has the view, and then a new one gets its time */
+  pace_update(&S, 30, 3, 1, 0, rnd);
+  assert(!pace_ask(&S, 31, 3, PACE_WORD));
+  pace_update(&S, 32, 3, 0, 0, rnd);
+  assert(!pace_ask(&S, 51, 3, PACE_WORD));
+  assert(pace_ask(&S, 52.1, 3, PACE_WORD));
+  assert(S.wait[PACE_WORD] == 31);              /* it kept its place */
+  printf("PASS test_show_waits\n");
+}
+
+static void test_overdue_goes_first(void) {
+  int what;
+  for (what = 0; what < PACE_SHOWS; what++) {
+    fresh(0, 3);
+    S.hold = 25;
+    pace_ask(&S, 1, 3, what);
+    pace_ask(&S, 25.1, 3, what);
+    assert(pace_update(&S, 25.1, 3, 0, 0, rnd) == PACE_TIMED); /* not yet 60 */
+    pace_restart(&S, 40, 3, rnd);
+    S.hold = 22;
+    pace_ask(&S, 62.1, 3, what);
+    assert(pace_update(&S, 62.1, 3, 0, 1, rnd) == PACE_NONE);  /* 61 s */
+    /* it stopped asking (turned off, say): it holds nothing up */
+    assert(pace_update(&S, 62.2, 3, 0, 0, rnd) == PACE_TIMED);
+    pace_ask(&S, 62.3, 3, what);
+    pace_shown(&S, what);
+    assert(pace_update(&S, 62.3, 3, 0, 0, rnd) == PACE_TIMED);
+  }
+  printf("PASS test_overdue_goes_first\n");
+}
+
+/* a word that asks for a turn and waits up to 5 s for a beat always gets
+   one, while the pace and jumps change the view all the time */
+static void test_no_starving(void) {
+  double t = 0, asked = -1, ready = -1, worst = 0;
+  int shown = 0, why;
+  fresh(t, 3);
+  while (t < 20000) {
+    t += DT;
+    if (asked < 0 && rnd() % 2000 == 0) { asked = t; ready = -1; }
+    if (asked >= 0) {
+      if (!pace_ask(&S, t, 3, PACE_WORD)) ready = -1;
+      else if (ready < 0) ready = t;
+      if (ready >= 0 && t >= ready + 5) {       /* no beat ever comes */
+        pace_shown(&S, PACE_WORD);
+        assert(t - S.since >= 20);
+        if (t - asked > worst) worst = t - asked;
+        asked = -1;
+        shown++;
+        pace_restart(&S, t, 3, rnd);
+      }
+    }
+    if ((why = pace_update(&S, t, 3, 0, rnd() % 200 == 0, rnd)))
+      pace_restart(&S, t, 3, rnd);
+  }
+  assert(shown > 100 && worst < 60 + 40 + 5 + 1);
+  printf("PASS test_no_starving\n");
+}
+
 int main(void) {
   test_hold_range();
   test_due_until_restart();
@@ -109,5 +192,9 @@ int main(void) {
   test_outside_change();
   test_held();
   test_off();
+  test_clock_back();
+  test_show_waits();
+  test_overdue_goes_first();
+  test_no_starving();
   return 0;
 }

@@ -24,6 +24,7 @@
 
 #include <SDL.h>
 #include "sdl_bomb.h"
+#include "pace.h"
 
 int camera_active = 0;
 char *sdl_camera_device = NULL;
@@ -419,9 +420,13 @@ static void camera_process(const unsigned char *g) {
    every 30-90 s for 3-6 s, on a beat.  Both are pressed into the picture
    like a typed word, with no on-screen text.  Whatever the performer
    starts (^W, Tab) is theirs: auto mode never starts over it or ends it.
-   Neither starts during a cut rotation: showing switches the view. */
+   Neither starts during a cut rotation: showing switches the view.  In
+   listen mode that counts as a change of view, so one that is due waits
+   until the view has been up 20 s (pace.c). */
 extern int auto_mode, rot_active;
 extern int bomb_section_count;              /* bomb.c: sections so far */
+int pace_glyph_turn(int what);              /* bomb.c: may it start now? */
+void pace_glyph_shown(int what);
 int glyph_auto_camera = 1, glyph_auto_words = 1;   /* -noautocam, -noautowords */
 const char *glyph_words_path = 0;           /* -words FILE; 0 = the dictionary */
 double glyph_auto_scale = 1.0;              /* tests shorten the waits */
@@ -466,6 +471,7 @@ static Uint32 between(int lo_ms, int hi_ms) {
 
 static void glyph_auto(Uint32 now) {
   static Uint32 cam_due = 0, cam_off_at = 0, word_due = 0, word_off_at = 0;
+  static Uint32 word_held = 0;          /* when the view last had to stay */
   static int started = 0, last_section = 0, last_auto_beat = 0;
   int section, beat;
   if (!started) {
@@ -502,6 +508,7 @@ static void glyph_auto(Uint32 now) {
   if (!auto_mode || camera_active || word_active || rot_active) return;
 
   if (glyph_auto_camera && !auto_cam_dead && now >= cam_due &&
+      pace_glyph_turn(PACE_CAMERA) &&
       (section || now >= cam_due + 30000 * glyph_auto_scale)) {
     if (camera_start(1)) {
       auto_cam_on = 1;
@@ -509,10 +516,14 @@ static void glyph_auto(Uint32 now) {
     } else {
       auto_cam_dead = 1;
     }
+    pace_glyph_shown(PACE_CAMERA);
     return;
   }
-  if (glyph_auto_words && now >= word_due &&
-      (beat || now >= word_due + 5000 * glyph_auto_scale)) {
+  if (glyph_auto_words && now >= word_due && !pace_glyph_turn(PACE_WORD))
+    word_held = now;
+  else if (glyph_auto_words && now >= word_due &&
+           (beat || (now >= word_due + 5000 * glyph_auto_scale &&
+                     now >= word_held + 5000 * glyph_auto_scale))) {
     if (n_words < 0) load_words();
     if (n_words > 0) {
       word_show(words[rand() % n_words], 1);
@@ -521,6 +532,7 @@ static void glyph_auto(Uint32 now) {
     } else {
       glyph_auto_words = 0;          /* no list: stop looking */
     }
+    pace_glyph_shown(PACE_WORD);
   }
 }
 

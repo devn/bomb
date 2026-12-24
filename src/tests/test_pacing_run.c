@@ -10,14 +10,17 @@
    PACE_SECS      how long to run (default 300)
    PACE_LIKES     a bomb-likes.txt to copy, so that auto mode breeds
    PACE_LOCK      1: with the view locked, as L does
+   PACE_VIEW      a view's name: auto mode picks only this one
+   PACE_CAMERA    1: auto mode has a camera, a made-up one
    seed           bomb's own random seed
 
    It prints each change of view with its time, its cause and how long the
-   last view had been up, and fails if a view outside rotations, words and
-   chimeras was changed before 20 s, stayed over 41 s, or was changed by
-   anything but the pace.  bomb runs in a temporary directory with links to
-   its data files, so it leaves no votes or looks behind.  The camera is
-   never opened.
+   last view had been up, and fails if a view outside rotations and
+   chimeras was changed, or a word or camera started, before 20 s, if it
+   stayed over 41 s, or was changed by anything but the pace.  A section
+   must give acidlife1, whose palette is a pair, another pair.  bomb runs in a temporary directory with links to
+   its data files, so it leaves no votes or looks behind.  It is linked
+   without bomb's camera code, so the real camera can't open.
 
    -DPACE_BASE builds it against a bomb from before pace.c, to compare: it
    then only reports. */
@@ -33,13 +36,17 @@
 #include "../breed.h"
 #include "../patch.h"
 #include "../sdl_bomb.h"
-#ifndef PACE_BASE
+#ifdef PACE_BASE
+enum { PACE_WORD, PACE_CAMERA, PACE_SHOWS };
+#else
 #include "../pace.h"
 extern pace_state_t pace_st;
 extern int pace_jump;
 #endif
 
 extern rule_t rule;
+extern cmap_t cmap;
+extern int rule_mask;
 extern int auto_mode, rule_lock, rot_active, chimera_on, look_bred, frame;
 extern int bomb_section_count, glyph_auto_camera, camera_active, sound_buf_last;
 extern double sdl_blend_next, timer;
@@ -48,7 +55,24 @@ int glyph_auto_showing(void);
 
 static char dir[PATH_MAX - 300];         /* room for a file's name */
 static double run_secs = 300;
-static int failures = 0;
+static int failures = 0, camera_there = 0;
+
+/* the made-up camera: a bright bar that moves */
+int camera_open(const char *match, char *name, int name_len,
+                char *err, int err_len) {
+  snprintf(name, name_len, "made up");
+  snprintf(err, err_len, "none in this check");
+  return camera_there;
+}
+int camera_grab(unsigned char *gray, int w, int h) {
+  static int n = 0;
+  int i;
+  n++;
+  for (i = 0; i < w * h; i++) gray[i] = (i % w + n) % w < w / 4 ? 220 : 30;
+  return 1;
+}
+int camera_failed(char *err, int err_len) { return 0; }
+void camera_close(void) {}
 
 static double now(void) {
   struct timeval tv;
@@ -127,7 +151,11 @@ static void watch(void) {
   static int view = -1, bred = 0, sections = 0, was_auto = 0, frame0 = 0;
   static int counts[C_N], breeds = 0, changes = 0, last_buf = 0, jumps = 0;
   static const char *held = 0;
+  static cmap_t colors;
+  static int waiting[PACE_SHOWS], shows[PACE_SHOWS];
+  static double wait[PACE_SHOWS], longest[PACE_SHOWS];
   const char *h = holder();
+  int showing = held && (!strcmp(held, "word") || !strcmp(held, "camera"));
   double t, up;
   int why = 0, cause = -1, i;
   if (!t0) {
@@ -174,7 +202,8 @@ static void watch(void) {
 #ifndef PACE_BASE
     if (why) {
       if (held) fail(t, "changed while something else had the view");
-      if (rule.rule == view && !rule_lock) fail(t, "the same view again");
+      if (rule.rule == view && !rule_lock && rule_mask != 1 << view)
+        fail(t, "the same view again");
       if (rule.rule != view && rule_lock) fail(t, "left a locked view");
       if (sdl_blend_next != (why == PACE_JUMP ? PACE_JUMP_MELT : 1))
         fail(t, "the wrong melt");
@@ -184,9 +213,38 @@ static void watch(void) {
       fail(t, "not a change of the pace's");
 #endif
   }
-  /* views up in auto mode with nothing holding them, to their change */
-  if (was_auto && !held && cause >= 0 && cause != C_ROTATION &&
-      cause != C_GLYPH && cause != C_START) {
+  if (glyph_auto_showing() && !showing) {
+    i = camera_active ? PACE_CAMERA : PACE_WORD;
+    shows[i]++;
+#ifndef PACE_BASE
+    if (held) fail(t, "a word or camera while something else had the view");
+    else if (up < 20 - 0.1) fail(t, "a word or camera before 20 s");
+    if (waiting[i]) {
+      double w = now() - wait[i];
+      printf("%7.1f  (the %s waited %.1f s)\n", t, i ? "camera" : "word", w);
+      if (w > longest[i]) longest[i] = w;
+    }
+#endif
+  }
+#ifndef PACE_BASE
+  for (i = 0; i < PACE_SHOWS; i++) {
+    waiting[i] = pace_st.waiting[i];
+    wait[i] = pace_st.wait[i];
+  }
+  if (bomb_section_count != sections && auto_mode && !chimera_on &&
+      rule.rule == rule_acidlife1 && view == rule_acidlife1 && cause < 0) {
+    printf("%7.1f  acidlife1's colors: %d %d -> %d %d\n", t,
+           colors.index, colors.index2, cmap.index, cmap.index2);
+    if (colors.cmap == cmap.cmap && colors.index == cmap.index &&
+        colors.index2 == cmap.index2)
+      fail(t, "a section left acidlife1's palette as it was");
+  }
+#endif
+  colors = cmap;
+  /* views up in auto mode with nothing holding them, until a change, a word
+     or the camera; not a rotation */
+  if (was_auto && !held && (glyph_auto_showing() ||
+      (cause >= 0 && cause != C_ROTATION && cause != C_START))) {
     if (up < lo) lo = up;
     if (up > hi) hi = up;
   }
@@ -223,8 +281,11 @@ static void watch(void) {
     if (counts[i]) printf(" %s %d;", cause_names[i], counts[i]);
   printf(" bred %d\n", breeds);
   printf("%d sections, %d jumps in loudness\n", sections, jumps);
+  printf("%d words, longest overdue %.1f s; camera %d times, %.1f s\n",
+         shows[PACE_WORD], longest[PACE_WORD],
+         shows[PACE_CAMERA], longest[PACE_CAMERA]);
   if (hi > 0)
-    printf("outside rotations, words and chimeras: shortest %.1f s, "
+    printf("outside rotations and chimeras: shortest %.1f s, "
            "longest %.1f s\n", lo, hi);
 #ifndef PACE_BASE
   if (!counts[C_TIMED] && !counts[C_JUMP] && run_secs > 120)
@@ -277,7 +338,10 @@ __attribute__((constructor)) static void set_up(void) {
   if (chdir(dir)) die(dir);
   if (getenv("PACE_LOCK") && atoi(getenv("PACE_LOCK")))
     rule_lock = distrib_rule_lock;
-  glyph_auto_camera = 0;
+  if (getenv("PACE_CAMERA")) camera_there = atoi(getenv("PACE_CAMERA"));
+  glyph_auto_camera = camera_there;
+  for (i = 0; getenv("PACE_VIEW") && i < PATCH_VIEWS; i++)
+    if (!strcmp(patch_view_names[i], getenv("PACE_VIEW"))) rule_mask = 1 << i;
   sound_start_listen();
   rot_test_hook = watch;
 }

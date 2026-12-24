@@ -16,16 +16,33 @@ void pace_restart(pace_state_t *s, double t, int view, int (*rnd)(void)) {
 int pace_update(pace_state_t *s, double t, int view, int held, int jump,
                 int (*rnd)(void)) {
   double up;
+  int i, first = 0;
+  for (i = 0; i < PACE_SHOWS; i++) {    /* a long overdue word goes first */
+    if (s->asked[i] && t - s->wait[i] > PACE_OVERDUE) first = 1;
+    s->asked[i] = 0;
+  }
   if (held) {
     pace_off(s);
     return PACE_NONE;
   }
-  if (!s->on || view != s->view) {      /* something else changed the view */
+  /* something else changed the view, or the clock was set back */
+  if (!s->on || view != s->view || t < s->since) {
     pace_restart(s, t, view, rnd);
     return PACE_NONE;
   }
+  if (first) return PACE_NONE;
   up = t - s->since;
   if (jump && up >= PACE_MIN_SECS) return s->last = PACE_JUMP;
   if (up >= s->hold) return s->last = PACE_TIMED;
   return PACE_NONE;
+}
+
+int pace_ask(pace_state_t *s, double t, int view, int what) {
+  if (!s->waiting[what] || t < s->wait[what]) s->wait[what] = t;
+  s->waiting[what] = s->asked[what] = 1;
+  return s->on && view == s->view && t - s->since >= PACE_MIN_SECS;
+}
+
+void pace_shown(pace_state_t *s, int what) {
+  s->waiting[what] = s->asked[what] = 0;
 }

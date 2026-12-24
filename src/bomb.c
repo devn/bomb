@@ -1784,10 +1784,7 @@ static void do_section_change(void) {
                                          mode's camera or word, are the
                                          view: only the palette changes */
       if (auto_mode) {
-	 if (rule.rule == rule_acidlife1) {
-	    cmap.cmap = cmap_split;
-	 } else
-	    distrib(distrib_new, 0, &cmap, 0);
+	 distrib(distrib_new, 0, &cmap, 0);
 	 fade2cmap(&cmap);
       }
       return;
@@ -1797,10 +1794,7 @@ static void do_section_change(void) {
 	 chimera_section = 1;
       return;
    }
-   if (auto_mode && rule.rule == rule_acidlife1)   /* as self_play does */
-      cmap.cmap = cmap_split;
-   else
-      distrib(distrib_new, 0, &cmap, 0);
+   distrib(distrib_new, 0, &cmap, 0);
    fade2cmap(&cmap);
 }
 
@@ -2807,6 +2801,15 @@ int bomb_breed(int from_key) {
   return ok;
 }
 
+/* for glyphs.c: auto mode's own word or camera is due (PACE_WORD,
+   PACE_CAMERA): may it start?  In listen mode it waits until the view has
+   been up 20 s, as a jump does */
+int pace_glyph_turn(int what) {
+  if (!auto_mode || !patch_change_active()) return 1;
+  return pace_ask(&pace_st, rot_clock(), rule.rule, what);
+}
+void pace_glyph_shown(int what) { pace_shown(&pace_st, what); }
+
 /* each frame at the safe point.  In auto mode with a patch that changes
    the look (listen mode), a view stays 20-40 s, then a whole new look
    comes: a child of liked looks or a random one, of another view unless
@@ -2832,7 +2835,6 @@ static void pace_frame(void) {
       if (rule_lock || rule.rule != from) break;
     }
     distrib(distrib_new, 0, &cmap, 0);
-    if (rule.rule == rule_acidlife1) cmap.cmap = cmap_split;
     fade2cmap(&cmap);
   }
   breed_not_view = -1;
@@ -2845,7 +2847,8 @@ static void pace_frame(void) {
 #if sdl_bomb
 #define ROT_HELD rot_active    /* a cut rotation holds auto mode's changes */
 /* ... and so does auto mode's own camera or word, which shows only in
-   its view: auto mode's changes of view wait, palettes and drift go on */
+   its view: auto mode's changes of view wait.  Palettes and drift go on,
+   but in listen mode only during a rotation (timed_changes_allowed) */
 #define VIEW_HELD (rot_active || glyph_auto_showing())
 #else
 #define ROT_HELD 0

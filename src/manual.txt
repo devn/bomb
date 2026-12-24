@@ -299,7 +299,9 @@ camera comes on every 2 to 4 minutes
 for 10 to 20 seconds (at a new section
 if one comes), and a random word shows
 every 30 to 90 seconds for a few
-seconds, on a beat.  Words come from
+seconds, on a beat.  In listen mode
+they wait until the view on screen has
+been up 20 seconds.  Words come from
 the dictionary (lowercase, 4 to 9
 letters), or one per line from your
 own list with -words FILE.  Turn them

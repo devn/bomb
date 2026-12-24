@@ -291,8 +291,7 @@ new "live glyphs" section and a rewritten "sound input" section.
   drives speed, brightness and saturation; how busy the playing is drives fine
   texture; tone (spectral centroid) tints the palette warm or cool; each note
   splashes ink at a height set by its pitch; and a lasting change in the
-  music's character (a section) changes the palette, and in auto mode the
-  organ too.
+  music's character (a section) changes the palette.
 - **How it's built:**
   - `analysis.c` turns the input into 0–1 features and events. Loudness and
     tone come from bomb's own FFT; notes, onsets, pitch, density and sections
@@ -308,9 +307,12 @@ new "live glyphs" section and a rewritten "sound input" section.
   - In listen mode the camera/word imprints and flashes don't come from bass
     beats (which fire at random on jazz); imprints follow strong notes and
     sections.
-  - Section changes replace bomb's timed changes in auto mode, with a timed
-    change after 3 minutes as a safety net. Under manual control only the
-    palette changes.
+  - A section changes only the palette, in auto mode as under manual control
+    (a chimera also turns at one). In auto mode the view changes at its own
+    pace instead of bomb's timed changes (`pace.c`): after 20-40 s, or at a
+    jump in loudness once it has been up 20 s. Auto mode's own words and
+    camera wait for those 20 s too; one overdue for over 60 s goes before the
+    next change of view. `make test-pacing` checks this on a sound file.
 - **Controls:** Ctrl-B cycles classic, bands, listen and the patch file. Left
   and Right set the sensitivity (−5 to +5). Ctrl-F's third line shows
   intensity, density, brightness, pitch, a star per note and the sensitivity.

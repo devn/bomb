@@ -122,9 +122,11 @@ test: $(TESTS) $(if $(AUBIO_LIBS),tests/test_analysis_fast)
 
 # auto mode's pace, checked by running all of bomb without a screen on a
 # sound file named by PACE_MUSIC (see the test); it runs in real time
-tests/test_pacing_run: tests/test_pacing_run.c $(OBJS) $(BTRACK_OBJS)
+# (it has a camera of its own, so that the real one can't open)
+PACE_OBJS = $(filter-out camera_%.o,$(OBJS)) $(BTRACK_OBJS)
+tests/test_pacing_run: tests/test_pacing_run.c $(PACE_OBJS)
 	$(CC) $(CFLAGS) $(PACE_FLAGS) -c -o tests/test_pacing_run.o tests/test_pacing_run.c
-	$(CC) $(LDFLAGS) -o $@ tests/test_pacing_run.o $(OBJS) $(BTRACK_OBJS) $(LDLIBS)
+	$(CC) $(LDFLAGS) -o $@ tests/test_pacing_run.o $(PACE_OBJS) $(LDLIBS)
 
 test-pacing: tests/test_pacing_run
 	./tests/test_pacing_run
