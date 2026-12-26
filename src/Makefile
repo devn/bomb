@@ -18,6 +18,10 @@ CFLAGS  += -Wall -Wno-implicit-int -Wno-implicit-function-declaration \
            -Wno-pointer-sign -Wno-char-subscripts -Wno-misleading-indentation \
            -Wno-return-type -Wno-deprecated-non-prototype \
            -Wno-unknown-pragmas -Wno-main-return-type
+# the compiler notes which headers each object used, in a .d file next to it
+# (read at the end of this file), so a changed header rebuilds the right ones
+DEPFLAGS = -MMD -MP
+CFLAGS  += $(DEPFLAGS)
 LDLIBS  += $(SDL_LIBS) -lm
 
 # aubio (optional): note, onset and pitch detection for listen mode
@@ -30,7 +34,7 @@ CFLAGS += $(AUBIO_CFLAGS)
 LDLIBS += $(AUBIO_LIBS)
 
 # BTrack (optional, vendored in btrack/): beat tracking for listen mode,
-# needs FFTW and libsamplerate.  bomb is then linked as C++.
+# needs FFTW and libsamplerate.  bomb then also links the C++ library.
 CXX ?= c++
 ifeq ($(shell $(PKG_CONFIG) --exists fftw3 samplerate 2>/dev/null && echo yes),yes)
 BTRACK_CFLAGS := -DUSE_FFTW $(shell $(PKG_CONFIG) --cflags fftw3 samplerate)
@@ -50,7 +54,7 @@ endif
 endif
 
 btrack_c.o btrack/BTrack.o btrack/OnsetDetectionFunction.o: %.o: %.cpp
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
+	$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c -o $@ $<
 
 SRCS = bomb.c sdl.c sdl_audio.c autogain.c glyphs.c iris.c tune.c scope.c breed.c board_map.c cut.c pace.c analysis.c patch.c sound_dest.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
        image.c image_rule.c image_seq.c libifs.c match.c quad.c rd.c rotor.c \
@@ -64,8 +68,8 @@ LDLIBS += -framework AVFoundation -framework CoreMedia -framework CoreVideo \
           -framework Foundation
 # embed Info.plist so macOS can say why bomb wants the camera and mic
 LDFLAGS += -Wl,-sectcreate,__TEXT,__info_plist,Info.plist
-camera_mac.o: camera_mac.m sdl_bomb.h
-	$(CC) -O2 -fobjc-arc -Wall -c -o $@ camera_mac.m
+camera_mac.o: camera_mac.m
+	$(CC) -O2 -fobjc-arc -Wall $(DEPFLAGS) -c -o $@ camera_mac.m
 else ifeq ($(shell uname -s),Linux)
 OBJS   += camera_v4l2.o
 else
@@ -75,44 +79,43 @@ endif
 bomb: $(OBJS) $(BTRACK_OBJS) $(wildcard Info.plist)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(BTRACK_OBJS) $(LDLIBS)
 
-$(OBJS): defs.h bomb.h sdl_bomb.h
+# (also rebuilds objects from before the .d files)
+$(OBJS) $(BTRACK_OBJS): Makefile
 
 clean:
-	rm -rf bomb *.o btrack/*.o tests/test_analysis tests/test_analysis_fast tests/test_patch tests/test_dest tests/*.dSYM
+	rm -rf bomb *.o *.d btrack/*.o btrack/*.d tests/*.o tests/*.d tests/*.dSYM \
+	  $(TESTS) tests/test_analysis_fast tests/test_pacing_run
 
 .PHONY: clean
 
-# unit tests: plain C programs, no SDL
-TEST_CFLAGS = -std=gnu89 -fwrapv -O1 -g -Wall -Wno-unused-function -I. $(AUBIO_CFLAGS)
+# unit tests: plain C programs, no SDL.  they and the files they test are
+# compiled apart from bomb's own objects, with the sanitizers (.san.o)
+TEST_CFLAGS = -std=gnu89 -fwrapv -O1 -g -Wall -Wno-unused-function \
+              -Wno-implicit-int -Wno-implicit-function-declaration \
+              -I. $(AUBIO_CFLAGS) $(DEPFLAGS)
+SANITIZE = -fsanitize=address,undefined
 TESTS = tests/test_analysis tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_cut tests/test_pace tests/test_autogain
 
+%.san.o: %.c Makefile
+	$(CC) $(TEST_CFLAGS) $(SANITIZE) -c -o $@ $<
+
+tests/test_analysis: analysis.san.o
+tests/test_patch: patch.san.o
+tests/test_dest: sound_dest.san.o
+tests/test_breed: breed.san.o
+tests/test_board_map: board_map.san.o
+tests/test_cut: cut.san.o
+tests/test_pace: pace.san.o
+tests/test_autogain: autogain.san.o
+$(TESTS): %: %.san.o
+	$(CC) $(SANITIZE) -o $@ $^ $(AUBIO_LIBS) -lm
+
 # timing is measured on an optimised build without the sanitizers
-tests/test_analysis_fast: tests/test_analysis.c tests/siggen.h analysis.c analysis.h
-	$(CC) $(TEST_CFLAGS) -O2 -o $@ tests/test_analysis.c analysis.c $(AUBIO_LIBS) -lm
+%.fast.o: %.c Makefile
+	$(CC) $(TEST_CFLAGS) -O2 -c -o $@ $<
 
-tests/test_analysis: tests/test_analysis.c tests/siggen.h analysis.c analysis.h
-	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_analysis.c analysis.c $(AUBIO_LIBS) -lm
-
-tests/test_patch: tests/test_patch.c patch.c patch.h analysis.h
-	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_patch.c patch.c -lm
-
-tests/test_board_map: tests/test_board_map.c board_map.c board_map.h defs.h bomb.h
-	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_board_map.c board_map.c
-
-tests/test_breed: tests/test_breed.c breed.c breed.h defs.h bomb.h
-	$(CC) $(TEST_CFLAGS) -Wno-implicit-int -Wno-implicit-function-declaration -fsanitize=address,undefined -o $@ tests/test_breed.c breed.c -lm
-
-tests/test_cut: tests/test_cut.c cut.c cut.h
-	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_cut.c cut.c -lm
-
-tests/test_pace: tests/test_pace.c pace.c pace.h
-	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_pace.c pace.c
-
-tests/test_autogain: tests/test_autogain.c autogain.c autogain.h
-	$(CC) $(TEST_CFLAGS) -fsanitize=address,undefined -o $@ tests/test_autogain.c autogain.c -lm
-
-tests/test_dest: tests/test_dest.c sound_dest.c patch.h defs.h bomb.h
-	$(CC) $(TEST_CFLAGS) -Wno-implicit-int -Wno-implicit-function-declaration -fsanitize=address,undefined -o $@ tests/test_dest.c sound_dest.c -lm
+tests/test_analysis_fast: tests/test_analysis.fast.o analysis.fast.o
+	$(CC) -o $@ $^ $(AUBIO_LIBS) -lm
 
 test: $(TESTS) $(if $(AUBIO_LIBS),tests/test_analysis_fast)
 	@for t in $(TESTS); do echo "== $$t"; ./$$t || exit 1; done
@@ -124,11 +127,13 @@ test: $(TESTS) $(if $(AUBIO_LIBS),tests/test_analysis_fast)
 # sound file named by PACE_MUSIC (see the test); it runs in real time
 # (it has a camera of its own, so that the real one can't open)
 PACE_OBJS = $(filter-out camera_%.o,$(OBJS)) $(BTRACK_OBJS)
-tests/test_pacing_run: tests/test_pacing_run.c $(PACE_OBJS)
-	$(CC) $(CFLAGS) $(PACE_FLAGS) -c -o tests/test_pacing_run.o tests/test_pacing_run.c
+tests/test_pacing_run.o: CFLAGS += $(PACE_FLAGS)
+tests/test_pacing_run: tests/test_pacing_run.o $(PACE_OBJS)
 	$(CC) $(LDFLAGS) -o $@ tests/test_pacing_run.o $(PACE_OBJS) $(LDLIBS)
 
 test-pacing: tests/test_pacing_run
 	./tests/test_pacing_run
 
 .PHONY: test-pacing
+
+-include $(wildcard *.d btrack/*.d tests/*.d)
