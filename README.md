@@ -7,16 +7,28 @@ Windows/DirectX build files are still in `proj/`.
 
 ## Build and run
 
-You need a C compiler, `make` and SDL2. aubio is optional (for listen mode).
+You need a C compiler, `make` and SDL2. aubio is optional (for listen mode),
+and so are FFTW and libsamplerate (for better beat tracking).
 
 ```
-brew install sdl2 aubio                         # macOS
-sudo apt install libsdl2-dev libaubio-dev pkg-config   # Debian / Ubuntu
+brew install sdl2 aubio fftw libsamplerate      # macOS
+sudo apt install libsdl2-dev libaubio-dev libfftw3-dev libsamplerate0-dev \
+  pkg-config g++                                # Debian / Ubuntu
 
 cd src
 make
 ./bomb
 ```
+
+To run it full screen, reacting to music:
+
+```
+./bomb -fullscreen -listen -smooth -sounddev "YOUR AUDIO INPUT" -camera "YOUR CAMERA"
+```
+
+Replace the two names with part of your own device names. `./bomb` alone uses
+the system's default input and camera. To react to music playing on the
+computer itself, `-sounddev` needs a loopback input; NOTES.md explains how.
 
 Leave it alone and it plays by itself. Press `?` or F1 for the manual on
 screen, the space bar for a new random look, and Esc to quit.
@@ -26,7 +38,7 @@ New in this version:
 - **Listen mode** follows how any music is played, not just a beat, so jazz
   and other music without a steady kick work too. Loudness drives speed and
   colour, tone drives warm or cool colours, notes splash ink placed by pitch,
-  and the look changes when the music changes character. Start with
+  and the colours change when the music changes character. Start with
   `-listen`; the left and right arrow keys set the sensitivity.
 - **Bass, mids and highs** each drive something different, and beats flash
   the colours. Ctrl-B cycles classic, bands, listen and your patch file;
@@ -44,6 +56,7 @@ Useful options:
 - `-sounddev NAME`: which audio input to listen to, by part of its name, such as
   `-sounddev webcam`. bomb reacts to sound but doesn't play any.
 - `-listen`: start in listen mode.
+- `-smooth`: smooth, high-resolution display. F5 toggles it.
 - `-patch FILE`: start with a sound patch from a text file.
 - `-camera NAME`: which camera Ctrl-W uses, such as `-camera C920`.
 - `-nosound`: don't use audio input.
