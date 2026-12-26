@@ -632,6 +632,7 @@ void pulse_cmap_rotate();
 
 static void beat_effect(void) {
   static int nbeats = 0;
+  if (bomb_black()) return;
   if (0 == (++nbeats & 3))
     pulse_cmap_rotate();      /* every 4th beat: a bigger flash */
   else

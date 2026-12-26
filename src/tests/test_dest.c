@@ -19,6 +19,8 @@ int n_soft = 0;
 void pulse_cmap_soft(double s) { n_soft++; }
 void sound_section_change(void) { n_change++; }
 void glyph_imprint(double s) { n_imprint++; last_imprint = s; }
+static int black = 0;
+int bomb_black(void) { return black; }
 static int fake_sym = sym_one;
 int rule_symmetry(int r) { return fake_sym; }
 
@@ -243,6 +245,36 @@ static void test_dest_no_input_neutral(void) {
   puts("PASS test_dest_no_input_neutral");
 }
 
+/* faded to black by the performer: no flash, and no tint on the black, which
+   the tint would lift; both are back when colours are */
+static void test_dest_stays_black(void) {
+  int out[768], i, k, last = 256, top;
+  patch_out_t o;
+  setup();
+  memset(current_cmap, 0, sizeof current_cmap);
+  blank(&o);
+  o.has[D_TINT] = 1; o.cont[D_TINT] = 1.0;
+  o.nfire = 2;
+  o.fire[0].dest = o.fire[1].dest = D_FLASH;
+  o.fire[0].strength = 1.0;
+  o.fire[1].strength = 0.5;
+  n_soft = 0;
+  black = 1;
+  for (k = 0; k < 80; k++) {             /* it goes gently */
+    sound_dest_apply(&o, 1.0 / 80);
+    sound_palette_filter(current_cmap, out);
+    for (top = i = 0; i < 768; i++) if (out[i] > top) top = out[i];
+    assert(top <= last && (k || top > 60));
+    last = top;
+  }
+  assert(top == 0 && n_white == 0 && n_rotate == 0 && n_soft == 0);
+  black = 0;
+  for (k = 0; k < 80; k++) sound_dest_apply(&o, 1.0 / 80);
+  sound_palette_filter(current_cmap, out);
+  assert(out[3 * 100 + 2] > 80 && n_soft == 80 && n_white + n_rotate == 80);
+  puts("PASS test_dest_stays_black");
+}
+
 int main(void) {
   test_dest_palette_identity();
   test_dest_palette_no_accumulate();
@@ -254,5 +286,6 @@ int main(void) {
   test_dest_pen_texture_bounded();
   test_dest_imprint_due();
   test_dest_no_input_neutral();
+  test_dest_stays_black();
   return 0;
 }

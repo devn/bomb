@@ -24,6 +24,7 @@ void sound_start_listen(void);
 void sound_start_bands(void);
 void sound_start_classic(void);
 void sound_start_default(void);           /* once the input is open */
+int bomb_black(void);                     /* the performer faded to black */
 void sound_input_removed(unsigned id);    /* SDL: this device is gone */
 int sound_load_patch_file(const char *path);
 int analysis_has_aubio(void);

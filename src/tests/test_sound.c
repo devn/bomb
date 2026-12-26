@@ -65,6 +65,8 @@ static int flashes = 0;
 static char said[8][200];                /* the last messages */
 static int nsaid = 0;
 int rule_symmetry(int r) { return sym_one; }
+static int black = 0;
+int bomb_black(void) { return black; }
 void pulse_cmap_white() { flashes++; }
 void pulse_cmap_rotate() { flashes++; }
 void pulse_cmap_soft(double s) { flashes++; }
@@ -256,6 +258,11 @@ static void test_tap_without_input(void) {
   flashes = 0;
   run(30);
   assert(tempo_from_taps && flashes >= 39 && flashes <= 41);
+  black = 1;                             /* faded to black: none on that */
+  flashes = 0;
+  run(5);
+  black = 0;
+  assert(!flashes);
   puts("PASS test_tap_without_input");
 }
 

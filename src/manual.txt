@@ -156,7 +156,9 @@ uuuu).
 
     >>>>> more commands <<<<<
 
-  B   fade to black
+  B   fade to black, and stay black until
+      you change the colors.  In automode
+      (Q) its next change brings them back
   Q   enter automode
   0   (zero) disable automode
   L   toggle mode lock

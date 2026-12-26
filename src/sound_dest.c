@@ -22,9 +22,11 @@ void pulse_cmap_white();
 void pulse_cmap_rotate();
 void glyph_imprint(double strength);
 void sound_section_change(void);
+int bomb_black(void);          /* the performer faded to black */
 
 /* palette filter state, from the last applied patch output */
 static double f_bright = 1.0, f_sat = 1.0, f_tint = 0.5;
+static double tint_k = 1.0;           /* how much of the tint shows */
 static double splash_x = 0;           /* 0..1, drifts across the screen */
 static unsigned speck_seed = 12345;
 /* the rotor pen: one base size shared by pen and texture */
@@ -147,6 +149,7 @@ static void rotor_pen(int has_pen, int amount, int has_tex, double v) {
    palette jump.  below that, a soft tint with no jump */
 void pulse_cmap_soft(double strength);
 static void flash_effect(double strength) {
+  if (bomb_black()) return;
   if (strength < 0.95) {
     pulse_cmap_soft(strength);
     return;
@@ -214,6 +217,9 @@ void sound_dest_apply(const patch_out_t *o, double dt) {
   f_bright = o->has[D_BRIGHT] && input_present ? o->cont[D_BRIGHT] : 1.0;
   f_sat = o->has[D_SAT] && input_present ? o->cont[D_SAT] : 1.0;
   f_tint = o->has[D_TINT] && input_present ? o->cont[D_TINT] : 0.5;
+  /* the tint would lift black to a glow */
+  tint_k += ((bomb_black() ? 0.0 : 1.0) - tint_k) / 8;
+  f_tint = 0.5 + (f_tint - 0.5) * tint_k;
   if (o->has[D_CYCLE]) cycle_effect((int) (o->cont[D_CYCLE] * 99 + 0.5));
   rotor_pen(o->has[D_PEN], (int) (o->cont[D_PEN] * 99 + 0.5),
             o->has[D_TEXTURE], o->cont[D_TEXTURE]);

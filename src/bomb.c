@@ -301,12 +301,20 @@ void pulse_cmap_soft(double strength) {
    view runs hidden, underneath the one on screen, it is that view's own
    palette (hidden_cmap) that changes, not the screen's */
 void fade2cmap(cmap_t *p);
+
+/* the performer faded to black (B): bomb's own new palettes, flashes and
+   tint wait until colours are asked for, or auto mode is back */
+int bomb_black(void) {
+   return cmap.cmap == cmap_black && !auto_mode;
+}
+
 static cmap_t *hidden_cmap = 0;
 void bomb_new_palette(void) {
    if (hidden_cmap) {
       distrib(distrib_new, 0, hidden_cmap, 0);
       return;
    }
+   if (bomb_black()) return;
    distrib(distrib_new, 0, &cmap, 0);
    fade2cmap(&cmap);
 }
@@ -1801,6 +1809,7 @@ static void do_section_change(void) {
 	 chimera_section = 1;
       return;
    }
+   if (bomb_black()) return;
    distrib(distrib_new, 0, &cmap, 0);
    fade2cmap(&cmap);
 }
