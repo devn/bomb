@@ -4377,9 +4377,22 @@ main(int argc, char *argv[])
 and allow tiling and take a tiling factor, and allow disabling of background
 pixmap for faster running, but crappy expose event handling*/
 #if !mac_bomb && !win_bomb
+#if sdl_bomb
+/* a file named on the command line, from the folder bomb was started in:
+   bomb may go to its data folder later (sdl.c) */
+static const char *full_path(const char *name) {
+   char dir[4096], *p;
+   if (*name == '/' || !getcwd(dir, sizeof dir)) return name;
+   p = malloc(strlen(dir) + strlen(name) + 2);
+   if (!p) return name;
+   sprintf(p, "%s/%s", dir, name);
+   return p;
+}
+#endif
 int main(int argc,char *argv[])
 {
 char *endptr;
+int tune = 0;
 
  argc--, argv++;
  while (argc > 0) 
@@ -4403,7 +4416,7 @@ char *endptr;
      }
      else if (strcmp(*argv, "-patch") == 0 && argc > 1) {
        argc--, argv++;
-       sound_load_patch_file(*argv);   /* says so if it can't */
+       sound_load_patch_file(full_path(*argv));  /* says so if it can't */
      }
      else if (strcmp(*argv, "-steprate") == 0 && argc > 1) {
        extern double organ_rate;
@@ -4413,7 +4426,7 @@ char *endptr;
      else if (strcmp(*argv, "-words") == 0 && argc > 1) {
        extern const char *glyph_words_path;
        argc--, argv++;
-       glyph_words_path = *argv;
+       glyph_words_path = full_path(*argv);
      }
      else if (strcmp(*argv, "-noautogain") == 0) {
        extern int sound_autogain_on;
@@ -4452,7 +4465,7 @@ char *endptr;
        sdl_blend_secs = atof(*argv);
      }
      else if (strcmp(*argv, "-tune") == 0) {
-       tune_start();
+       tune = 1;
      }
      else if (strcmp(*argv, "-listen") == 0) {
        if (analysis_has_aubio()) sound_start_listen();
@@ -4618,6 +4631,7 @@ char *endptr;
    bomb_init();
 #if sdl_bomb
    sound_start_default();          /* it needs to know if there's an input */
+   if (tune) tune_start();         /* its files are in the data folder */
 #endif
    
    while (1) {

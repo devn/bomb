@@ -592,15 +592,18 @@ the original machines).
 
 F6 votes up what's on screen, F7
 votes it down.  Each vote adds a line
-to bomb-votes.jsonl in the current
-directory: the view, palette, the
-organ's settings, warp style, sound
-shape, sensitivity, and what bomb
-hears (tempo, loudness, busyness,
-tone).  Vote across different kinds
+to bomb-votes.jsonl: the view, palette,
+the organ's settings, warp style, sound
+shape, sensitivity, and what bomb hears
+(tempo, loudness, busyness, tone).  Vote across different kinds
 of music, then compare the liked and
 disliked moments to find settings
 that work.
+
+Bomb keeps this file, and those named
+below, in its data folder: the one it
+was started in if cmap-data is there,
+else the one the program is in.
 
 Votes also save the whole look, to
 bomb-likes.txt and bomb-dislikes.txt,
@@ -728,7 +731,8 @@ or "cut: stretch armed, calm 0.6"
      >>>>> tuning <<<<<
 
 bomb -tune holds one view at a time
-for setting how fast each moves:
+for setting how fast each moves, and
+changes nothing by itself:
 
   \      music type: slow, medium,
          intense
@@ -747,7 +751,11 @@ what is on screen to bomb-status
 twice a second.  Commands: view NAME,
 rate N, music TYPE, set FIELD N,
 key C, auto on|off, patch FILE,
-say TEXT, approve NOTE.
+say TEXT, approve NOTE.  These files
+are in the data folder too, and a
+patch FILE is looked for there; -patch
+and -words on the command line look in
+the folder you started bomb from.
 
 
 
