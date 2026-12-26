@@ -314,12 +314,14 @@ void sound_dest_apply(const patch_out_t *o, double dt);
 void sound_dest_set_input(int present);
 
 static void set_patch(patch_t *p) {
+  extern double static_energy;      /* static.c */
   ensure_patches();
   sound_patch = p;
   if (p) patch_reset(p);
   sound_dest_reset();
   patch_speed_active = p && patch_has_dest(p, D_SPEED);
   patch_speed_value = 0;
+  static_energy = 1.0;              /* full snow, unless the patch says less */
 }
 
 const char *sound_patch_name(void) {

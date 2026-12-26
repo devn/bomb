@@ -48,6 +48,7 @@ void sound_dest_reset(void) {
   f_bright = 1.0;
   f_sat = 1.0;
   f_tint = 0.5;
+  warp_zoom = warp_rot = warp_amt = warp_echo = 0;
   if (pen_base > 0 && rule.rule == rule_rotorug && rule.bsize == pen_written)
     rule.bsize = pen_base;          /* put the pen back */
   pen_base = pen_written = -1;

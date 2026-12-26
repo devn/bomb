@@ -216,11 +216,30 @@ static void test_tap_without_input(void) {
   puts("PASS test_tap_without_input");
 }
 
+/* leaving listen mode for classic leaves none of its warp or dimmed static */
+static void test_classic_is_plain(void) {
+  start(1);
+  set_patch(&p_listen);
+  warp_style_set(WS_SPIRAL);
+  run(10);
+  assert(warp_echo > 0.1 && warp_zoom > 0.1 && static_energy < 1);
+  set_patch(&p_file);                    /* empty: ^B goes on to classic */
+  run(1);
+  assert(static_energy < 1);
+  sound_cycle_patch();
+  assert(!sound_patch);
+  run(1);
+  assert(warp_echo == 0 && warp_zoom == 0 && warp_rot == 0 && warp_amt == 0);
+  assert(static_energy == 1);
+  puts("PASS test_classic_is_plain");
+}
+
 int main(void) {
   test_tap_bounce();
   test_tap_expires();
   test_tap_ends_at_rest();
   test_tap_without_input();
+  test_classic_is_plain();
   exit_sound();
   return 0;
 }
