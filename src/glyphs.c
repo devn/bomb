@@ -420,10 +420,11 @@ static void camera_process(const unsigned char *g) {
    every 30-90 s for 3-6 s, on a beat.  Both are pressed into the picture
    like a typed word, with no on-screen text.  Whatever the performer
    starts (^W, Tab) is theirs: auto mode never starts over it or ends it.
-   Neither starts during a cut rotation: showing switches the view.  In
+   Neither starts during a cut rotation, with the view locked (L), or when
+   -rule leaves the image rug out: showing switches the view to it.  In
    listen mode that counts as a change of view, so one that is due waits
    until the view has been up 20 s (pace.c). */
-extern int auto_mode, rot_active;
+extern int auto_mode, rot_active, rule_lock, rule_mask;
 extern int bomb_section_count;              /* bomb.c: sections so far */
 int pace_glyph_turn(int what);              /* bomb.c: may it start now? */
 void pace_glyph_shown(int what);
@@ -506,6 +507,7 @@ static void glyph_auto(Uint32 now) {
     if ((Sint32) (word_due - (now + 10000)) < 0) word_due = now + 10000;
   }
   if (!auto_mode || camera_active || word_active || rot_active) return;
+  if (rule_lock || !(rule_mask & (1 << rule_rug_image))) return;
 
   if (glyph_auto_camera && !auto_cam_dead && now >= cam_due &&
       pace_glyph_turn(PACE_CAMERA) &&

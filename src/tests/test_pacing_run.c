@@ -216,6 +216,7 @@ static void watch(void) {
   if (glyph_auto_showing() && !showing) {
     i = camera_active ? PACE_CAMERA : PACE_WORD;
     shows[i]++;
+    if (rule_lock) fail(t, "a word or camera in a locked view");
 #ifndef PACE_BASE
     if (held) fail(t, "a word or camera while something else had the view");
     else if (up < 20 - 0.1) fail(t, "a word or camera before 20 s");
