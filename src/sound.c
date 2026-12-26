@@ -60,10 +60,10 @@ extern int patch_speed_active, patch_speed_value;
 int get_beat(int type) {
   double out, in = get_sound();
 #if sdl_bomb
-  /* a sound patch with a speed route drives speed directly, skipping the
-     ambient subtraction and the low-pass that would flatten slow changes */
-  /* a sound patch with a speed route gives a steady 0..30; bomb_work
-     divides it down for the rug modes (see patch_speed_active there) */
+  /* a sound patch with a speed route drives speed directly (0..60),
+     skipping the ambient subtraction and the low-pass that would flatten
+     slow changes; bomb_work divides it down for the rug modes (see
+     patch_speed_active there) */
   if (patch_speed_active) return patch_speed_value;
 #endif
   switch (type) {

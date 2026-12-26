@@ -153,7 +153,8 @@ static void update_intensity(double rms) {
        seconds against the last ~12 s, 0.5 = as loud as usual,
        10 dB louder -> 1, 10 dB quieter -> 0.  so how loudly a track was
        mastered doesn't matter, and builds and breakdowns still show.
-       below -40 dBFS it fades out: a muted input or room noise is calm */
+       below -40 dBFS it fades out: a muted input is calm (room noise only
+       if the auto-gain hasn't lifted it: autogain.h) */
     double gate = clamp01((env_db + 60.0) / 20.0);
     if (!long_started) { long_db = long60_db = env_db; long_started = 1; }
     long_db += (env_db - long_db) * coef(12.0);

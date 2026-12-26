@@ -31,8 +31,10 @@ typedef struct {
 void autogain_init(autogain_t *g);
 /* corrects n samples (in and out may be the same array); returns the gain
    applied in dB.  In a hold (see AG_SILENCE_DB) the state is kept and the
-   gain aimed at is never above 0, so silence and noise floors are never
-   lifted into view; the gain applied moves toward its aim at most
+   gain aimed at is never above 0, so silence is never lifted into view.
+   Noise above that level is followed like music: a noisy microphone in a
+   quiet room (say -52 dBFS) is lifted enough for bomb to move to it, which
+   -noautogain avoids.  The gain applied moves toward its aim at most
    AG_SLEW_DBPS. */
 double autogain_block(autogain_t *g, const short *in, int n, short *out);
 double autogain_db(const autogain_t *g);   /* the correction applied, dB */

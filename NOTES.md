@@ -287,8 +287,8 @@ new "live glyphs" section and a rewritten "sound input" section.
 ## Listen mode and sound patches (2026-12-09)
 
 - **What it does:** listen mode follows how music is played rather than a
-  kick drum, so jazz and other music without a steady beat look alive. Loudness
-  drives speed, brightness and saturation; how busy the playing is drives fine
+  kick drum, so jazz and other music without a steady beat look alive. Tempo and
+  bass drive speed; loudness drives brightness and saturation; how busy the playing is drives fine
   texture; tone (spectral centroid) tints the palette warm or cool; each note
   splashes ink at a height set by its pitch; and a lasting change in the
   music's character (a section) changes the palette.

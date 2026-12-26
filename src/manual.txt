@@ -23,6 +23,10 @@
       live glyphs
       sound input
       patch files
+      the look
+      votes
+      cut rotation
+      tuning
 
 
 
@@ -173,7 +177,7 @@ uuuu).
   S   toggle smooth/plain cmap
   J   double board horiz
   H   double board vert
-  ^F  toggle display frame rate and levels
+  ^F  show frame rate and levels
       (leaves automode on)
 
 
@@ -353,8 +357,11 @@ level, up to +30 dB.  A big volume
 change still shows, just smaller
 (30 dB down shows as 7.5), and
 the arrows are a trim on top.  ^F
-shows it (auto +7).  Silence is
-left alone.  -noautogain turns it off.
+shows it (auto +7).  Silence is left
+alone, but a microphone's noise in a
+quiet room can be lifted until Bomb
+moves to it: -noautogain turns the
+auto-gain off.
 
 ^B cycles the sound modes:
 
@@ -595,10 +602,10 @@ votes it down.  Each vote adds a line
 to bomb-votes.jsonl: the view, palette,
 the organ's settings, warp style, sound
 shape, sensitivity, and what bomb hears
-(tempo, loudness, busyness, tone).  Vote across different kinds
-of music, then compare the liked and
-disliked moments to find settings
-that work.
+(tempo, loudness, busyness, tone).
+Vote across different kinds of music,
+then compare the liked and disliked
+moments to find settings that work.
 
 Bomb keeps this file, and those named
 below, in its data folder: the one it

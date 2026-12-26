@@ -36,9 +36,10 @@ screen, the space bar for a new random look, and Esc to quit.
 New in this version:
 
 - **Listen mode** follows how any music is played, not just a beat, so jazz
-  and other music without a steady kick work too. Loudness drives speed and
-  colour, tone drives warm or cool colours, notes splash ink placed by pitch,
-  and the colours change when the music changes character. Bomb starts
+  and other music without a steady kick work too. Tempo and bass drive
+  speed, loudness brightens the colours, tone makes them warm or cool, notes
+  splash ink placed by pitch, and the colours change when the music changes
+  character. Bomb starts
   in it when built with aubio; the left and right arrow keys set the sensitivity.
 - **Bass, mids and highs** each drive something different, and beats flash
   the colours. Ctrl-B cycles classic, bands, listen and your patch file;
@@ -47,7 +48,26 @@ New in this version:
   file, and bomb reloads it while it plays. See the manual (`?`).
 - **Tab:** type a word and it becomes a glyph, melting into the patterns.
 - **Ctrl-W:** melt the live camera picture into the patterns (macOS and
-  Linux).
+  Linux). When bomb plays by itself it also turns the camera on now and then,
+  for 10 to 20 seconds, and shows a random word more often; `-noautocam` and
+  `-noautowords` stop that.
+- **Cut rotation:** in intense music, when bomb plays by itself, it cuts
+  between a few views on the beat. F10 turns this off and on.
+
+The function keys:
+
+| Key | What it does |
+| --- | --- |
+| F1 | the manual |
+| F2 | Iris, a kaleidoscope tunnel |
+| F3 | next warp style: trails that flow, turn or ripple |
+| F4 | next sound shape: the waveform or spectrum in the picture |
+| F5 | smooth or the original pixels |
+| F6, F7 | vote what is on screen up or down |
+| F8 | a new look bred from two you voted up |
+| F9 | on-screen messages off or on |
+| F10 | cut rotation off or on |
+| F11 | full screen |
 
 Useful options:
 
@@ -60,6 +80,12 @@ Useful options:
   high-resolution display. F5 toggles it.
 - `-patch FILE`: start with a sound patch from a text file.
 - `-camera NAME`: which camera Ctrl-W uses, such as `-camera C920`.
+- `-noautocam`: bomb never turns the camera on by itself; Ctrl-W still does.
+- `-perform`: for shows: messages go to the terminal, not over the picture. F9
+  toggles it.
+- `-nocut`: start with cut rotation off.
+- `-noautogain`: no automatic input gain. Use it with a microphone: in a quiet
+  room the gain can lift the noise until bomb moves to it.
 - `-nosound`: don't use audio input.
 - `-rule flame+image`: limit which modes it uses. Run `./bomb -help` for the
   full list.
