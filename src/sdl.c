@@ -49,13 +49,10 @@ static unsigned char scope_tmp[320 * 200];   /* for over iris */
    touched: this is only how its picture is shown */
 extern double warp_zoom, warp_rot, warp_amt, warp_echo;
 static Uint32 warp_prev[320 * 200];
-static Uint32 *warp_prev_hi = 0;       /* for smooth mode, iris_w x iris_h */
-static int warp_live = 0, warp_live_w = 0;
+static int warp_live = 0;
 static Uint32 warp_tick = 0;
 static double warp_clock = 0;
 
-/* px is w x h: 320x200, or the smooth picture.  scaled so both look the
-   same, the bigger one just finer */
 /* this frame's warp: advances the clock; 0 if the warp is off */
 static int warp_step(double k, double *ca, double *sa, double *amp, double *m) {
   double dt, zf, ang;
@@ -73,20 +70,20 @@ static int warp_step(double k, double *ca, double *sa, double *amp, double *m) {
   return 1;
 }
 
+/* px is the 320x200 picture */
 static void warp_pass(Uint32 *px, int w, int h) {
   int x, y;
   double ca, sa, amp, m, k = w / 320.0;
   double hx = (w - 1) / 2.0, hy = (h - 1) / 2.0;
-  Uint32 *prev = w == 320 ? warp_prev : warp_prev_hi;
+  Uint32 *prev = warp_prev;
   size_t bytes = (size_t) w * h * sizeof(Uint32);
-  if (!warp_step(k, &ca, &sa, &amp, &m) || !prev) {
+  if (!warp_step(k, &ca, &sa, &amp, &m)) {
     warp_live = 0;
     return;
   }
-  if (!warp_live || warp_live_w != w) {   /* start from the picture as it is */
+  if (!warp_live) {   /* start from the picture as it is */
     memcpy(prev, px, bytes);
     warp_live = 1;
-    warp_live_w = w;
   }
   {
     int mi = (int) (m * 256), fade = 252;    /* trails fade, ~1.5% a frame */
