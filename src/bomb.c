@@ -297,9 +297,16 @@ void pulse_cmap_soft(double strength) {
    }
 }
 
-/* a new palette, faded in (iris uses this on its scene changes) */
+/* a new palette, faded in (iris uses this on its scene changes).  while a
+   view runs hidden, underneath the one on screen, it is that view's own
+   palette (hidden_cmap) that changes, not the screen's */
 void fade2cmap(cmap_t *p);
+static cmap_t *hidden_cmap = 0;
 void bomb_new_palette(void) {
+   if (hidden_cmap) {
+      distrib(distrib_new, 0, hidden_cmap, 0);
+      return;
+   }
    distrib(distrib_new, 0, &cmap, 0);
    fade2cmap(&cmap);
 }
@@ -1976,18 +1983,19 @@ static void boards_from(const board_t *s, int which) {
 }
 
 /* a fingerprint of everything the view on screen keeps: all the boards,
-   the remap table, the visible frame and the rule.  B's step must leave
+   the remap table, the visible frame, the rule and the palette.  B's step must leave
    it as it was */
 static unsigned long top_state_sum(void) {
-  const unsigned char *p[5];
-  int n[5], i, k;
+  const unsigned char *p[6];
+  int n[6], i, k;
   unsigned long h = 5381;
   p[0] = (const unsigned char *) board; n[0] = 2 * sizeof(board_t);
   p[1] = (const unsigned char *) board2; n[1] = 2 * sizeof(board_t);
   p[2] = (const unsigned char *) board3; n[2] = 2 * sizeof(board_t);
   p[3] = (const unsigned char *) remap; n[3] = sizeof remap;
   p[4] = (const unsigned char *) &rule; n[4] = sizeof rule;
-  for (k = 0; k < 5; k++)
+  p[5] = (const unsigned char *) &cmap; n[5] = sizeof cmap;
+  for (k = 0; k < 6; k++)
     for (i = 0; i < n[k]; i += 3) h = h * 33 + p[k][i];
   for (i = 0; i < fb.height; i++)
     for (k = 0; k < fb.width; k += 3) h = h * 33 + fb.p[i * fb.stride + k];
@@ -2053,7 +2061,9 @@ static void symbiote_frame(int steps) {
     if (check) before = top_state_sum();
     gettimeofday(&t0, &tz);            /* the cost, without the check */
     if (!symb_boards) {                  /* iris: no boards to swap */
+      hidden_cmap = &symb_b.cmap;
       step_underneath(rule_iris, &symb_b.rule, &symb_fb);
+      hidden_cmap = 0;
     } else {
       ad = dbuf;
       memcpy(symb_remap_a, remap, sizeof remap);   /* A's, as it is now */
@@ -2329,14 +2339,10 @@ void rot_frame(int steps) {
       gettimeofday(&s0, &tz);
       if (first) rot_drive(&s->look.rule);
       if (!s->boards) {                /* iris: no boards to swap */
-        cmap_t c = cmap;
         if (first) rot_stamp(s);
+        hidden_cmap = &s->look.cmap;
         step_underneath(rule_iris, &s->look.rule, &s->fb);
-        if (memcmp(&c, &cmap, sizeof c)) {   /* its new scene's palette */
-          s->look.cmap = cmap;               /* is its own, not the screen's */
-          cmap = c;
-          fade2cmap(&cmap);
-        }
+        hidden_cmap = 0;
       } else {
         boards_from(s->store, s->boards);
         dbuf = s->dbuf;
