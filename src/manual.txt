@@ -156,9 +156,10 @@ uuuu).
 
     >>>>> more commands <<<<<
 
-  B   fade to black, and stay black until
-      you change the colors.  In automode
-      (Q) its next change brings them back
+  B   fade to black, and stay black
+      until you change the colors.  In
+      automode (Q) they come back with
+      its next change
   Q   enter automode
   0   (zero) disable automode
   L   toggle mode lock
@@ -712,10 +713,10 @@ mode acts as it did before it.
 
 A letter or number key (they turn auto
 mode off), the mode lock (L) or F8 ends
-it, and the view on screen stays.  A vote counts for
-the look on screen half a second
-before, and a down vote also takes
-that view out of the rotation.
+it, and the view on screen stays.  A
+vote counts for the look on screen half
+a second before, and a down vote also
+takes that view out of the rotation.
 Control-F's fifth line shows
 "cutting: beat (lift) 3 views 2.4ms
 calm 0.6" ("holding: ..." in a hold)
