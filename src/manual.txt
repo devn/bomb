@@ -452,10 +452,11 @@ Sources, all 0 to 1: level intensity
 density brightness pitch bass mid high
 tempo, bass_rel mid_rel high_rel (each
 band against its own last 4 seconds:
-0.5 is usual, 1 is twice as loud), bass_att mid_att
-high_att (the same, rising in 0.05 s
-and falling over 0.3 s), and always
-(a steady 1).  Events: note onset
+0.5 is usual, 1 is twice as loud),
+bass_att mid_att high_att (the same,
+rising in 0.05 s and falling over
+0.3 s), and always (a steady 1).
+Events: note onset
 beat section bass_hit (bass at least
 1.8 times its usual, on the rise).
 A note route can add min=0.6 to skip
