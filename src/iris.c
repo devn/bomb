@@ -53,6 +53,8 @@ static unsigned seed = 12345;
 #define MAXQ 32
 static struct { double pitch, vel; } q[MAXQ];
 static int nq = 0, q_beats = 0, q_sections = 0, q_onsets = 0;
+static int unstepped = 0;                /* frames heard since the last step */
+#define HIDDEN 160                       /* so many: it isn't showing */
 static double in_int = 0, in_den = 0, in_bri = 0.5, in_bass = 0;
 
 static unsigned rnd(void) {
@@ -113,6 +115,18 @@ static void build_fold(int n) {
 
 void iris_listen(const analysis_t *a, int beats) {
   int i;
+  in_int = a->intensity;
+  in_den = a->density;
+  in_bri = a->brightness;
+  in_bass = a->bass;
+  in_pitch = a->pitch;
+  if (++unstepped > HIDDEN) {   /* another view is up: when iris is back, a
+                                   whole scene is ahead of it */
+    unstepped = HIDDEN;
+    nq = q_beats = q_sections = q_onsets = 0;
+    beats_in_scene = 0;
+    return;
+  }
   for (i = 0; i < a->n_notes && nq < MAXQ; i++, nq++) {
     q[nq].pitch = a->notes[i].pitch;
     q[nq].vel = a->notes[i].vel;
@@ -120,11 +134,6 @@ void iris_listen(const analysis_t *a, int beats) {
   q_beats += beats;
   q_sections += a->section;
   q_onsets += a->onset;
-  in_int = a->intensity;
-  in_den = a->density;
-  in_bri = a->brightness;
-  in_bass = a->bass;
-  in_pitch = a->pitch;
 }
 
 static void plot(int ir, int iu, double v) {
@@ -221,6 +230,7 @@ void step_rule_iris(int frame, rule_t *p, image8_t *fb) {
   double base;
   double zoom, twist, half, decay;
   float *t;
+  unstepped = 0;
   if (!ensure()) return;
   base = (iris_h < iris_w ? iris_h : iris_w) / 2.0;
 
