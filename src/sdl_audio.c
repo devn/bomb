@@ -268,6 +268,7 @@ static void detect_beat(double bass, double now) {
 
 /* ^T: tap along with the music.  sets the tempo and, when no sound input
    is giving beats, pulses on the tapped beat. */
+#define MIN_TAP_MS 150           /* 400 bpm: a closer tap is the key bouncing */
 static Uint32 taps[5];
 static int ntaps = 0;
 static Uint32 tap_phase_ms = 0;
@@ -275,6 +276,7 @@ static Uint32 tap_phase_ms = 0;
 void sdl_tap_tempo(void) {
   extern double fps;
   Uint32 now = SDL_GetTicks();
+  if (ntaps && now - taps[ntaps - 1] < MIN_TAP_MS) return;   /* a bounce */
   if (ntaps && now - taps[ntaps - 1] > 2000) ntaps = 0;   /* new series */
   if (ntaps == 5) { memmove(taps, taps + 1, 4 * sizeof(Uint32)); ntaps = 4; }
   taps[ntaps++] = now;

@@ -1,0 +1,166 @@
+/* tests for sdl_audio.c, with a made-up clock and input device, and
+   stand-ins for the rest of bomb: no sound, no screen */
+#include <SDL.h>
+#include <assert.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include "siggen.h"
+
+/* ---- the clock and the device ---- */
+static double ms = 1000;
+static Uint32 fake_ticks(void) { return (Uint32) ms; }
+
+static struct {
+  int there;                 /* an input exists */
+  SDL_AudioDeviceID id;      /* the one open now; 0 = none */
+  int running, opens;
+  SDL_AudioSpec spec;
+} dev;
+static SDL_AudioDeviceID last_id = 1;
+
+static int fake_init(Uint32 flags) { return 0; }
+static int fake_count(int capture) { return dev.there; }
+static const char *fake_name(int i, int capture) { return "Test Input"; }
+static SDL_AudioDeviceID fake_open(const char *name, int capture,
+                                   const SDL_AudioSpec *want,
+                                   SDL_AudioSpec *have, int changes) {
+  dev.opens++;
+  if (!dev.there) return SDL_SetError("no input"), 0;
+  dev.spec = *want;
+  *have = *want;
+  dev.running = 0;
+  return dev.id = ++last_id;
+}
+static void fake_close(SDL_AudioDeviceID id) { if (id == dev.id) dev.id = 0; }
+static void fake_pause(SDL_AudioDeviceID id, int p) {
+  if (id == dev.id) dev.running = !p;
+}
+static void fake_lock(SDL_AudioDeviceID id) {}
+
+#define SDL_GetTicks fake_ticks
+#define SDL_InitSubSystem fake_init
+#define SDL_GetNumAudioDevices fake_count
+#define SDL_GetAudioDeviceName fake_name
+#define SDL_OpenAudioDevice fake_open
+#define SDL_CloseAudioDevice fake_close
+#define SDL_PauseAudioDevice fake_pause
+#define SDL_LockAudioDevice fake_lock
+#define SDL_UnlockAudioDevice fake_lock
+#include "../sdl_audio.c"
+
+/* ---- stand-ins ---- */
+double fps = 80, static_energy = 1;
+rule_t rule;
+board_t board[2], board2[2];
+int dbuf, nosound = 0, auto_mode = 0, self_play_enabled = 0;
+int sound_present = 0;
+image8_t fb;
+static unsigned char fbmem[320 * 200];
+int current_cmap[256 * 3];
+static int flashes = 0;
+static char said[8][200];                /* the last messages */
+static int nsaid = 0;
+int rule_symmetry(int r) { return sym_one; }
+void pulse_cmap_white() { flashes++; }
+void pulse_cmap_rotate() { flashes++; }
+void pulse_cmap_soft(double s) { flashes++; }
+void glyph_imprint(double s) {}
+void sound_section_change(void) {}
+void iris_listen(const analysis_t *a, int beats) {}
+void tune_frame(const analysis_t *a, double f) {}
+void tune_poll(double f) {}
+void scope_listen(const analysis_t *a, double dt) {}
+void scope_auto(const analysis_t *a) {}
+void sdl_message(const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(said[nsaid++ % 8], 200, fmt, ap);
+  va_end(ap);
+}
+
+/* ---- the music ---- */
+enum { QUIET, MUSIC };
+static int playing = MUSIC;
+static long sample = 0;
+static unsigned seed = 1;
+
+/* a kick at 120 bpm, a hat between, and a soft note */
+static void music(short *b, int n) {
+  int i;
+  for (i = 0; i < n; i++, sample++) {
+    double t = sample / 44100.0, p = fmod(t, 0.5), v = 0;
+    if (playing == MUSIC)
+      v = 12000 * exp(-p * 14) * sin(2 * M_PI * 60 * p) +
+          3000 * exp(-fmod(t + 0.25, 0.5) * 50) * sg_rand(&seed) +
+          1500 * sin(2 * M_PI * 220 * t);
+    b[i] = sg_clip(floor(v + 0.5));
+  }
+}
+
+static int beats, frames;
+static void run(double secs) {
+  static double due = 0;
+  int i, n = (int) (secs * 80);
+  short b[256];
+  beats = 0;
+  for (i = 0; i < n; i++) {
+    ms += 1000 / 80.0;
+    for (due += 44100 / 80.0; due >= 256; due -= 256)
+      if (dev.there && dev.id && dev.running) {
+        music(b, 256);
+        dev.spec.callback(dev.spec.userdata, (Uint8 *) b, sizeof b);
+      }
+    get_sound();
+    beats += analysis_get()->beat;
+    sdl_sound_frame(frames++);
+  }
+}
+
+static void start(int with_input) {
+  static int first = 1;
+  memset(&rule, 0, sizeof rule);
+  rule.mask = 255;
+  rule.bsize = 5;
+  fb.p = fbmem; fb.stride = fb.width = 320; fb.height = 200;
+  playing = MUSIC;
+  dev.there = with_input;
+  if (!first) exit_sound();
+  first = 0;
+  init_sound();
+  analysis_reset();
+  tempo_from_taps = 0;
+  tempo_bpm = 0;
+  ntaps = 0;
+  nsaid = 0;
+}
+
+static void tap(double gap_ms) {
+  ms += gap_ms;
+  sdl_tap_tempo();
+}
+
+/* ---- tests ---- */
+
+/* a key that bounces isn't a tap: two in one millisecond used to give an
+   endless tempo, and a division by zero on the next frame */
+static void test_tap_bounce(void) {
+  start(0);
+  tap(5000);
+  tap(0);
+  assert(!tempo_from_taps && tempo_bpm == 0);
+  sdl_sound_frame(frames++);
+  tap(500);
+  tap(60);
+  tap(440);
+  tap(149);
+  tap(351);
+  assert(fabs(tempo_bpm - 120) < 0.5);
+  sdl_sound_frame(frames++);
+  puts("PASS test_tap_bounce");
+}
+
+int main(void) {
+  test_tap_bounce();
+  exit_sound();
+  return 0;
+}
