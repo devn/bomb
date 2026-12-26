@@ -3888,9 +3888,11 @@ bomb_work()
 		 }
 
       if (((key = bomb_getkey()) > 0) && keyboard_enabled) {
-	 timer = 100000;
-	 auto_mode = 0;
-	 image_rate = 0;
+	 if (key != 6) {           /* ^F only shows the status */
+	    timer = 100000;
+	    auto_mode = 0;
+	    image_rate = 0;
+	 }
 	 /* kbd_mode independent controls */
 	 switch (key) {
 	  case ' ':

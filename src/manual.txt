@@ -171,6 +171,7 @@ uuuu).
   J   double board horiz
   H   double board vert
   ^F  toggle display frame rate and levels
+      (leaves automode on)
 
 
 
@@ -707,9 +708,9 @@ again (-nocut starts it off).  Off,
 a running rotation ends and auto
 mode acts as it did before it.
 
-Any key (auto mode off), the mode
-lock (L) or F8 ends it, and the view
-on screen stays.  A vote counts for
+A letter or number key (they turn auto
+mode off), the mode lock (L) or F8 ends
+it, and the view on screen stays.  A vote counts for
 the look on screen half a second
 before, and a down vote also takes
 that view out of the rotation.
