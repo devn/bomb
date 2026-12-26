@@ -333,6 +333,8 @@ int iclamp(int p, int n)
 {
    if (p < 0)
       p = -p;
+   if (p < 0)      /* the lowest int has no positive */
+      p = 0;
    return p%n;
 }
 

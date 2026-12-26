@@ -41,6 +41,24 @@ static int hexval(int c) {
   return -1;
 }
 
+/* the settings that a view uses to find its way in a table without looking.
+   bomb itself never saves others, so a line with them is damaged */
+static int look_ok(const look_t *l) {
+  double sum = 0;
+  int i;
+  if (l->rule.rule < 0 || l->rule.rule > rule_iris) return 0;
+  if (l->cmap.cmap < cmap_mono || l->cmap.cmap > cmap_ramp) return 0;
+  if (l->rule.image_window_size < 1 ||
+      l->rule.image_window_size > N_RAM_IMAGES) return 0;
+  if (l->rule.rule != rule_rotorug) return 1;
+  for (i = 0; i < NXFORMS; i++) {      /* the odds of each part of a flame */
+    double d = l->rule.flame_cp.xform[i].density;
+    if (!(d >= 0 && d < 1e300)) return 0;   /* nan too */
+    sum += d;
+  }
+  return sum > 0;
+}
+
 int breed_parse(const char *line, look_t *l) {
   int v, size, at = 0, i;
   look_t t;
@@ -56,8 +74,7 @@ int breed_parse(const char *line, look_t *l) {
   line += 2 * size;
   while (*line == '\r' || *line == '\n' || *line == ' ') line++;
   if (*line) return 0;
-  if (t.rule.rule < 0 || t.rule.rule > rule_iris) return 0;
-  if (t.cmap.cmap < cmap_mono || t.cmap.cmap > cmap_ramp) return 0;
+  if (!look_ok(&t)) return 0;
   *l = t;
   return 1;
 }

@@ -15,6 +15,8 @@ static look_t make(int fill, int view) {
   memset(&l, fill, sizeof l);
   l.rule.rule = view;
   l.cmap.cmap = cmap_heat;
+  l.rule.image_window_size = 5;
+  l.rule.flame_cp.xform[0].density = 1;
   return l;
 }
 
@@ -60,6 +62,41 @@ static void test_breed_parse_rejects_garbage(void) {
   assert(!breed_parse(buf, &b));
   assert(!breed_parse("hello", &b));
   assert(!breed_parse("", &b));
+}
+
+static int parses(const look_t *l) {
+  look_t b;
+  char buf[8192];
+  assert(breed_format(l, buf, sizeof buf) > 0);
+  return breed_parse(buf, &b);
+}
+
+/* a damaged line mustn't bring what would read outside bomb's tables */
+static void test_breed_parse_rejects_bad_fields(void) {
+  look_t a = make(0, rule_fuse);
+  int i;
+  assert(parses(&a));
+  a.rule.image_window_size = 0;
+  assert(!parses(&a));
+  a.rule.image_window_size = N_RAM_IMAGES;
+  assert(parses(&a));
+  a.rule.image_window_size = N_RAM_IMAGES + 1;
+  assert(!parses(&a));
+  a.rule.image_window_size = -3;
+  assert(!parses(&a));
+  a = make(0, rule_rotorug);
+  assert(parses(&a));
+  a.rule.flame_cp.xform[0].density = 0;      /* nothing to draw with */
+  assert(!parses(&a));
+  a.rule.rule = rule_rug;                    /* which this view never asks */
+  assert(parses(&a));
+  a.rule.rule = rule_rotorug;
+  a.rule.flame_cp.xform[0].density = 1;
+  a.rule.flame_cp.xform[3].density = -0.5;
+  assert(!parses(&a));
+  for (i = 0; i < 8; i++)                    /* nan */
+    ((unsigned char *) &a.rule.flame_cp.xform[3].density)[i] = 0xff;
+  assert(!parses(&a));
 }
 
 static void test_breed_parse_rejects_bad_rule(void) {
@@ -318,6 +355,7 @@ int main(void) {
   test_breed_parse_rejects_wrong_size();
   test_breed_parse_rejects_garbage();
   test_breed_parse_rejects_bad_rule();
+  test_breed_parse_rejects_bad_fields();
   test_breed_child_fields_from_parents();
   test_breed_mutation_rate();
   test_breed_same_view();
