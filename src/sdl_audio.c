@@ -375,7 +375,16 @@ static void poll_patch_file(void) {
   else sdl_message("patch reloaded: %d routes", p_file.n);
 }
 
-void sound_start_listen(void) { ensure_patches(); set_patch(&p_listen); }
+/* the sound mode to start in: -listen, -bands, -classic or -patch; without
+   one of those, listen when it can hear and follow music, else bands */
+static int start_chosen = 0;
+void sound_start_listen(void) { set_patch(&p_listen); start_chosen = 1; }
+void sound_start_bands(void) { set_patch(&p_bands); start_chosen = 1; }
+void sound_start_classic(void) { set_patch(0); start_chosen = 1; }
+void sound_start_default(void) {
+  if (!start_chosen && !patch_path && !nosound && analysis_has_aubio())
+    set_patch(&p_listen);
+}
 
 int patch_imprint_mode(void) {   /* 0 classic, 1 patch imprints, 2 patch without */
   if (!sound_patch) return 0;

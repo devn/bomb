@@ -359,8 +359,10 @@ left alone.  -noautogain turns it off.
   file     your patch, if you gave
            -patch FILE
 
-Bomb starts in bands.  -listen starts
-in listen mode.
+Bomb starts in listen mode, or in
+bands without aubio or a sound input.
+-bands or -classic starts in that
+mode instead.
 
 In listen mode:
 
@@ -552,8 +554,9 @@ F5 switches between pixels (the
 original 320x200 look) and smooth: the
 same patterns shown at high
 resolution, with sharp contours.  The
-organs still run at 320x200.  Start
-in it with -smooth.
+organs still run at 320x200.  Bomb
+starts in smooth; -pixels starts it
+in pixels.
 
 When the view changes, the old one
 melts into the new one along the new

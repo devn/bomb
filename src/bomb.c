@@ -4386,8 +4386,7 @@ char *endptr;
      }
      else if (strcmp(*argv, "-patch") == 0 && argc > 1) {
        argc--, argv++;
-       if (!sound_load_patch_file(*argv))
-	 fprintf(stderr, "starting in bands\n");
+       sound_load_patch_file(*argv);   /* says so if it can't */
      }
      else if (strcmp(*argv, "-steprate") == 0 && argc > 1) {
        extern double organ_rate;
@@ -4422,6 +4421,14 @@ char *endptr;
        extern int sdl_smooth;
        sdl_smooth = 1;
      }
+     else if (strcmp(*argv, "-pixels") == 0) {
+       extern int sdl_smooth;
+       sdl_smooth = 0;
+     }
+     else if (strcmp(*argv, "-bands") == 0)
+       sound_start_bands();
+     else if (strcmp(*argv, "-classic") == 0)
+       sound_start_classic();
      else if (strcmp(*argv, "-blend") == 0 && argc > 1) {
        extern double sdl_blend_secs;
        argc--, argv++;
@@ -4551,7 +4558,8 @@ char *endptr;
 	       "\n"
 	       "  -steprate N      organ steps per second (default 30; 0 = every frame)\n"
 	       "  -blend SECS      fluid transition between views, secs (default 1.8; 0 = cut)\n"
-	       "  -smooth          start in smooth (high-resolution) display; F5 toggles\n"
+	       "  -pixels          start in the original 320x200 pixels, not smooth\n"
+	       "                   (high-resolution) display; F5 toggles\n"
 	       "  -perform         performance mode: messages go to the terminal; F9 toggles\n"
 	       "  -words FILE      words auto mode shows now and then (default: the dictionary)\n"
 	       "  -noautowords     auto mode shows no words\n"
@@ -4561,8 +4569,9 @@ char *endptr;
 	       "  -tune            step through the views to set how fast each moves\n"
 	       "                   ([ ] slower/faster, return ok, \\ music type);\n"
 	       "                   kept in bomb-tune.txt, logged to bomb-tune.log\n"
-	       "  -listen          start in listen mode: bomb follows the dynamics,\n"
-	       "                   tone and notes of any music (^B cycles modes).\n"
+	       "  -bands, -classic start in that sound mode, not in listen mode, which\n"
+	       "                   follows the dynamics, tone and notes of any music\n"
+	       "                   (^B cycles modes; listen needs aubio).\n"
 	       "\n"
 	       "  -patch file      start with a sound patch from a text file (see the\n"
 	       "                   manual, ?).  bomb reloads it when the file changes.\n"
@@ -4589,6 +4598,9 @@ char *endptr;
      }
      argc--, argv++;
    }
+#if sdl_bomb
+   sound_start_default();
+#endif
 
    bomb_init();
    

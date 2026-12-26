@@ -23,7 +23,7 @@ make
 To run it full screen, reacting to music:
 
 ```
-./bomb -fullscreen -listen -smooth -sounddev "YOUR AUDIO INPUT" -camera "YOUR CAMERA"
+./bomb -fullscreen -sounddev "YOUR AUDIO INPUT" -camera "YOUR CAMERA"
 ```
 
 Replace the two names with part of your own device names. `./bomb` alone uses
@@ -38,8 +38,8 @@ New in this version:
 - **Listen mode** follows how any music is played, not just a beat, so jazz
   and other music without a steady kick work too. Loudness drives speed and
   colour, tone drives warm or cool colours, notes splash ink placed by pitch,
-  and the colours change when the music changes character. Start with
-  `-listen`; the left and right arrow keys set the sensitivity.
+  and the colours change when the music changes character. Bomb starts
+  in it when built with aubio; the left and right arrow keys set the sensitivity.
 - **Bass, mids and highs** each drive something different, and beats flash
   the colours. Ctrl-B cycles classic, bands, listen and your patch file;
   Ctrl-T is tap tempo.
@@ -55,8 +55,9 @@ Useful options:
 - `-magnify N`: window size as a multiple of 320×200 (default 2).
 - `-sounddev NAME`: which audio input to listen to, by part of its name, such as
   `-sounddev webcam`. bomb reacts to sound but doesn't play any.
-- `-listen`: start in listen mode.
-- `-smooth`: smooth, high-resolution display. F5 toggles it.
+- `-bands` or `-classic`: start in that sound mode instead of listen mode.
+- `-pixels`: start in the original 320×200 pixels instead of the smooth,
+  high-resolution display. F5 toggles it.
 - `-patch FILE`: start with a sound patch from a text file.
 - `-camera NAME`: which camera Ctrl-W uses, such as `-camera C920`.
 - `-nosound`: don't use audio input.

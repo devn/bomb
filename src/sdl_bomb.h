@@ -21,6 +21,9 @@ extern int sound_level, max_power, min_power;
 extern int band_level[3];                 /* 0..99, adaptive */
 const char *sound_patch_name(void);       /* ^B */
 void sound_start_listen(void);
+void sound_start_bands(void);
+void sound_start_classic(void);
+void sound_start_default(void);
 int sound_load_patch_file(const char *path);
 int analysis_has_aubio(void);
 int patch_change_active(void);

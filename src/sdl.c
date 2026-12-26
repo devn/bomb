@@ -762,7 +762,7 @@ static int ensure_hi(void) {
    its palette indices interpolated before colouring, so the heat fields'
    contours come out sharp at full resolution.  the views still run at
    320x200; the warp layer runs at full resolution here */
-int sdl_smooth = 0;
+int sdl_smooth = 1;            /* -pixels starts with it off */
 static int *sm_x0 = 0, *sm_fx = 0, *sm_y0 = 0, *sm_fy = 0;
 
 void sdl_toggle_smooth(void) {
