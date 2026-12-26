@@ -4542,7 +4542,6 @@ int tune = 0;
        argc--, argv++;
        if (argc > 0) {
 	 init_rule_mask(*argv);
-	 argc--, argv++;
        } 
        else
 	 printf("rule requires an argument\n");
