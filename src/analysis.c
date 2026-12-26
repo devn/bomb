@@ -494,6 +494,14 @@ int analysis_has_aubio(void) {
 #endif
 }
 
+int analysis_has_tracker(void) {
+#ifdef HAVE_BTRACK
+  return 1;
+#else
+  return analysis_has_aubio();
+#endif
+}
+
 /* ---- aubio: notes, onsets, pitch, density, sections ------------------ */
 
 #ifdef HAVE_AUBIO

@@ -95,7 +95,7 @@ TEST_CFLAGS = -std=gnu89 -fwrapv -O1 -g -Wall -Wno-unused-function \
               -Wno-implicit-int -Wno-implicit-function-declaration \
               -I. $(AUBIO_CFLAGS) $(DEPFLAGS)
 SANITIZE = -fsanitize=address,undefined
-TESTS = tests/test_analysis tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_cut tests/test_pace tests/test_autogain tests/test_sound
+TESTS = tests/test_analysis tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_cut tests/test_pace tests/test_autogain tests/test_sound tests/test_sound_tracker
 
 %.san.o: %.c Makefile
 	$(CC) $(TEST_CFLAGS) $(SANITIZE) -c -o $@ $<
@@ -111,7 +111,13 @@ tests/test_autogain: autogain.san.o
 tests/test_sound: analysis.san.o patch.san.o autogain.san.o sound_dest.san.o
 tests/test_sound: TEST_LIBS = $(SDL_LIBS)
 tests/test_sound.san.o: TEST_CFLAGS += $(SDL_CFLAGS)
-$(TESTS): %: %.san.o
+# the same tests in a build with a beat tracker but no aubio
+%.tracker.o: %.c Makefile
+	$(CC) $(TEST_CFLAGS) $(SDL_CFLAGS) -UHAVE_AUBIO -DHAVE_BTRACK -DFAKE_BTRACK $(SANITIZE) -c -o $@ $<
+tests/test_sound_tracker: tests/test_sound.tracker.o analysis.tracker.o patch.san.o autogain.san.o sound_dest.san.o
+	$(CC) $(SANITIZE) -o $@ $^ $(SDL_LIBS) -lm
+
+$(filter-out tests/test_sound_tracker,$(TESTS)): %: %.san.o
 	$(CC) $(SANITIZE) -o $@ $^ $(AUBIO_LIBS) $(TEST_LIBS) -lm
 
 # timing is measured on an optimised build without the sanitizers

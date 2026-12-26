@@ -263,7 +263,7 @@ static void detect_beat(double bass, double now) {
   last_beat_ms = now;
   last_audio_beat_ticks = SDL_GetTicks();
   beat_pending = 1;
-  if (!analysis_has_aubio()) analysis_note_beat();  /* aubio tracks its own */
+  if (!analysis_has_tracker()) analysis_note_beat();  /* a tracker has its own */
 }
 
 /* ^T: tap along with the music.  sets the tempo and, when no sound input
@@ -581,13 +581,13 @@ void sdl_sound_frame(int frame) {
     static int last_beat_count = 0;
     /* iris rings on the tracked beat grid when there is a tracker: bomb's
        own kick timing fires on every syncopated kick */
-    iris_listen(analysis_get(), analysis_has_aubio() ? analysis_get()->beat
+    iris_listen(analysis_get(), analysis_has_tracker() ? analysis_get()->beat
                                 : sdl_beat_count != last_beat_count);
-    grid_beat_count += analysis_has_aubio() ? analysis_get()->beat != 0
-                                            : sdl_beat_count != last_beat_count;
-    /* aubio tracks the tempo itself; a tapped tempo, or bomb's own
-       tracker when there's no aubio, overrides it */
-    if (tempo_from_taps || !analysis_has_aubio()) analysis_set_tempo(tempo_bpm);
+    grid_beat_count += analysis_has_tracker() ? analysis_get()->beat != 0
+                                              : sdl_beat_count != last_beat_count;
+    /* BTrack or aubio tracks the tempo itself; a tapped tempo, or bomb's
+       own kick timing when there's neither, overrides it */
+    if (tempo_from_taps || !analysis_has_tracker()) analysis_set_tempo(tempo_bpm);
     tune_frame(analysis_get(), fps);
     tune_poll(fps);
     last_beat_count = sdl_beat_count;

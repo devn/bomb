@@ -78,6 +78,20 @@ void sdl_message(const char *fmt, ...) {
   va_end(ap);
 }
 
+#ifdef FAKE_BTRACK
+/* a beat tracker that is always right, to check a build that has one but
+   no aubio */
+void btrack_init(int hop) {}
+int btrack_feed(double odf) {
+  static double hops = 10;               /* not on the kick itself */
+  double beat = 0.5 * 44100 / 512;       /* 120 bpm */
+  if (++hops < beat) return 0;
+  hops -= beat;
+  return 1;
+}
+double btrack_tempo(void) { return 120; }
+#endif
+
 /* ---- the music ---- */
 enum { QUIET, MUSIC };
 static int playing = MUSIC;
@@ -181,7 +195,7 @@ static void test_tap_expires(void) {
   assert(tempo_from_taps);
   run(12);
   assert(!tempo_from_taps && fabs(tempo_bpm - 80) > 10);
-  assert(!analysis_has_aubio() || fabs(heard_bpm() - 80) > 10);
+  assert(!analysis_has_tracker() || fabs(heard_bpm() - 80) > 10);
   puts("PASS test_tap_expires");
 }
 
@@ -234,12 +248,28 @@ static void test_classic_is_plain(void) {
   puts("PASS test_classic_is_plain");
 }
 
+/* one beat a beat, not the tracker's and bomb's own kick as well */
+static void test_beats_counted_once(void) {
+  int grid;
+  start(1);
+  sound_start_bands();
+  run(15);
+  grid = grid_beat_count;
+  run(30);
+  printf("  %d beats, %d on the grid, in 30 s at 120 bpm\n", beats,
+         grid_beat_count - grid);
+  assert(beats >= 50 && beats <= 70);
+  assert(grid_beat_count - grid >= 50 && grid_beat_count - grid <= 70);
+  puts("PASS test_beats_counted_once");
+}
+
 int main(void) {
   test_tap_bounce();
   test_tap_expires();
   test_tap_ends_at_rest();
   test_tap_without_input();
   test_classic_is_plain();
+  test_beats_counted_once();
   exit_sound();
   return 0;
 }
