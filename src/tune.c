@@ -54,15 +54,18 @@ static void reset_stats(void) {
 
 static void load_table(void) {
   FILE *f = fopen(table_path, "r");
-  char m[32], v[32];
+  char line[200], m[32], v[32];
   double r;
   int i, j;
   if (!f) return;
-  while (fscanf(f, "%31s %31s %lf", m, v, &r) == 3)
+  while (fgets(line, sizeof(line), f)) {
+    if (sscanf(line, "%31s %31s %lf", m, v, &r) != 3) continue;  /* the '#' */
+    if (!(r >= 0 && r <= 1000)) continue;                        /* nan */
     for (i = 0; i < NMUSIC; i++)
       for (j = 0; j < NVIEWS; j++)
         if (!strcmp(m, music_names[i]) && !strcmp(v, view_names[j]))
           rate[i][j] = r;
+  }
   fclose(f);
 }
 
@@ -85,9 +88,11 @@ static void go_to(int v) {
 }
 
 void tune_start(void) {
-  extern int rule_lock;
+  extern int rule_lock, self_play_enabled, auto_mode;
   tune_active = 1;
-  rule_lock = distrib_rule_lock;    /* bomb mustn't change the view itself */
+  rule_lock = distrib_rule_lock;    /* bomb mustn't change the view itself, */
+  self_play_enabled = auto_mode = 0;   /* or its settings: "auto on" in
+                                          bomb-ctl lets it */
   load_table();
   go_to(0);
   tune_control_start();
@@ -355,19 +360,28 @@ void tune_poll(double fps) {
   static int count = 0;
   FILE *f;
   struct stat st;
-  char line[300];
+  char line[1100];                /* room for a patch's whole path */
+  long len = 0;                   /* the line so far */
+  int c;
   if (!tune_active) return;
   if (++count % 30 == 0) write_status(fps);
   if (stat(ctl_path, &st) || st.st_size <= ctl_offset) return;
   f = fopen(ctl_path, "r");
   if (!f) return;
   fseek(f, ctl_offset, SEEK_SET);
-  while (fgets(line, sizeof(line), f)) {
-    size_t n = strlen(line);
-    if (n == 0 || line[n - 1] != '\n') break;   /* wait for the whole line */
-    ctl_offset += (long) n;
-    line[n - 1] = 0;
-    command(line, fps);
+  while ((c = getc(f)) != EOF) {  /* a line without its end waits for it */
+    if (c != '\n') {
+      if (len < (long) sizeof(line) - 1) line[len] = c;
+      len++;
+      continue;
+    }
+    ctl_offset += len + 1;
+    if (len < (long) sizeof(line)) {
+      line[len] = 0;
+      command(line, fps);
+    } else
+      sdl_message("bomb-ctl: a line was too long");
+    len = 0;
   }
   fclose(f);
 }
