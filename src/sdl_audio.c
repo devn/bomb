@@ -30,7 +30,7 @@ int band_level[3];
 /* sound patches: NULL is classic (Draves's loudness path) */
 static patch_t p_bands, p_listen, p_file;
 static void warp_styles(double dt);
-static const char *patch_path = 0;   /* -patch FILE */
+static char *patch_path = 0;         /* -patch FILE; our own copy */
 static char startup_msg[200] = "";   /* shown on the first frame */
 static long patch_mtime = 0;
 static int patches_ready = 0;
@@ -362,7 +362,8 @@ int sound_load_patch_file(const char *path) {
   } else if (p_file.n == 0)
     snprintf(startup_msg, sizeof(startup_msg), "patch: %s has no routes",
              p_file.name);
-  patch_path = path;
+  free(patch_path);
+  patch_path = strdup(path);
   patch_file_changed(path, &patch_mtime);
   set_patch(&p_file);
   return 1;

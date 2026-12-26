@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <unistd.h>
 #include "siggen.h"
 
 /* ---- the clock and the device ---- */
@@ -263,6 +264,26 @@ static void test_beats_counted_once(void) {
   puts("PASS test_beats_counted_once");
 }
 
+/* the patch file's name may go away once it is loaded (bomb-ctl's does), and
+   a file that can't be read leaves the last one loaded and watched */
+static void test_patch_name_kept(void) {
+  char file[] = "/tmp/bomb_sound_XXXXXX", *name;
+  int fd = mkstemp(file);
+  assert(fd >= 0);
+  assert(write(fd, "beat flash 1\n", 13) == 13);
+  close(fd);
+  start(0);
+  name = strdup(file);
+  assert(sound_load_patch_file(name));
+  free(name);
+  assert(!sound_load_patch_file("/tmp/no such patch"));
+  assert(sound_patch == &p_file && p_file.n == 1);
+  run(3);                                /* looks at the file each second */
+  assert(!strcmp(patch_path, file));
+  unlink(file);
+  puts("PASS test_patch_name_kept");
+}
+
 int main(void) {
   test_tap_bounce();
   test_tap_expires();
@@ -270,6 +291,7 @@ int main(void) {
   test_tap_without_input();
   test_classic_is_plain();
   test_beats_counted_once();
+  test_patch_name_kept();
   exit_sound();
   return 0;
 }

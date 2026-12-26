@@ -312,10 +312,7 @@ static void command(char *line, double fps) {
     self_play_enabled = !strcmp(arg, "on");
     if (!self_play_enabled) auto_mode = 0;
   } else if (!strcmp(line, "patch") && *arg) {
-    static char *path = 0;            /* the patch keeps the pointer */
-    free(path);
-    path = strdup(arg);
-    if (!sound_load_patch_file(path)) sdl_message("can't load %s", arg);
+    if (!sound_load_patch_file(arg)) sdl_message("can't load %s", arg);
   } else if (!strcmp(line, "say")) {
     sdl_message("%s", arg);
   } else if (!strcmp(line, "approve")) {
