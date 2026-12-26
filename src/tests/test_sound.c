@@ -15,6 +15,8 @@ static struct {
   int there;                 /* an input exists */
   SDL_AudioDeviceID id;      /* the one open now; 0 = none */
   int running, opens;
+  int stuck;                 /* open, but gives no samples */
+  int slow;                  /* opening it takes this many real ms */
   SDL_AudioSpec spec;
 } dev;
 static SDL_AudioDeviceID last_id = 1;
@@ -26,6 +28,7 @@ static SDL_AudioDeviceID fake_open(const char *name, int capture,
                                    const SDL_AudioSpec *want,
                                    SDL_AudioSpec *have, int changes) {
   dev.opens++;
+  if (dev.slow) SDL_Delay(dev.slow);
   if (!dev.there) return SDL_SetError("no input"), 0;
   dev.spec = *want;
   *have = *want;
@@ -113,21 +116,40 @@ static void music(short *b, int n) {
 }
 
 static int beats, frames;
+static double worst_ms;      /* the longest frame, in real time */
+
+/* time stands still for a retry that opens the input in the background */
+static void let_it_open(void) {
+  int i;
+  for (i = 0; snd_opener && !SDL_AtomicGet(&snd_opened) && i < 2000; i++)
+    SDL_Delay(1);
+}
+
+static void frame_at(int pause) {
+  double hz = (double) SDL_GetPerformanceFrequency() / 1000, t;
+  t = (double) SDL_GetPerformanceCounter();
+  get_sound();
+  beats += analysis_get()->beat;
+  sdl_sound_frame(frames++);
+  t = ((double) SDL_GetPerformanceCounter() - t) / hz;
+  if (t > worst_ms) worst_ms = t;
+  if (pause) let_it_open();
+}
+
 static void run(double secs) {
   static double due = 0;
   int i, n = (int) (secs * 80);
   short b[256];
   beats = 0;
+  worst_ms = 0;
   for (i = 0; i < n; i++) {
     ms += 1000 / 80.0;
     for (due += 44100 / 80.0; due >= 256; due -= 256)
-      if (dev.there && dev.id && dev.running) {
+      if (dev.there && dev.id && dev.running && !dev.stuck) {
         music(b, 256);
         dev.spec.callback(dev.spec.userdata, (Uint8 *) b, sizeof b);
       }
-    get_sound();
-    beats += analysis_get()->beat;
-    sdl_sound_frame(frames++);
+    frame_at(!dev.slow);
   }
 }
 
@@ -138,9 +160,15 @@ static void start(int with_input) {
   rule.bsize = 5;
   fb.p = fbmem; fb.stride = fb.width = 320; fb.height = 200;
   playing = MUSIC;
-  dev.there = with_input;
   if (!first) exit_sound();
   first = 0;
+  dev.there = with_input;
+  dev.stuck = dev.slow = dev.opens = 0;
+  start_chosen = 0;
+  free(patch_path);
+  patch_path = 0;
+  set_patch(&p_bands);
+  startup_msg[0] = 0;
   init_sound();
   analysis_reset();
   tempo_from_taps = 0;
@@ -284,7 +312,166 @@ static void test_patch_name_kept(void) {
   puts("PASS test_patch_name_kept");
 }
 
+static int heard_say(const char *what) {
+  int i, n = 0;
+  for (i = 0; i < nsaid && i < 8; i++) n += strstr(said[i], what) != 0;
+  return n;
+}
+
+/* the input goes away in the middle of a song, and comes back */
+static void lose_and_find(int removed) {
+  patch_t *mode;
+  start(1);
+  sound_start_default();
+  mode = sound_patch;
+  run(20);
+  assert(!nsaid && analysis_get()->intensity > 0.2);
+  if (removed) {                         /* SDL says so */
+    short last[256];
+    music(last, 256);                    /* heard since the last frame */
+    dev.spec.callback(dev.spec.userdata, (Uint8 *) last, sizeof last);
+    dev.there = 0;
+    sound_input_removed(dev.id + 7);     /* another one */
+    assert(!nsaid);
+    sound_input_removed(dev.id);
+  } else {                               /* it just goes quiet */
+    dev.stuck = 1;
+    run(0.4);
+    assert(!nsaid);
+    run(0.2);
+  }
+  assert(nsaid == 1 && heard_say("lost") == 1);
+  run(2);
+  assert(analysis_resting() && sound_level == 0 && band_level[0] == 0);
+  assert(analysis_get()->level == 0 && beats <= 1);
+  dev.there = 0;
+  dev.opens = 0;
+  run(30);                               /* tries again, and says nothing */
+  assert(dev.opens >= 9 && dev.opens <= 11);
+  assert(nsaid == 1 && sound_present && sound_patch == mode);
+  dev.there = 1;
+  dev.stuck = 0;
+  run(4);
+  assert(nsaid == 2 && heard_say("back") == 1 && sound_patch == mode);
+  run(15);
+  assert(nsaid == 2 && beats > 20 && analysis_get()->intensity > 0.2);
+}
+
+static void test_input_lost(void) {
+  lose_and_find(0);
+  lose_and_find(1);
+  puts("PASS test_input_lost");
+}
+
+/* a screen that stands still for a while (a dragged window, sleep) isn't a
+   lost input, and samples that come back by themselves are taken up */
+static void test_input_not_lost(void) {
+  start(1);
+  run(5);
+  ms += 60000;
+  run(5);
+  assert(!nsaid);
+  dev.stuck = 1;
+  run(1);
+  dev.stuck = 0;
+  dev.opens = 0;
+  run(1);
+  assert(nsaid == 2 && heard_say("back") && dev.opens == 0);
+  puts("PASS test_input_not_lost");
+}
+
+/* opening an input can take a while: the picture goes on meanwhile */
+static void test_retry_does_not_stall(void) {
+  int i;
+  start(1);
+  run(2);
+  dev.there = 0;
+  sound_input_removed(dev.id);
+  dev.there = 1;
+  dev.slow = 300;
+  dev.opens = 0;
+  run(3.2);
+  for (i = 0; i < 500 && nsaid < 2; i++) { run(0.05); SDL_Delay(1); }
+  assert(dev.opens == 1 && nsaid == 2);
+  assert(worst_ms < 100);
+  start(1);                              /* and leaving while it opens is fine */
+  dev.slow = 100;
+  sound_input_removed(dev.id);
+  run(3.2);
+  puts("PASS test_retry_does_not_stall");
+}
+
+/* the mode to start in: listen, or bands while there's no input; one that
+   was asked for, or picked with ^B, stays when an input turns up */
+static void test_start_mode(void) {
+  patch_t *listen = analysis_has_aubio() ? &p_listen : &p_bands;
+  start(1);
+  sound_start_default();
+  assert(sound_patch == listen);
+
+  start(0);
+  sound_start_default();
+  assert(sound_patch == &p_bands && !sound_present);
+  run(10);
+  assert(nsaid == 1 && heard_say("no sound input") == 1);
+  dev.there = 1;
+  run(4);
+  assert(sound_present && sound_patch == listen);
+  assert(nsaid == 2 && heard_say("found") == 1);
+
+  start(0);
+  sound_start_default();
+  sound_cycle_patch();
+  sound_cycle_patch();
+  sound_cycle_patch();                   /* once round, or to classic */
+  dev.there = 1;
+  {
+    patch_t *mode = sound_patch;
+    run(5);
+    assert(sound_present && sound_patch == mode);
+  }
+
+  start(0);
+  sound_start_classic();
+  sound_start_default();
+  dev.there = 1;
+  run(5);
+  assert(sound_present && !sound_patch);
+  puts("PASS test_start_mode");
+}
+
+/* -nosound: nothing is opened, now or later, and nothing said */
+static void test_nosound(void) {
+  nosound = 1;
+  start(1);
+  sound_start_default();
+  assert(sound_patch == &p_bands);
+  sound_start_listen();
+  run(10);
+  assert(!dev.opens && !nsaid && !sound_present);
+  nosound = 0;
+  puts("PASS test_nosound");
+}
+
+/* -sounddev NAME waits for that input, not just any */
+static void test_named_input(void) {
+  sdl_sound_device = "other";
+  start(1);
+  run(10);
+  assert(!dev.opens && !sound_present);
+  sdl_sound_device = "test in";
+  run(4);
+  assert(dev.opens == 1 && sound_present);
+  sdl_sound_device = 0;
+  puts("PASS test_named_input");
+}
+
 int main(void) {
+#ifdef FAKE_BTRACK
+  test_tap_expires();
+  test_beats_counted_once();
+  test_start_mode();
+#else
   test_tap_bounce();
   test_tap_expires();
   test_tap_ends_at_rest();
@@ -292,6 +479,13 @@ int main(void) {
   test_classic_is_plain();
   test_beats_counted_once();
   test_patch_name_kept();
+  test_input_lost();
+  test_input_not_lost();
+  test_retry_does_not_stall();
+  test_start_mode();
+  test_nosound();
+  test_named_input();
+#endif
   exit_sound();
   return 0;
 }

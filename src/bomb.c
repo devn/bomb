@@ -4598,11 +4598,10 @@ char *endptr;
      }
      argc--, argv++;
    }
-#if sdl_bomb
-   sound_start_default();
-#endif
-
    bomb_init();
+#if sdl_bomb
+   sound_start_default();          /* it needs to know if there's an input */
+#endif
    
    while (1) {
      bomb_work();

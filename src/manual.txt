@@ -321,6 +321,11 @@ match lists the inputs.  To react to
 music playing on the computer itself,
 use a loopback device such as BlackHole.
 
+If the input goes away during a show,
+Bomb says so, rests as in silence, and
+tries the same input again every 3
+seconds until it is back.
+
 The up and down arrow keys adjust the
 input gain while Bomb is running (they
 scroll while the help file is
@@ -360,7 +365,9 @@ left alone.  -noautogain turns it off.
            -patch FILE
 
 Bomb starts in listen mode, or in
-bands without aubio or a sound input.
+bands without aubio or a sound input
+(if one turns up later, it goes to
+listen, unless you picked a mode).
 -bands or -classic starts in that
 mode instead.
 

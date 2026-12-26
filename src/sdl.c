@@ -652,6 +652,9 @@ static void pump_events(void) {
       }
       break;
     }
+    case SDL_AUDIODEVICEREMOVED:
+      if (e.adevice.iscapture) sound_input_removed(e.adevice.which);
+      break;
     case SDL_MOUSEBUTTONDOWN:
       mouse_down = 1;
       update_mouse(e.button.x, e.button.y);

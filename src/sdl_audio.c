@@ -33,6 +33,7 @@ static void warp_styles(double dt);
 static char *patch_path = 0;         /* -patch FILE; our own copy */
 static char startup_msg[200] = "";   /* shown on the first frame */
 static long patch_mtime = 0;
+static int start_chosen = 0;         /* the sound mode was asked for */
 static int patches_ready = 0;
 patch_t *sound_patch = &p_bands;
 int patch_speed_active = 0;     /* the patch drives speed (get_beat) */
@@ -70,10 +71,9 @@ double sound_autogain_db(void) {
 
 /* capture 16-bit samples so quiet inputs survive until the gain is
    applied; bomb_sound_buf keeps an unsigned 8-bit copy for the rules */
-static void snd_callback(void *userdata, Uint8 *stream, int len) {
-  Sint16 *in = (Sint16 *) stream;
+static void take_samples(Sint16 *in, int n) {
   Sint16 fixed[1024];
-  int i, j, m, n = len / 2, p = snd_write_pos;
+  int i, j, m, p = snd_write_pos;
   /* the auto-gain sits here, ahead of everything that hears the input:
      the bands, the analysis, the scope and the rules' 8-bit copy */
   snd_ag.off = !sound_autogain_on;
@@ -89,9 +89,151 @@ static void snd_callback(void *userdata, Uint8 *stream, int len) {
   snd_write_pos = p;
 }
 
-void init_sound() {
+static int snd_gen = 0;                /* which opening of the input counts */
+static volatile unsigned snd_got = 0;  /* samples it has given */
+
+static void snd_callback(void *userdata, Uint8 *stream, int len) {
+  if ((int) (size_t) userdata != snd_gen) return;   /* one given up on */
+  snd_got += len / 2;
+  take_samples((Sint16 *) stream, len / 2);
+}
+
+/* opens the -sounddev input, or the system's default; 0 if it can't.
+   first: list the inputs if the name doesn't match one */
+static SDL_AudioDeviceID open_input(int first) {
   SDL_AudioSpec want, have;
+  SDL_AudioDeviceID dev;
+  const char *name = NULL;
+  int i, n = SDL_GetNumAudioDevices(1);
+  SDL_zero(want);
+  want.freq = SND_RATE;
+  want.format = AUDIO_S16SYS;
+  want.channels = 1;
+  want.samples = 256;            /* ~6 ms: hits must show at once */
+  want.callback = snd_callback;
+  want.userdata = (void *) (size_t) snd_gen;
+  /* -sounddev substring match, else system default */
+  if (sdl_sound_device) {
+    for (i = 0; i < n; i++) {
+      const char *d = SDL_GetAudioDeviceName(i, 1);
+      if (d && SDL_strcasestr(d, sdl_sound_device)) { name = d; break; }
+    }
+    if (!name) {
+      if (first) {
+        fprintf(stderr, "no audio input matching \"%s\". available:\n",
+                sdl_sound_device);
+        for (i = 0; i < n; i++)
+          fprintf(stderr, "  %s\n", SDL_GetAudioDeviceName(i, 1));
+      }
+      return 0;
+    }
+  }
+  dev = SDL_OpenAudioDevice(name, 1, &want, &have, 0);
+  if (dev) printf("sound input: %s\n", name ? name : "system default");
+  else if (first) fprintf(stderr, "no audio input (%s).\n", SDL_GetError());
+  return dev;
+}
+
+/* ---- an input that goes away, or isn't there yet ----------------------
+   when the samples stop (a cable, an interface switched off) the analysis
+   hears silence and rests, and bomb tries the same input again every 3 s.
+   opening one can take a good part of a second, so that happens on a thread
+   of its own while the picture goes on */
+#define SND_DRY_MS 500           /* no samples for this long: lost */
+#define SND_START_MS 3000        /* a new input may take this long to start */
+#define SND_RETRY_MS 3000
+static int snd_watch = 0;        /* an input is wanted (no -nosound) */
+static int snd_lost = 0;         /* ... but there's none now */
+static int snd_dry = 0;          /* ms without samples */
+static int snd_heard = 0;        /* samples have come from this one */
+static unsigned snd_seen = 0;    /* snd_got at the last frame */
+static Uint32 snd_tried = 0;     /* when it was lost or last tried */
+static SDL_Thread *snd_opener = NULL;    /* opening it now */
+static SDL_atomic_t snd_opened;          /* ... and done */
+static SDL_AudioDeviceID snd_old = 0, snd_new = 0;   /* the thread's */
+
+/* the input open now has no more say */
+static void disown_input(void) {
+  if (snd_dev) SDL_LockAudioDevice(snd_dev);
+  snd_gen++;
+  if (snd_dev) SDL_UnlockAudioDevice(snd_dev);
+  snd_seen = snd_got;
+}
+
+static int reopen_input(void *unused) {
+  if (snd_old) SDL_CloseAudioDevice(snd_old);
+  snd_old = 0;
+  snd_new = open_input(0);
+  SDL_AtomicSet(&snd_opened, 1);
+  return 0;
+}
+
+static void lose_input(void) {
+  if (snd_lost) return;
+  snd_lost = 1;
+  snd_tried = SDL_GetTicks();
+  sdl_message("sound input lost: trying again");
+}
+
+/* SDL reports that an open device is gone (sdl.c).  it may go on giving
+   silence, which isn't to count */
+void sound_input_removed(unsigned id) {
+  if (!snd_watch || !id || id != snd_dev) return;
+  disown_input();
+  lose_input();
+}
+
+static void found_input(void);
+
+/* each frame */
+static void watch_input(Uint32 now) {
+  static Uint32 last = 0;
+  static Sint16 silence[SND_RATE / 10];
+  int dt = now - last > 100 ? 100 : (int) (now - last);
+  last = now;                    /* (a frame that took long isn't a loss) */
+  if (!snd_watch) return;
+  if (snd_got != snd_seen) {
+    snd_seen = snd_got;
+    snd_dry = 0;
+    snd_heard = 1;
+    if (snd_lost) {
+      snd_lost = 0;
+      found_input();
+    }
+  } else if (!snd_lost) {
+    snd_dry += dt;
+    if (snd_dry >= (snd_heard ? SND_DRY_MS : SND_START_MS)) lose_input();
+  }
+  if (snd_opener && SDL_AtomicGet(&snd_opened)) {
+    SDL_WaitThread(snd_opener, NULL);
+    snd_opener = NULL;
+    snd_dev = snd_new;
+    snd_new = 0;
+    snd_heard = 0;
+    snd_tried = now;
+    if (snd_dev) SDL_PauseAudioDevice(snd_dev, 0);
+  } else if (snd_lost && !snd_opener && now - snd_tried >= SND_RETRY_MS) {
+    snd_tried = now;
+    disown_input();
+    snd_old = snd_dev;
+    snd_dev = 0;
+    SDL_AtomicSet(&snd_opened, 0);
+    snd_opener = SDL_CreateThread(reopen_input, "sound input", NULL);
+    if (!snd_opener) {           /* next time, then */
+      snd_dev = snd_old;
+      snd_old = 0;
+    }
+  }
+  if (snd_lost && sound_present) {
+    if (snd_dev) SDL_LockAudioDevice(snd_dev);
+    take_samples(silence, dt * (SND_RATE / 100) / 10);
+    if (snd_dev) SDL_UnlockAudioDevice(snd_dev);
+  }
+}
+
+void init_sound() {
   sound_present = 0;
+  snd_watch = snd_lost = snd_dry = snd_heard = 0;
   memset(snd_ring, 128, sizeof(snd_ring));
   if (nosound) return;
   if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0) {
@@ -100,36 +242,15 @@ void init_sound() {
     return;
   }
   autogain_init(&snd_ag);
-  SDL_zero(want);
-  want.freq = SND_RATE;
-  want.format = AUDIO_S16SYS;
-  want.channels = 1;
-  want.samples = 256;            /* ~6 ms: hits must show at once */
-  want.callback = snd_callback;
-  {
-    /* pick the input device: -sounddev substring match, else system default */
-    const char *name = NULL;
-    int i, n = SDL_GetNumAudioDevices(1);
-    if (sdl_sound_device) {
-      for (i = 0; i < n; i++) {
-        const char *d = SDL_GetAudioDeviceName(i, 1);
-        if (d && SDL_strcasestr(d, sdl_sound_device)) { name = d; break; }
-      }
-      if (!name) {
-        fprintf(stderr, "no audio input matching \"%s\". available:\n",
-                sdl_sound_device);
-        for (i = 0; i < n; i++)
-          fprintf(stderr, "  %s\n", SDL_GetAudioDeviceName(i, 1));
-        return;
-      }
-    }
-    snd_dev = SDL_OpenAudioDevice(name, 1, &want, &have, 0);
-    if (snd_dev)
-      printf("sound input: %s\n", name ? name : "system default");
-  }
-  if (!snd_dev) {
-    fprintf(stderr, "no audio input (%s), disabling sound input.\n",
-            SDL_GetError());
+  snd_watch = 1;
+  snd_seen = snd_got;
+  snd_dev = open_input(1);
+  if (!snd_dev) {                /* it may be plugged in later */
+    snd_lost = 1;
+    snd_tried = SDL_GetTicks();
+    if (!startup_msg[0])
+      snprintf(startup_msg, sizeof(startup_msg),
+               "no sound input: still trying");
     return;
   }
   SDL_PauseAudioDevice(snd_dev, 0);
@@ -137,6 +258,12 @@ void init_sound() {
 }
 
 void exit_sound() {
+  if (snd_opener) {
+    SDL_WaitThread(snd_opener, NULL);
+    snd_opener = NULL;
+    snd_dev = snd_new;
+    snd_new = 0;
+  }
   if (snd_dev) SDL_CloseAudioDevice(snd_dev);
   snd_dev = 0;
 }
@@ -332,6 +459,7 @@ const char *sound_patch_name(void) {
    listen is skipped without aubio, the file when there is none */
 void sound_cycle_patch(void) {
   ensure_patches();
+  start_chosen = 1;                 /* the performer's choice stays */
   if (!sound_patch) set_patch(&p_bands);
   else if (sound_patch == &p_bands) {
     if (analysis_has_aubio()) set_patch(&p_listen);
@@ -398,13 +526,23 @@ static void poll_patch_file(void) {
 
 /* the sound mode to start in: -listen, -bands, -classic or -patch; without
    one of those, listen when it can hear and follow music, else bands */
-static int start_chosen = 0;
 void sound_start_listen(void) { set_patch(&p_listen); start_chosen = 1; }
 void sound_start_bands(void) { set_patch(&p_bands); start_chosen = 1; }
 void sound_start_classic(void) { set_patch(0); start_chosen = 1; }
 void sound_start_default(void) {
-  if (!start_chosen && !patch_path && !nosound && analysis_has_aubio())
+  if (!start_chosen && !patch_path && sound_present && analysis_has_aubio())
     set_patch(&p_listen);
+}
+
+/* the lost or missing input gives samples */
+static void found_input(void) {
+  if (sound_present)
+    sdl_message("sound input is back");
+  else {
+    sound_present = 1;
+    sound_start_default();          /* it started in bands without one */
+    sdl_message("sound input found: %s", sound_patch_name());
+  }
 }
 
 int patch_imprint_mode(void) {   /* 0 classic, 1 patch imprints, 2 patch without */
@@ -521,16 +659,10 @@ void sdl_sound_frame(int frame) {
   int audio_beats = sound_present && now - last_audio_beat_ticks < 2000;
 
   ensure_patches();
+  watch_input(now);
   poll_patch_file();
   if (startup_msg[0]) { sdl_message("%s", startup_msg); startup_msg[0] = 0; }
   sound_dest_set_input(sound_present);
-  {
-    static int warned = 0;
-    if (sound_patch && sound_patch != &p_bands && !sound_present && !warned) {
-      sdl_message("%s: no sound input", sound_patch_name());
-      warned = 1;
-    }
-  }
   if (beat_pending) sdl_beat_count++;
   beat_pending = 0;
   expire_taps(now);
