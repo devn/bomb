@@ -159,8 +159,68 @@ static void test_tap_bounce(void) {
   puts("PASS test_tap_bounce");
 }
 
+/* the beat tracker's tempo, as analysis_t gives it, in bpm */
+static double heard_bpm(void) { return 60 + 120 * analysis_get()->tempo; }
+
+/* taps 80 bpm over music at 120 */
+static void tap_80(void) {
+  int i;
+  for (i = 0; i < 4; i++) tap(750);
+  assert(tempo_from_taps && fabs(tempo_bpm - 80) < 0.5);
+}
+
+/* a tapped tempo gives way to the music's own a minute after the last tap */
+static void test_tap_expires(void) {
+  start(1);
+  run(20);
+  tap_80();
+  run(59);
+  assert(tempo_from_taps && fabs(heard_bpm() - 80) < 1);
+  tap(750);                              /* another tap: a minute from here */
+  run(50);
+  assert(tempo_from_taps);
+  run(12);
+  assert(!tempo_from_taps && fabs(tempo_bpm - 80) > 10);
+  assert(!analysis_has_aubio() || fabs(heard_bpm() - 80) > 10);
+  puts("PASS test_tap_expires");
+}
+
+/* ... or when the sound rests: the next song isn't at the tapped tempo */
+static void test_tap_ends_at_rest(void) {
+  start(1);
+  run(10);
+  tap_80();
+  run(5);
+  assert(tempo_from_taps);
+  playing = QUIET;
+  run(2);
+  assert(!tempo_from_taps && tempo_bpm == 0);
+  tap_80();                              /* tapped in the pause: it counts */
+  run(2);
+  assert(tempo_from_taps);
+  playing = MUSIC;
+  run(5);
+  assert(tempo_from_taps);
+  puts("PASS test_tap_ends_at_rest");
+}
+
+/* with no sound input the taps are all there is: they go on */
+static void test_tap_without_input(void) {
+  start(0);
+  sound_start_classic();
+  tap_80();
+  run(100);
+  flashes = 0;
+  run(30);
+  assert(tempo_from_taps && flashes >= 39 && flashes <= 41);
+  puts("PASS test_tap_without_input");
+}
+
 int main(void) {
   test_tap_bounce();
+  test_tap_expires();
+  test_tap_ends_at_rest();
+  test_tap_without_input();
   exit_sound();
   return 0;
 }

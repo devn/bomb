@@ -293,6 +293,22 @@ void sdl_tap_tempo(void) {
     sdl_message("tap tempo: keep tapping");
 }
 
+/* a tapped tempo gives way to the music's own: a minute after the last tap,
+   or when the sound comes to rest (the next song has another tempo).  with
+   no sound input the taps are the only beat there is, and stay */
+#define TAP_HOLD_MS 60000
+static void expire_taps(Uint32 now) {
+  static int was_resting = 0;
+  int rest = analysis_resting();
+  if (tempo_from_taps && sound_present &&
+      (now - taps[ntaps - 1] >= TAP_HOLD_MS || (rest && !was_resting))) {
+    tempo_from_taps = 0;
+    tempo_bpm = 0;
+    ninterval = interval_i = 0;    /* from before the taps */
+  }
+  was_resting = rest;
+}
+
 void sound_dest_reset(void);
 void sound_dest_apply(const patch_out_t *o, double dt);
 void sound_dest_set_input(int present);
@@ -514,6 +530,7 @@ void sdl_sound_frame(int frame) {
   }
   if (beat_pending) sdl_beat_count++;
   beat_pending = 0;
+  expire_taps(now);
 
   /* tapped tempo keeps pulsing while the sound input gives no beats.
      in classic it flashes directly; with a patch it's a beat source */

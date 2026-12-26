@@ -428,6 +428,7 @@ static void update_brightness(void) {
    settle to a flat, neutral version of themselves (intensity already falls,
    density empties over its window) instead of holding the last values */
 static int resting(void) { return silent_hops * HOP > 0.5 * rate; }
+int analysis_resting(void) { return resting(); }
 
 static void rest(void) {
   an.brightness += (0.5 - an.brightness) * coef(0.8);

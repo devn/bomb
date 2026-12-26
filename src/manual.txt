@@ -431,6 +431,9 @@ sound shape.
 ^T is tap tempo: tap it along with the
 music.  With no sound input, the colors
 then pulse on the beat you tapped.
+With one, Bomb goes back to the tempo
+it hears a minute after your last tap,
+or when the sound stops.
 
 
      >>>>> patch files <<<<<

@@ -33,6 +33,7 @@ void analysis_set_sensitivity(int sens); /* -5..5 */
 const analysis_t *analysis_get(void);
 void analysis_clear_events(void);
 int analysis_has_aubio(void);
+int analysis_resting(void);              /* the sound has stopped */
 
 /* n log-spaced bands, 40 Hz .. 11 kHz, 0..1 (for drawing the sound) */
 void analysis_spectrum(float *out, int n);
