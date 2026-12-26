@@ -46,7 +46,8 @@ static void note_err(char *err, int errlen, int *bad, int line,
 }
 
 /* parses one line into r; returns NULL if fine, else what's wrong.
-   a blank line sets r->dest to -1 */
+   a blank line sets r->dest to -1.  the ranges are checked so that "nan",
+   which strtod reads, is outside them all */
 static const char *parse_line(char *s, route_t *r) {
   char *tok[8], *end;
   int n = 0, i;
@@ -65,19 +66,19 @@ static const char *parse_line(char *s, route_t *r) {
                                 : "splash, flash, imprint and change need an "
                                   "event source";
   r->amount = strtod(tok[2], &end);
-  if (*end || r->amount < -1 || r->amount > 1)
+  if (*end || !(r->amount >= -1 && r->amount <= 1))
     return "amount must be -1 to 1";
   for (i = 3; i < n; i++) {
     if (!strncmp(tok[i], "min=", 4)) {
       v = strtod(tok[i] + 4, &end);
-      if (*end || v < 0 || v > 1) return "min must be 0 to 1";
+      if (*end || !(v >= 0 && v <= 1)) return "min must be 0 to 1";
       r->min = v;
     } else if (i == 3) {
       if ((r->curve = lookup(tok[i], curve_names, 3)) < 0)
         return "curve must be lin, sq or sqrt";
     } else if (i == 4) {
       v = strtod(tok[i], &end);
-      if (*end || v < 0 || v > 30) return "smoothing must be 0 to 30 seconds";
+      if (*end || !(v >= 0 && v <= 30)) return "smoothing must be 0 to 30 seconds";
       r->smooth = v;
     } else
       return "too many words";
@@ -134,7 +135,7 @@ static int parse_section(char *line, int *section, patch_t *p, const char **why)
     return 1;
   }
   if (!strncmp(s, "rate", 4) && (s[4] == ' ' || s[4] == '\t')) {
-    if (sscanf(s + 4, "%lf", &v) != 1 || v < 0 || v > 200) {
+    if (sscanf(s + 4, "%lf", &v) != 1 || !(v >= 0 && v <= 200)) {
       *why = "rate must be 0 to 200 steps per second";
       return 1;
     }

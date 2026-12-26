@@ -56,6 +56,11 @@ static void test_patch_parse_errors(void) {
   bad("intensity speed 0.5 wobbly\n", 0);
   bad("intensity speed 0.5 lin 99\n", 0);
   bad("note imprint 0.5 min=3\n", 0);
+  bad("intensity speed nan\n", 0);        /* strtod reads these */
+  bad("intensity speed inf\n", 0);
+  bad("intensity speed 0.5 lin nan\n", 0);
+  bad("note imprint 0.5 min=nan\n", 0);
+  bad("rate nan\n", 0);
   big[0] = 0;
   for (i = 0; i < PATCH_MAX_ROUTES + 8; i++) strcat(big, "mid cycle 0.5\n");
   bad(big, PATCH_MAX_ROUTES);
