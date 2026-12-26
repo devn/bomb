@@ -14,13 +14,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install SDL2 (Linux)
+      - name: Install libraries (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libaubio-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libaubio-dev libfftw3-dev libsamplerate0-dev pkg-config
 
-      - name: Install SDL2 (macOS)
+      - name: Install libraries (macOS)
         if: runner.os == 'macOS'
-        run: brew install sdl2 aubio
+        run: brew install sdl2 aubio fftw libsamplerate pkgconf
 
       - name: Build
         working-directory: src
@@ -30,7 +30,7 @@ jobs:
         working-directory: src
         run: make test
 
-      - name: Build and test without aubio
+      - name: Build and test without the optional libraries
         if: runner.os == 'Linux'
         working-directory: src
         run: |
