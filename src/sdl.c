@@ -483,11 +483,12 @@ static void draw_overlays(void) {
       if (!help_visible) dim_rows(2 * CELL_H, 3 * CELL_H);
       extern const char *warp_style_name(void);
       extern const char *scope_name(void);
-      snprintf(buf, sizeof(buf), "int %d den %d bri %d pit %d %s sens %+d %s %s",
+      extern int motion_get(void);
+      snprintf(buf, sizeof(buf), "int %d den %d bri %d pit %d %s sens %+d %s %s%s",
                (int) (9.99 * a->intensity), (int) (9.99 * a->density),
                (int) (9.99 * a->brightness), (int) (9.99 * a->pitch),
                sdl_note_glow ? "*" : " ", sound_sens, warp_style_name(),
-               scope_name());
+               scope_name(), motion_get() ? " move" : "");
       draw_text(2, y + 2 * CELL_H, buf, 0xff80ff80);
       {
         extern int look_bred;
@@ -595,6 +596,9 @@ static void pump_events(void) {
         word_buf[0] = 0;
         if (sdl_quiet)
           fprintf(stderr, "bomb: type a word (return: use as glyph, esc: cancel)\n");
+      } else if (s == SDLK_F12) {
+        extern void motion_toggle(void);
+        motion_toggle();              /* the picture's slow zoom and sway */
       } else if (s == SDLK_F10) {
         void bomb_cut_toggle(void);
         bomb_cut_toggle();            /* cut rotation on / off */

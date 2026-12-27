@@ -35,6 +35,7 @@ void sdl_message(const char *fmt, ...) {
 }
 const char *warp_style_name(void) { return ""; }
 const char *scope_name(void) { return ""; }
+int motion_get(void) { return 0; }
 void bomb_current_look(look_t *l) {}
 void bomb_look_ago(double secs, look_t *l) {}
 int bomb_symbiote_view(void) { return -1; }

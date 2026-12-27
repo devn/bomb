@@ -761,6 +761,16 @@ static int warp_style = WS_FLOW;
 static double ws_since = 0, ws_avg_int = 0.5, ws_bass = 0.5, ws_mid = 0.5;
 static int ws_beats = 0;
 static motion_t ws_motion;               /* the slow zoom and sway */
+static motion_auto_t ws_motion_auto;
+static int motion_on = 0;                /* F12; auto mode turns it on and off */
+
+int motion_get(void) { return motion_on; }
+void motion_set(int on) { if (on >= 0) motion_on = on != 0; }   /* -1: as it is */
+void motion_toggle(void) {
+  motion_on = !motion_on;
+  sdl_message("motion %s", !motion_on ? "off" : sound_patch && sound_patch != &p_bands
+                           ? "on" : "on (in listen mode)");
+}
 
 const char *warp_style_name(void) { return ws_names[warp_style]; }
 int warp_style_get(void) { return warp_style; }
@@ -811,6 +821,9 @@ static void warp_styles(double dt) {
     }
     ws_since = 0;
   }
+  if (self_play_enabled && auto_mode)
+    motion_on = motion_auto(&ws_motion_auto, motion_on, 1 - a->stretch,
+                            a->section || drop, chance, dt, rand);
   /* each style's base and how the music moves it; the patch's own warp
      routes, if any, add on top */
   {
@@ -818,7 +831,7 @@ static void warp_styles(double dt) {
        pause shows the plain view */
     double g = a->intensity * 3 > 1 ? 1 : a->intensity * 3;
     double e0 = warp_echo, z0 = warp_zoom, w0 = warp_amt, r0 = warp_rot;
-    motion_step(&ws_motion, a, warp_style == WS_NONE, dt);
+    motion_step(&ws_motion, a, 1 - ws_motion.depth, dt);
     warp_zoom += ws_motion.zoom;
     warp_rot += ws_motion.rot;
   switch (warp_style) {
@@ -847,14 +860,14 @@ static void warp_styles(double dt) {
   }
 }
 
-/* the whole picture's slow zoom and sway, for sdl.c.  like the warp it
-   belongs to listening patches, rests in silence and in the style none */
+/* the whole picture's slow zoom and sway, for sdl.c.  it goes
+   with any warp style, belongs to listening patches and rests in silence */
 double sound_view_zoom = 1, sound_view_turn = 0;
 
 static void move_picture(double dt) {
   const analysis_t *a = analysis_get();
   double g = a->intensity * 3 > 1 ? 1 : a->intensity * 3;
-  if (!sound_patch || sound_patch == &p_bands || warp_style == WS_NONE) g = 0;
+  if (!sound_patch || sound_patch == &p_bands || !motion_on) g = 0;
   motion_view(&ws_motion, a, g < 0.02 ? 0 : g, dt);
   sound_view_zoom = ws_motion.view_zoom;
   sound_view_turn = ws_motion.view_turn;

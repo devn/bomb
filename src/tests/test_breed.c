@@ -3,6 +3,7 @@
 #include "../bomb.h"
 #include "../breed.h"
 #include <assert.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,7 @@ static look_t make(int fill, int view) {
   l.rule.rule = view;
   l.cmap.cmap = cmap_heat;
   l.rule.image_window_size = 5;
+  l.motion = 1;
   l.rule.flame_cp.xform[0].density = 1;
   return l;
 }
@@ -52,6 +54,29 @@ static void test_breed_roundtrip(void) {
 static void test_breed_parse_rejects_wrong_size(void) {
   look_t b;
   assert(!breed_parse("v1 12 00ff", &b));
+}
+
+/* likes saved before looks had motion still load, with it not known */
+static void test_breed_parse_before_motion(void) {
+  static char buf[20000], old[20000];
+  look_t a = make(0x5a, 3), b;
+  /* what a look was then, with the padding at its end */
+  struct { rule_t rule; cmap_t cmap; int warp, shape; } was;
+  int size = (int) sizeof was, i, k;
+  a.warp = 2; a.shape = 4; a.motion = 1;
+  assert(breed_format(&a, buf, sizeof buf) > 0);
+  assert(breed_parse(buf, &b) && b.motion == 1);
+  memset(&was, 0, sizeof was);
+  was.rule = a.rule; was.cmap = a.cmap; was.warp = 2; was.shape = 4;
+  k = snprintf(old, sizeof old, "v1 %d ", size);
+  for (i = 0; i < size; i++)
+    k += snprintf(old + k, sizeof old - k, "%02x", ((unsigned char *) &was)[i]);
+  strcpy(old + k, "\n");
+  assert(breed_parse(old, &b));
+  assert(b.motion == -1 && b.warp == 2 && b.shape == 4 && b.rule.rule == 3);
+  old[strlen(old) - 3] = 0;                  /* cut short */
+  assert(!breed_parse(old, &b));
+  puts("PASS test_breed_parse_before_motion");
 }
 
 static void test_breed_parse_rejects_garbage(void) {
@@ -353,6 +378,7 @@ int main(void) {
   srand(1);
   test_breed_roundtrip();
   test_breed_parse_rejects_wrong_size();
+  test_breed_parse_before_motion();
   test_breed_parse_rejects_garbage();
   test_breed_parse_rejects_bad_rule();
   test_breed_parse_rejects_bad_fields();

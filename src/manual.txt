@@ -532,6 +532,7 @@ whatever the organs are doing:
   F8  breed
   F9  on-screen messages on / off
   F10 cut rotation on / off
+  F12 motion on / off
 
 Iris (F2) is a kaleidoscope tunnel
 drawn at high resolution.  Notes and
@@ -555,14 +556,17 @@ new section, a drop, the end of a
 phrase) to suit what is playing; in
 silence the warp fades away.
 
-Every style but none also breathes: the
-trails drift in and out over 4, 8 or 16
-beats and sway from side to side.  Bass
-pushes them outward, treble widens the
-sway.  With the smooth display the whole
-picture zooms and tilts gently too, and
-rests in silence; the style none keeps
-it still.
+F12 turns motion on and off, with any
+warp style.  The whole picture slowly
+zooms in and out over 4, 8 or 16 beats,
+and tilts from side to side over twice
+that.  Bass brings it a little closer,
+treble widens the tilt, and the trails
+drift along.  It needs listen mode and
+rests in silence; with -pixels only the
+trails move.  In auto mode it comes and
+goes at musical moments, and stays
+longer in calm music.
 
 F4 cycles the sound shapes: off, line,
 circle, bars and ring.  The waveform

@@ -48,3 +48,20 @@ void motion_view(motion_t *m, const analysis_t *a, double how_far, double dt) {
   m->view_zoom = cover * (1 + m->depth * (VIEW_BREATH * (1 + sin(2 * M_PI * m->phase)) +
                                           VIEW_THUMP * thump));
 }
+
+int motion_auto(motion_auto_t *s, int on, double calm, int strong, int phrase,
+                double dt, int (*rnd)(void)) {
+  if (s->hold <= 0 || on != s->on) {        /* the start, or someone changed it */
+    double r = (rnd() % 1000) / 1000.0;
+    s->on = on;
+    s->t = 0;
+    s->hold = on ? (20 + 15 * r) * (0.85 + 0.45 * calm)
+                 : (25 + 20 * r) * (1.3 - 0.5 * calm);
+  }
+  s->t += dt;
+  /* a strong moment may bring it a little early; without beats, it doesn't
+     wait for ever */
+  if ((strong && s->t > 0.75 * s->hold) || (phrase && s->t > s->hold) ||
+      s->t > s->hold + 20) return !on;
+  return on;
+}

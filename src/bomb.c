@@ -1841,6 +1841,8 @@ int warp_style_get(void);
 void warp_style_set(int s);
 int scope_get(void);
 void scope_set(int s);
+int motion_get(void);
+void motion_set(int on);
 
 void bomb_current_look(look_t *l) {
   memset(l, 0, sizeof *l);
@@ -1848,6 +1850,7 @@ void bomb_current_look(look_t *l) {
   l->cmap = cmap;
   l->warp = warp_style_get();
   l->shape = scope_get();
+  l->motion = motion_get();
 }
 
 static int breed_rnd(void) { return R & 0x7fffffff; }
@@ -1886,6 +1889,7 @@ static void apply_look(const look_t *l) {
   fade2cmap(&cmap);
   warp_style_set(l->warp);
   scope_set(l->shape);
+  motion_set(l->motion);
 }
 
 /* chimera: two looks of different views that take turns, a phrase each */
@@ -2423,6 +2427,7 @@ void rot_cut(int k) {
     o->look.cmap = cmap;
     o->look.warp = warp_style_get();
     o->look.shape = scope_get();
+    o->look.motion = motion_get();
     if (o->boards) {
       boards_to(o->store, 7);
       o->dbuf = dbuf;

@@ -20,7 +20,9 @@
 
 const char *breed_dir = "";
 
-#define LOOK_VERSION 1           /* bump when rule_t or look_t changes */
+#define LOOK_VERSION 2           /* bump when rule_t or look_t changes */
+/* version 1 had no motion */
+typedef struct { rule_t rule; cmap_t cmap; int warp, shape; } look1_t;
 #define MUTATE_PER_1000 150
 
 /* ---- the text format ------------------------------------------------- */
@@ -47,6 +49,7 @@ static int look_ok(const look_t *l) {
   double sum = 0;
   int i;
   if (l->rule.rule < 0 || l->rule.rule > rule_iris) return 0;
+  if (l->motion < -1 || l->motion > 1) return 0;
   if (l->cmap.cmap < cmap_mono || l->cmap.cmap > cmap_ramp) return 0;
   if (l->rule.image_window_size < 1 ||
       l->rule.image_window_size > N_RAM_IMAGES) return 0;
@@ -62,9 +65,12 @@ static int look_ok(const look_t *l) {
 int breed_parse(const char *line, look_t *l) {
   int v, size, at = 0, i;
   look_t t;
+  look1_t old;
   unsigned char *p = (unsigned char *) &t;
   if (sscanf(line, "v%d %d %n", &v, &size, &at) != 2 || !at) return 0;
-  if (v != LOOK_VERSION || size != (int) sizeof t) return 0;
+  if (!(v == LOOK_VERSION && size == (int) sizeof t) &&
+      !(v == 1 && size == (int) sizeof old)) return 0;
+  if (v == 1) p = (unsigned char *) &old;
   line += at;
   for (i = 0; i < size; i++) {
     int hi = hexval(line[2 * i]), lo = hi < 0 ? -1 : hexval(line[2 * i + 1]);
@@ -74,6 +80,12 @@ int breed_parse(const char *line, look_t *l) {
   line += 2 * size;
   while (*line == '\r' || *line == '\n' || *line == ' ') line++;
   if (*line) return 0;
+  if (v == 1) {
+    memset(&t, 0, sizeof t);
+    t.rule = old.rule; t.cmap = old.cmap;
+    t.warp = old.warp; t.shape = old.shape;
+    t.motion = -1;                     /* not known */
+  }
   if (!look_ok(&t)) return 0;
   *l = t;
   return 1;
@@ -99,7 +111,8 @@ static void push(list_t *s, const look_t *l) {
 
 /* the same look: the settings that define it agree.  bomb changes some
    fields every frame (speed, floor, the image sequence's position, the
-   drift clock), so those don't count, nor do warp style and shape */
+   drift clock), so those don't count, nor do warp style, shape and
+   motion */
 static int same(const look_t *a, const look_t *b) {
   const rule_t *p = &a->rule, *q = &b->rule;
 #define EQ(f) (!memcmp(&p->f, &q->f, sizeof p->f))
@@ -237,6 +250,7 @@ void breed_child(const look_t *a, const look_t *b, const look_t *mutant,
   out->cmap  = pick(a, b, NULL, rnd)->cmap;
   out->warp  = pick(a, b, NULL, rnd)->warp;
   out->shape = pick(a, b, NULL, rnd)->shape;
+  out->motion = pick(a, b, NULL, rnd)->motion;
 }
 
 /* ---- across views ------------------------------------------------------ */
@@ -253,6 +267,7 @@ void breed_graft(const look_t *a, const look_t *b, look_t *out) {
   out->cmap = b->cmap;
   out->warp = b->warp;
   out->shape = b->shape;
+  out->motion = b->motion;
   out->rule.speed_base = b->rule.speed_base;
   out->rule.speed_beat_speed = b->rule.speed_beat_speed;
   out->rule.speed_beat_size = b->rule.speed_beat_size;

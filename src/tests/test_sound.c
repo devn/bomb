@@ -288,14 +288,19 @@ static void test_tap_with_input_lost(void) {
   puts("PASS test_tap_with_input_lost");
 }
 
-/* the warp breathes and sways with the music, except in the style none,
-   and comes to rest with it */
+/* the picture and the warp's trails move with the music only while motion
+   is on, whatever the warp style, and come to rest with the music */
 static void test_warp_moves(void) {
   double z0 = 9, z1 = -9, r0 = 9, r1 = -9;
   int i;
   start(1);
   set_patch(&p_listen);
   warp_style_set(WS_SMEAR);              /* has no motion of its own */
+  motion_set(0);
+  run(10);
+  assert(warp_echo > 0.1 && warp_zoom == 0 && warp_rot == 0);
+  assert(sound_view_zoom == 1 && sound_view_turn == 0);
+  motion_set(1);
   run(5);
   for (i = 0; i < 80 * 16; i++) {
     run(1 / 80.0);
@@ -307,7 +312,7 @@ static void test_warp_moves(void) {
   assert(z0 < -0.05 && z1 > 0.05 && r0 < -0.1 && r1 > 0.1);
   warp_style_set(WS_NONE);
   run(0.1);
-  assert(warp_zoom == 0 && warp_rot == 0 && warp_echo == 0);
+  assert(warp_echo == 0 && sound_view_zoom > 1.01);   /* no trails, but moves */
   warp_style_set(WS_SMEAR);
   playing = QUIET;
   run(20);
@@ -319,7 +324,31 @@ static void test_warp_moves(void) {
   set_patch(&p_bands);                   /* bands stays as it was */
   run(12);
   assert(sound_view_zoom == 1 && sound_view_turn == 0);
+  motion_set(0);
   puts("PASS test_warp_moves");
+}
+
+/* auto mode turns motion on and off; with it off, only the key does */
+static void test_motion_in_auto(void) {
+  int i, on = 0;
+  start(1);
+  set_patch(&p_listen);
+  motion_set(0);
+  auto_mode = self_play_enabled = 1;
+  for (i = 0; i < 300; i++) { run(1); on += motion_get(); }
+  auto_mode = self_play_enabled = 0;
+  assert(on > 45 && on < 220);
+  motion_set(0);
+  run(120);
+  assert(!motion_get());
+  motion_toggle();
+  assert(motion_get());
+  run(120);
+  assert(motion_get());
+  motion_set(-1);                        /* a look that doesn't say */
+  assert(motion_get());
+  motion_set(0);
+  puts("PASS test_motion_in_auto");
 }
 
 /* leaving listen mode for classic leaves none of its warp or dimmed static */
@@ -541,6 +570,7 @@ int main(void) {
   test_tap_without_input();
   test_tap_with_input_lost();
   test_warp_moves();
+  test_motion_in_auto();
   test_classic_is_plain();
   test_beats_counted_once();
   test_patch_name_kept();

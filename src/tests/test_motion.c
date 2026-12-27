@@ -178,6 +178,52 @@ static void test_view_rests(void) {
   puts("PASS test_view_rests");
 }
 
+static unsigned seed = 7;
+static int rnd(void) { return (int) ((seed = seed * 1103515245u + 12345) >> 8 & 0x7fffff); }
+
+/* an hour in auto mode: the share of the time it moves */
+static double share(double calm, int section_every) {
+  motion_auto_t s;
+  int i, on = 0, moving = 0, stay = 0, changes = 0;
+  memset(&s, 0, sizeof s);
+  for (i = 0; i < 80 * 3600; i++) {
+    int strong = section_every && i % (80 * section_every) == 0;
+    int was = on;
+    on = motion_auto(&s, on, calm, strong, i % 640 == 0, 1 / 80.0, rnd);
+    stay++;
+    if (on != was) {
+      changes++;
+      assert(stay > 80 * 14 && stay < 80 * 90);   /* neither twitchy nor stuck */
+      assert(strong || i % 640 == 0);             /* only at a musical moment */
+      stay = 0;
+    }
+    moving += on;
+  }
+  assert(changes > 40);
+  return moving / (80 * 3600.0);
+}
+
+static void test_auto_comes_and_goes(void) {
+  double busy = share(0, 30), calm = share(1, 30);
+  assert(busy > 0.25 && calm < 0.6 && calm > busy + 0.1);
+  assert(share(0.5, 0) > 0.25);              /* no sections: phrases do */
+  puts("PASS test_auto_comes_and_goes");
+}
+
+/* music with neither sections nor beats still gets some */
+static void test_auto_without_beats(void) {
+  motion_auto_t s;
+  int i, on = 0, changes = 0;
+  memset(&s, 0, sizeof s);
+  for (i = 0; i < 80 * 600; i++) {
+    int was = on;
+    on = motion_auto(&s, on, 0.5, 0, 0, 1 / 80.0, rnd);
+    changes += on != was;
+  }
+  assert(changes >= 6);
+  puts("PASS test_auto_without_beats");
+}
+
 int main(void) {
   test_breath_follows_tempo();
   test_wavering_tempo();
@@ -188,5 +234,7 @@ int main(void) {
   test_still();
   test_view_breathes();
   test_view_rests();
+  test_auto_comes_and_goes();
+  test_auto_without_beats();
   return 0;
 }

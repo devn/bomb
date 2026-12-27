@@ -8,6 +8,8 @@ typedef struct {
   cmap_t cmap;
   int warp;     /* warp style */
   int shape;    /* sound shape */
+  int motion;   /* the picture moves: 0, 1, or -1 for a look saved before
+                   there was any */
 } look_t;
 
 extern const char *breed_dir;   /* where the two files go; "" = here */

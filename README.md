@@ -67,6 +67,7 @@ The function keys:
 | F8 | a new look bred from two you voted up |
 | F9 | on-screen messages off or on |
 | F10 | cut rotation off or on |
+| F12 | motion on or off: the whole picture slowly zooms and tilts with the music |
 | F11 | full screen |
 
 Useful options:
