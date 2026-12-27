@@ -1,0 +1,146 @@
+/* tests for motion.c */
+#include "../motion.h"
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static analysis_t a;
+static motion_t m;
+
+static void start(double bpm) {
+  memset(&a, 0, sizeof(a));
+  memset(&m, 0, sizeof(m));
+  a.tempo = bpm ? (bpm - 60) / 120 : 0;
+  a.bass_rel = a.mid_rel = a.high_rel = 0.5;
+  a.bass_att = a.mid_att = a.high_att = 0.5;
+}
+
+/* seconds between the zoom's upward zero crossings */
+static double breath(double bpm, double fps) {
+  double t, last = 0, first = -1, prev = 0;
+  int n = 0;
+  start(bpm);
+  for (t = 0; t < 60; t += 1 / fps) {
+    motion_step(&m, &a, 0, 1 / fps);
+    if (prev < 0 && m.zoom >= 0) { if (first < 0) first = t; else n++; last = t; }
+    prev = m.zoom;
+  }
+  assert(n > 0);
+  return (last - first) / n;
+}
+
+/* a breath is 4, 8 or 16 beats, whichever takes 3.6 to 7.2 s */
+static void test_breath_follows_tempo(void) {
+  double bpm;
+  for (bpm = 65; bpm <= 180; bpm += 5) {
+    double s = breath(bpm, 80), beats = s * bpm / 60;
+    double whole = beats < 6 ? 4 : beats < 12 ? 8 : 16;
+    assert(s > 3.5 && s < 7.3);
+    assert(fabs(beats - whole) < 0.1);
+  }
+  assert(breath(0, 80) > 4 && breath(0, 80) < 8);    /* no tempo yet */
+  assert(fabs(breath(120, 30) - breath(120, 80)) < 0.1);
+  puts("PASS test_breath_follows_tempo");
+}
+
+/* a tempo wavering about any value keeps the same number of beats */
+static void test_wavering_tempo(void) {
+  double bpm;
+  for (bpm = 65; bpm <= 175; bpm++) {
+    int i, beats;
+    start(bpm);
+    motion_step(&m, &a, 0, 1 / 80.0);
+    beats = m.beats;
+    for (i = 0; i < 400; i++) {
+      a.tempo = (bpm + (i % 2 ? 2 : -2) - 60) / 120;
+      motion_step(&m, &a, 0, 1 / 80.0);
+      assert(m.beats == beats);
+    }
+  }
+  puts("PASS test_wavering_tempo");
+}
+
+/* it goes both ways, by enough to see, and stays within bounds */
+static void test_both_ways(void) {
+  double z0 = 0, z1 = 0, r0 = 0, r1 = 0;
+  int i;
+  start(120);
+  for (i = 0; i < 80 * 20; i++) {
+    motion_step(&m, &a, 0, 1 / 80.0);
+    z0 = fmin(z0, m.zoom); z1 = fmax(z1, m.zoom);
+    r0 = fmin(r0, m.rot); r1 = fmax(r1, m.rot);
+  }
+  assert(z0 < -0.1 && z1 > 0.1 && r0 < -0.2 && r1 > 0.2);
+  assert(z0 > -0.3 && z1 < 0.3 && r0 > -0.6 && r1 < 0.6);
+  puts("PASS test_both_ways");
+}
+
+/* a tempo that jumps about changes the pace, never the place */
+static void test_no_jumps(void) {
+  double z, r;
+  int i;
+  start(120);
+  motion_step(&m, &a, 0, 1 / 80.0);
+  for (i = 0; i < 80 * 60; i++) {
+    z = m.zoom; r = m.rot;
+    a.tempo = i / 40 % 2 ? 0.95 : 0.05;
+    a.high_att = i / 60 % 2;
+    motion_step(&m, &a, 0, 1 / 80.0);
+    assert(fabs(m.zoom - z) < 0.02 && fabs(m.rot - r) < 0.03);
+  }
+  puts("PASS test_no_jumps");
+}
+
+/* the bass pushes on the very frame it arrives */
+static void test_bass_pushes_at_once(void) {
+  motion_t n;
+  start(120);
+  motion_step(&m, &a, 0, 1 / 80.0);
+  n = m;
+  motion_step(&n, &a, 0, 1 / 80.0);
+  a.bass_rel = 1;
+  motion_step(&m, &a, 0, 1 / 80.0);
+  assert(m.zoom - n.zoom > 0.2);
+  puts("PASS test_bass_pushes_at_once");
+}
+
+static double sway(double high) {
+  double r = 0;
+  int i;
+  start(120);
+  a.high_att = high;
+  for (i = 0; i < 80 * 20; i++) {
+    motion_step(&m, &a, 0, 1 / 80.0);
+    r = fmax(r, fabs(m.rot));
+  }
+  return r;
+}
+
+static void test_treble_widens_sway(void) {
+  assert(sway(1) > 1.4 * sway(0.5));
+  assert(sway(0) <= sway(0.5));
+  puts("PASS test_treble_widens_sway");
+}
+
+static void test_still(void) {
+  int i;
+  start(120);
+  a.bass_rel = 1;
+  for (i = 0; i < 800; i++) {
+    motion_step(&m, &a, 1, 1 / 80.0);
+    assert(m.zoom == 0 && m.rot == 0);
+  }
+  puts("PASS test_still");
+}
+
+int main(void) {
+  test_breath_follows_tempo();
+  test_wavering_tempo();
+  test_both_ways();
+  test_no_jumps();
+  test_bass_pushes_at_once();
+  test_treble_widens_sway();
+  test_still();
+  return 0;
+}

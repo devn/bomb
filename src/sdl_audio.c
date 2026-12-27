@@ -17,6 +17,7 @@
 #include <SDL.h>
 #include "sdl_bomb.h"
 #include "analysis.h"
+#include "motion.h"
 #include "iris.h"
 #include "tune.h"
 #include "patch.h"
@@ -757,6 +758,7 @@ static const char *ws_names[WS_N] = { "none", "smear", "flow", "liquid", "spiral
 static int warp_style = WS_FLOW;
 static double ws_since = 0, ws_avg_int = 0.5, ws_bass = 0.5, ws_mid = 0.5;
 static int ws_beats = 0;
+static motion_t ws_motion;               /* the slow zoom and sway */
 
 const char *warp_style_name(void) { return ws_names[warp_style]; }
 int warp_style_get(void) { return warp_style; }
@@ -814,6 +816,9 @@ static void warp_styles(double dt) {
        pause shows the plain view */
     double g = a->intensity * 3 > 1 ? 1 : a->intensity * 3;
     double e0 = warp_echo, z0 = warp_zoom, w0 = warp_amt, r0 = warp_rot;
+    motion_step(&ws_motion, a, warp_style == WS_NONE, dt);
+    warp_zoom += ws_motion.zoom;
+    warp_rot += ws_motion.rot;
   switch (warp_style) {
   case WS_NONE: break;
   case WS_SMEAR:

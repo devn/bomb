@@ -288,6 +288,33 @@ static void test_tap_with_input_lost(void) {
   puts("PASS test_tap_with_input_lost");
 }
 
+/* the warp breathes and sways with the music, except in the style none,
+   and comes to rest with it */
+static void test_warp_moves(void) {
+  double z0 = 9, z1 = -9, r0 = 9, r1 = -9;
+  int i;
+  start(1);
+  set_patch(&p_listen);
+  warp_style_set(WS_SMEAR);              /* has no motion of its own */
+  run(5);
+  for (i = 0; i < 80 * 16; i++) {
+    run(1 / 80.0);
+    if (warp_zoom < z0) z0 = warp_zoom;
+    if (warp_zoom > z1) z1 = warp_zoom;
+    if (warp_rot < r0) r0 = warp_rot;
+    if (warp_rot > r1) r1 = warp_rot;
+  }
+  assert(z0 < -0.05 && z1 > 0.05 && r0 < -0.1 && r1 > 0.1);
+  warp_style_set(WS_NONE);
+  run(0.1);
+  assert(warp_zoom == 0 && warp_rot == 0 && warp_echo == 0);
+  warp_style_set(WS_SMEAR);
+  playing = QUIET;
+  run(20);
+  assert(fabs(warp_zoom) < 0.01 && fabs(warp_rot) < 0.01);
+  puts("PASS test_warp_moves");
+}
+
 /* leaving listen mode for classic leaves none of its warp or dimmed static */
 static void test_classic_is_plain(void) {
   start(1);
@@ -506,6 +533,7 @@ int main(void) {
   test_tap_ends_at_rest();
   test_tap_without_input();
   test_tap_with_input_lost();
+  test_warp_moves();
   test_classic_is_plain();
   test_beats_counted_once();
   test_patch_name_kept();

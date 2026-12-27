@@ -555,6 +555,12 @@ new section, a drop, the end of a
 phrase) to suit what is playing; in
 silence the warp fades away.
 
+Every style but none also breathes: the
+trails drift in and out over 4, 8 or 16
+beats and sway from side to side.  Bass
+pushes them outward, treble widens the
+sway.
+
 F4 cycles the sound shapes: off, line,
 circle, bars and ring.  The waveform
 or spectrum is drawn into the picture
