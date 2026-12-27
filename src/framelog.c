@@ -94,18 +94,14 @@ static void stamp(char *buf, int n) {
 
 static void open_log(void) {
   char when[32];
-  int hz = 0, w = 0, h = 0;
   file = fopen("bomb-frames.jsonl", "a");
   if (!file) {
     fprintf(stderr, "can't write bomb-frames.jsonl\n");
     framelog_on = 0;
     return;
   }
-  sdl_display_info(&hz, &w, &h);
   stamp(when, sizeof when);
-  fprintf(file, "{\"time\":\"%s\",\"start\":1,\"display_hz\":%d,"
-          "\"window\":[%d,%d],\"fullscreen\":%d}\n",
-          when, hz, w, h, sdl_fullscreen);
+  fprintf(file, "{\"time\":\"%s\",\"start\":1}\n", when);
 }
 
 void framelog_mark(int stage) {
@@ -114,6 +110,7 @@ void framelog_mark(int stage) {
 
 void framelog_frame(void) {
   char when[32], look[600], sums[600];
+  int hz = 0, w = 0, h = 0;
   if (!framelog_on) return;
   fl_end(&now);
   if (now.ms < 1000) return;
@@ -122,7 +119,11 @@ void framelog_frame(void) {
   stamp(when, sizeof when);
   tune_look_json(look, sizeof look);
   fl_json(&now, sums, sizeof sums);
-  fprintf(file, "{\"time\":\"%s\",%s,%s}\n", when, look, sums);
+  /* the window can be resized or moved at any time, so on every line */
+  sdl_display_info(&hz, &w, &h);
+  fprintf(file, "{\"time\":\"%s\",\"hz\":%d,\"window\":[%d,%d],"
+          "\"fullscreen\":%d,%s,%s}\n",
+          when, hz, w, h, sdl_fullscreen, look, sums);
   fflush(file);
   fl_clear(&now);
 }
