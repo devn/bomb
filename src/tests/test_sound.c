@@ -266,6 +266,28 @@ static void test_tap_without_input(void) {
   puts("PASS test_tap_without_input");
 }
 
+/* an input lost mid-show: taps carry on, before or after the loss, until
+   the input is back */
+static void test_tap_with_input_lost(void) {
+  start(1);
+  sound_start_default();
+  tap_80();
+  run(5);
+  dev.there = 0;
+  sound_input_removed(dev.id);
+  run(10);
+  assert(tempo_from_taps);               /* tapped before the loss */
+  tap_80();
+  run(80);
+  flashes = 0;
+  run(20);
+  assert(tempo_from_taps && flashes >= 24 && flashes <= 29);
+  dev.there = 1;
+  run(10);
+  assert(!tempo_from_taps);              /* back: the music's own tempo */
+  puts("PASS test_tap_with_input_lost");
+}
+
 /* leaving listen mode for classic leaves none of its warp or dimmed static */
 static void test_classic_is_plain(void) {
   start(1);
@@ -483,6 +505,7 @@ int main(void) {
   test_tap_expires();
   test_tap_ends_at_rest();
   test_tap_without_input();
+  test_tap_with_input_lost();
   test_classic_is_plain();
   test_beats_counted_once();
   test_patch_name_kept();

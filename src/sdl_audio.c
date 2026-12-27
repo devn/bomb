@@ -422,12 +422,13 @@ void sdl_tap_tempo(void) {
 
 /* a tapped tempo gives way to the music's own: a minute after the last tap,
    or when the sound comes to rest (the next song has another tempo).  with
-   no sound input the taps are the only beat there is, and stay */
+   no sound input, or a lost one, the taps are the only beat there is, and
+   stay */
 #define TAP_HOLD_MS 60000
 static void expire_taps(Uint32 now) {
   static int was_resting = 0;
   int rest = analysis_resting();
-  if (tempo_from_taps && sound_present &&
+  if (tempo_from_taps && sound_present && !snd_lost &&
       (now - taps[ntaps - 1] >= TAP_HOLD_MS || (rest && !was_resting))) {
     tempo_from_taps = 0;
     tempo_bpm = 0;
