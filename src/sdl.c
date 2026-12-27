@@ -11,6 +11,7 @@
 
 #include <math.h>
 #include "picture.h"
+#include "framelog.h"
 #include "defs.h"
 #include "breed.h"
 #include "sound.h"
@@ -844,9 +845,13 @@ static int flush_smooth(void) {
     SDL_RenderCopy(renderer, shown, NULL, NULL);
     ghost_draw();
     SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
+    framelog_mark(FL_DRAW);
     SDL_RenderPresent(renderer);
+    framelog_mark(FL_SCREEN);
+    framelog_frame();
   }
   pump_events();
+  framelog_mark(FL_EVENTS);
   return 1;
 }
 
@@ -888,13 +893,26 @@ static int flush_iris(void) {
   SDL_RenderCopy(renderer, iris_tex, NULL, NULL);
   ghost_draw();
   SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
+  framelog_mark(FL_DRAW);
   SDL_RenderPresent(renderer);
+  framelog_mark(FL_SCREEN);
+  framelog_frame();
   pump_events();
+  framelog_mark(FL_EVENTS);
   return 1;
+}
+
+/* the display's refresh rate (0 = unknown) and the window's size */
+void sdl_display_info(int *hz, int *w, int *h) {
+  SDL_DisplayMode d;
+  int i = window ? SDL_GetWindowDisplayIndex(window) : -1;
+  *hz = i >= 0 && SDL_GetCurrentDisplayMode(i, &d) == 0 ? d.refresh_rate : 0;
+  if (window) SDL_GetWindowSize(window, w, h);
 }
 
 void sdl_flush(void) {
   int x, y;
+  framelog_mark(FL_OTHER);
   build_lut();
   /* the sound's shape goes into bomb's own frame, in palette indices, so
      the rug views melt it on their next step */
@@ -935,8 +953,12 @@ void sdl_flush(void) {
   SDL_RenderClear(renderer);
   SDL_RenderCopy(renderer, texture, NULL, NULL);
   ghost_draw();
+  framelog_mark(FL_DRAW);
   SDL_RenderPresent(renderer);
+  framelog_mark(FL_SCREEN);
+  framelog_frame();
   pump_events();
+  framelog_mark(FL_EVENTS);
 }
 
 void sdl_display_manual(void) {

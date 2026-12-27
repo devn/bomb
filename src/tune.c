@@ -404,6 +404,24 @@ void bomb_look_ago(double secs, look_t *out);
 void bomb_cut_label(char *buf, int n, int vote);
 void bomb_rot_disliked(int view);
 
+/* the frame log's side of it: what is on screen, as JSON fields */
+int tune_look_json(char *buf, int n) {
+  extern double sdl_melt_clear_secs(void);
+  extern int bomb_symbiote_view(void);
+  int v = rule.rule, under = bomb_symbiote_view(), k;
+  const char *view = v >= 0 && v < NVIEWS ? view_names[v] : "?";
+  k = snprintf(buf, n, "\"view\":\"%s\",\"under\":\"%s\",\"sound\":\"%s\","
+               "\"warp\":\"%s\",\"shape\":\"%s\",\"smooth\":%d,\"camera\":%d,"
+               "\"word\":%d,\"cutting\":%d,\"melt\":%d,\"steps_per_s\":%.0f,"
+               "\"bsize\":%d,\"intensity\":%.2f",
+               view, under >= 0 && under < NVIEWS ? view_names[under] : "",
+               sound_patch ? sound_patch->name : "classic", warp_style_name(),
+               scope_name(), sdl_smooth, camera_active, word_active, rot_active,
+               sdl_melt_clear_secs() < 1, view_rate(), rule.bsize,
+               analysis_get()->intensity);
+  return k < n ? k : n - 1;
+}
+
 void tune_vote(int up) {
   const analysis_t *a = analysis_get();
   look_t look;

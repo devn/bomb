@@ -20,6 +20,7 @@
 static char *bomb_c_id = "@(#) $Id: bomb.c,v 1.1.1.1 2002/12/08 20:49:40 spotspot Exp $";
 
 #include "defs.h"
+#include "framelog.h"
 #include "image.h"
 #include "image_db.h"
 #include "bomb.h"
@@ -1921,6 +1922,8 @@ static int symb_nostamp = 0;
 double symbiote_ms = 0;         /* its average cost per frame */
 int symbiote_isolation_failures = 0, symbiote_stamps = 0;
 static look_t symb_b;
+/* the view running underneath, -1 if none (for the frame log) */
+int bomb_symbiote_view(void) { return symbiote_on ? symb_b.rule.rule : -1; }
 static board_t *symb_store = 0, *symb_save = 0;   /* 6 boards each */
 static int symb_dbuf = 0, symb_last_beat = 0, symb_top_view = 0;
 static unsigned char symb_pix[320 * 200];
@@ -3728,7 +3731,9 @@ bomb_work()
 
 #if defined(linux) || defined(__APPLE__) || sdl_bomb
 	if (stabilize_fps) {
+	  framelog_mark(FL_OTHER);
 	  usleep((int)(delay * 1e6));
+	  framelog_mark(FL_SLEEP);
 	  fps = goal_fps;
 	}
 #endif
@@ -3783,7 +3788,9 @@ bomb_work()
       /* sound first, right before the organ steps and the frame is drawn,
 	 so a hit shows on this frame rather than after the next sleep */
       rot_notes();             /* before the sound frame clears them */
+      framelog_mark(FL_OTHER);
       sdl_frame(frame);
+      framelog_mark(FL_SOUND);
 #endif
   
       step_cmap();
@@ -3815,6 +3822,7 @@ bomb_work()
 	 screen redraws */
       int organ_steps = tune_organ_steps(fps);
       int symb_steps = organ_steps;
+      framelog_mark(FL_OTHER);
       while (organ_steps-- > 0)
 #endif
       switch (rule.rule) {
@@ -3890,6 +3898,7 @@ bomb_work()
 #if sdl_bomb
       symbiote_frame(symb_steps);
       rot_frame(symb_steps);
+      framelog_mark(FL_VIEW);
       }
 #endif
 
@@ -4447,6 +4456,8 @@ int tune = 0;
        extern int sdl_quiet;
        sdl_quiet = 1;
      }
+     else if (strcmp(*argv, "-framelog") == 0)
+       framelog_on = 1;
      else if (strcmp(*argv, "-smooth") == 0) {
        extern int sdl_smooth;
        sdl_smooth = 1;
@@ -4585,6 +4596,8 @@ int tune = 0;
 	       "  -sounddev name   audio input to listen to (part of the device\n"
 	       "                   name, e.g. -sounddev webcam).  default: system input.\n"
 	       "\n"
+	       "  -framelog        log frame times and what was on screen to\n"
+	       "                   bomb-frames.jsonl, a line a second\n"
 	       "  -steprate N      organ steps per second (default 30; 0 = every frame)\n"
 	       "  -blend SECS      fluid transition between views, secs (default 1.8; 0 = cut)\n"
 	       "  -pixels          start in the original 320x200 pixels, not smooth\n"
