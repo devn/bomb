@@ -10,6 +10,7 @@
 */
 
 #include <math.h>
+#include "picture.h"
 #include "defs.h"
 #include "breed.h"
 #include "sound.h"
@@ -135,8 +136,8 @@ static void warp_pass(Uint32 *px, int w, int h) {
 double sdl_blend_secs = 1.8;           /* -blend: average length; 0 = cut */
 double sdl_blend_next = 1;             /* the next melt's length, times this */
 static Uint32 last_rgb[320 * 200];     /* the previous frame, no overlays */
-static float gr[320 * 200], gg[320 * 200], gb[320 * 200];   /* the liquid */
-static float tr_[320 * 200], tg_[320 * 200], tb_[320 * 200];
+static float liquid_a[320 * 200][4], liquid_b[320 * 200][4];
+static float (*liquid)[4] = liquid_a, (*liquid_next)[4] = liquid_b;   /* r, g, b, - */
 static float lum[320 * 200];           /* the new view's brightness, 0..1 */
 static Uint32 ghost_px[320 * 200];     /* liquid with per-pixel alpha */
 static SDL_Texture *ghost_tex = NULL;
@@ -170,9 +171,9 @@ static void ghost_begin(void) {
     if (ghost_tex) {
       for (i = 0; i < 320 * 200; i++) {
         Uint32 c = last_rgb[i];
-        gr[i] = (float) ((c >> 16) & 255);
-        gg[i] = (float) ((c >> 8) & 255);
-        gb[i] = (float) (c & 255);
+        liquid[i][0] = (float) ((c >> 16) & 255);
+        liquid[i][1] = (float) ((c >> 8) & 255);
+        liquid[i][2] = (float) (c & 255);
       }
       ghost_len = sdl_blend_secs * sdl_blend_next *
                   (0.75 + 0.5 * (rand() % 1000) / 1000.0);
@@ -190,7 +191,8 @@ static void ghost_begin(void) {
 /* one step of the liquid, then its alpha against the new frame (in
    last_rgb by now) */
 static void ghost_flow(void) {
-  int x, y, i;
+  int i;
+  float (*t)[4];
   double p, dt, push;
   Uint32 now = SDL_GetTicks();
   if (ghost_t <= 0 || !ghost_tex) return;
@@ -211,45 +213,11 @@ static void ghost_flow(void) {
   }
   /* flow speed in pixels per second: builds up, bass shoves */
   push = (60 + 240 * p) * (1 + 1.5 * sound_bass_now()) * dt;
-  for (y = 0; y < 200; y++)
-    for (x = 0; x < 320; x++) {
-      int xm = x > 0 ? x - 1 : x, xp = x < 319 ? x + 1 : x;
-      int ym = y > 0 ? y - 1 : y, yp = y < 199 ? y + 1 : y;
-      float dx = lum[y * 320 + xp] - lum[y * 320 + xm];
-      float dy = lum[yp * 320 + x] - lum[ym * 320 + x];
-      /* direction from the shapes, speed from push: soft-normalised so
-         faint, low-contrast views flow as well as bold ones */
-      float g = (float) sqrt(dx * dx + dy * dy) + 0.03f;
-      dx /= g; dy /= g;
-      /* along the contours (swirl) plus up the slope (pour) */
-      float vx = (float) (push * (g_swirl * dy + g_pour * dx));
-      float vy = (float) (push * (-g_swirl * dx + g_pour * dy));
-      float sx = x - vx, sy = y - vy, fx, fy;
-      int ix, iy, k;
-      if (sx < 0) sx = 0; if (sx > 318.999f) sx = 318.999f;
-      if (sy < 0) sy = 0; if (sy > 198.999f) sy = 198.999f;
-      ix = (int) sx; iy = (int) sy; fx = sx - ix; fy = sy - iy;
-      k = iy * 320 + ix;
-#define BL(a) ((a[k] * (1 - fx) + a[k + 1] * fx) * (1 - fy) + \
-               (a[k + 320] * (1 - fx) + a[k + 321] * fx) * fy)
-      tr_[y * 320 + x] = BL(gr);
-      tg_[y * 320 + x] = BL(gg);
-      tb_[y * 320 + x] = BL(gb);
-#undef BL
-    }
-  memcpy(gr, tr_, sizeof(gr)); memcpy(gg, tg_, sizeof(gg)); memcpy(gb, tb_, sizeof(gb));
-  /* the new view comes through where it is bright (or dark) first */
-  for (i = 0; i < 320 * 200; i++) {
-    float key = g_lead_dark ? 1 - lum[i] : lum[i];
-    float a = (float) (1.0 - (p * 1.6 + key * 0.6 - 0.3));    /* sweeps */
-    int ia;
-    if (a > 1) a = 1;
-    if (a < 0) a = 0;
-    a = a * a * (3 - 2 * a);
-    ia = (int) (a * 255);
-    ghost_px[i] = ((Uint32) ia << 24) | ((Uint32) gr[i] << 16) |
-                  ((Uint32) gg[i] << 8) | (Uint32) gb[i];
-  }
+  /* along the contours (swirl) plus up the slope (pour) */
+  picture_melt(lum, liquid, liquid_next, (float) (push * g_swirl),
+               (float) (push * g_pour));
+  t = liquid; liquid = liquid_next; liquid_next = t;
+  picture_melt_alpha(lum, liquid, p, g_lead_dark, ghost_px);
   SDL_UpdateTexture(ghost_tex, NULL, ghost_px, 320 * sizeof(Uint32));
 }
 
@@ -763,30 +731,10 @@ static int ensure_hi(void) {
    contours come out sharp at full resolution.  the views still run at
    320x200; the warp layer runs at full resolution here */
 int sdl_smooth = 1;            /* -pixels starts with it off */
-static int *sm_x0 = 0, *sm_fx = 0, *sm_y0 = 0, *sm_fy = 0;
 
 void sdl_toggle_smooth(void) {
   sdl_smooth = !sdl_smooth;
   sdl_message("%s", sdl_smooth ? "smooth" : "pixels");
-}
-
-static void smooth_tables(void) {
-  int i;
-  sm_x0 = malloc(sizeof(int) * iris_w); sm_fx = malloc(sizeof(int) * iris_w);
-  sm_y0 = malloc(sizeof(int) * iris_h); sm_fy = malloc(sizeof(int) * iris_h);
-  if (!sm_x0 || !sm_fx || !sm_y0 || !sm_fy) return;
-  for (i = 0; i < iris_w; i++) {
-    double s = (i + 0.5) * 320.0 / iris_w - 0.5;
-    if (s < 0) s = 0;
-    if (s > 318.999) s = 318.999;
-    sm_x0[i] = (int) s; sm_fx[i] = (int) ((s - (int) s) * 256);
-  }
-  for (i = 0; i < iris_h; i++) {
-    double s = (i + 0.5) * 200.0 / iris_h - 0.5;
-    if (s < 0) s = 0;
-    if (s > 198.999) s = 198.999;
-    sm_y0[i] = (int) s; sm_fy[i] = (int) ((s - (int) s) * 256);
-  }
 }
 
 /* the warp on the graphics card, for smooth mode: the previous output is
@@ -858,33 +806,9 @@ static SDL_Texture *gpu_warp(SDL_Texture *frame) {
   return gw_a;
 }
 
-/* bomb's 320x200 indices, interpolated up to iris_w x iris_h */
-static void smooth_indices(u_char *out) {
-  int x, y;
-  for (y = 0; y < iris_h; y++) {
-    const u_char *r0 = fb.p + sm_y0[y] * fb.stride, *r1 = r0 + fb.stride;
-    int fy = sm_fy[y];
-    u_char *o = out + y * iris_w;
-    for (x = 0; x < iris_w; x++) {
-      int x0 = sm_x0[x], fx = sm_fx[x];
-      int a = r0[x0], b = r0[x0 + 1], c = r1[x0], d = r1[x0 + 1];
-      int top, bot;
-      /* across the palette's seam (255 next to 0) take the short way */
-      if (b - a > 128) b -= 256; else if (a - b > 128) b += 256;
-      if (c - a > 128) c -= 256; else if (a - c > 128) c += 256;
-      if (d - a > 128) d -= 256; else if (a - d > 128) d += 256;
-      top = a * 256 + (b - a) * fx;
-      bot = c * 256 + (d - c) * fx;
-      o[x] = (u_char) (((top * 256 + (bot - top) * fy + 32768) >> 16) & 255);
-    }
-  }
-}
-
 static int flush_smooth(void) {
   int x, y;
   if (!sdl_smooth || rule.rule == rule_iris || !ensure_hi()) return 0;
-  if (!sm_fy) smooth_tables();
-  if (!sm_fy) return 0;
   {
     /* the interpolated indices only change when bomb's frame does (about
        30 times a second); the palette cycles every frame, so keep them */
@@ -897,7 +821,8 @@ static int flush_smooth(void) {
         memcpy(last_fb + y * 320, fb.p + y * fb.stride, 320);
         changed = 1;
       }
-    if (changed) smooth_indices(hi_idx);
+    if (changed && !picture_scale(fb.p, fb.stride, hi_idx, iris_w, iris_h))
+      return 0;
     for (i = 0; i < n; i++) iris_argb[i] = lut[hi_idx[i]];
   }
   /* a 320x200 copy for the transitions */
