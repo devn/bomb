@@ -31,6 +31,7 @@ int band_level[3];
 /* sound patches: NULL is classic (Draves's loudness path) */
 static patch_t p_bands, p_listen, p_file;
 static void warp_styles(double dt);
+static void move_picture(double dt);
 static char *patch_path = 0;         /* -patch FILE; our own copy */
 static char startup_msg[200] = "";   /* shown on the first frame */
 static long patch_mtime = 0;
@@ -713,6 +714,7 @@ void sdl_sound_frame(int frame) {
       if (patch_speed_value < 0) patch_speed_value = 0;
     }
   }
+  move_picture(fps > 1 ? 1.0 / fps : 1.0 / 60);
   {
     static int last_beat_count = 0;
     /* iris rings on the tracked beat grid when there is a tracker: bomb's
@@ -843,6 +845,19 @@ static void warp_styles(double dt) {
     warp_amt = w0 + (warp_amt - w0) * g;
     warp_rot = r0 + (warp_rot - r0) * g;
   }
+}
+
+/* the whole picture's slow zoom and sway, for sdl.c.  like the warp it
+   belongs to listening patches, rests in silence and in the style none */
+double sound_view_zoom = 1, sound_view_turn = 0;
+
+static void move_picture(double dt) {
+  const analysis_t *a = analysis_get();
+  double g = a->intensity * 3 > 1 ? 1 : a->intensity * 3;
+  if (!sound_patch || sound_patch == &p_bands || warp_style == WS_NONE) g = 0;
+  motion_view(&ws_motion, a, g < 0.02 ? 0 : g, dt);
+  sound_view_zoom = ws_motion.view_zoom;
+  sound_view_turn = ws_motion.view_turn;
 }
 
 /* the newest n samples, -1..1, oldest first (for drawing the sound) */

@@ -117,3 +117,10 @@ void picture_melt_alpha(const float *lum, float (*liquid)[4], double p,
              ((unsigned int) (int) g << 8) | (unsigned int) (int) b;
   }
 }
+
+void picture_point(double zoom, double deg, double *x, double *y) {
+  double t = deg * M_PI / 180, c = cos(t) / zoom, s = sin(t) / zoom;
+  double u = *x - W / 2, v = *y - H / 2;
+  *x = W / 2 + u * c + v * s;
+  *y = H / 2 - u * s + v * c;
+}

@@ -103,8 +103,24 @@ static void test_melt_matches(void) {
   puts("PASS test_melt_matches");
 }
 
+static void test_point(void) {
+  double x, y, z, d;
+  for (z = 1; z < 1.3; z += 0.1)
+    for (d = -5; d <= 5; d += 2.5)
+      for (y = 0; y < 200; y += 33)
+        for (x = 0; x < 320; x += 33) {
+          /* where it is drawn: scaled, then turned clockwise (y is down) */
+          double t = d * M_PI / 180, u = (x - 160) * z, v = (y - 100) * z;
+          double sx = 160 + u * cos(t) - v * sin(t), sy = 100 + u * sin(t) + v * cos(t);
+          picture_point(z, d, &sx, &sy);
+          assert(fabs(sx - x) < 1e-6 && fabs(sy - y) < 1e-6);
+        }
+  puts("PASS test_point");
+}
+
 int main(void) {
   test_scale_matches();
   test_melt_matches();
+  test_point();
   return 0;
 }

@@ -134,6 +134,50 @@ static void test_still(void) {
   puts("PASS test_still");
 }
 
+static void both(double how_far) {
+  motion_step(&m, &a, 0, 1 / 80.0);
+  motion_view(&m, &a, how_far, 1 / 80.0);
+}
+
+/* the turned picture still fills the window, whatever the music does */
+static int covers(void) {
+  double t = fabs(m.view_turn) * M_PI / 180;
+  return m.view_zoom >= cos(t) + 1.6 * sin(t) - 1e-9;
+}
+
+static void test_view_breathes(void) {
+  double z0 = 9, z1 = 0, t0 = 9, t1 = -9, z, t;
+  int i;
+  start(120);
+  both(1);
+  for (i = 0; i < 80 * 60; i++) {
+    z = m.view_zoom; t = m.view_turn;
+    a.high_att = i / 100 % 2;
+    a.tempo = i / 700 % 2 ? 0.9 : 0.1;
+    both(1);
+    assert(covers());
+    assert(fabs(m.view_zoom - z) < 0.004 && fabs(m.view_turn - t) < 0.08);
+    if (i < 800) continue;
+    z0 = fmin(z0, m.view_zoom); z1 = fmax(z1, m.view_zoom);
+    t0 = fmin(t0, m.view_turn); t1 = fmax(t1, m.view_turn);
+  }
+  assert(z1 / z0 > 1.08 && z1 < 1.25);
+  assert(t0 < -1 && t1 > 1 && t0 > -4 && t1 < 4);
+  puts("PASS test_view_breathes");
+}
+
+static void test_view_rests(void) {
+  int i;
+  start(120);
+  both(0);
+  assert(m.view_zoom == 1 && m.view_turn == 0);
+  for (i = 0; i < 800; i++) both(1);
+  assert(m.view_zoom > 1.01);
+  for (i = 0; i < 80 * 12; i++) { both(0); assert(covers()); }
+  assert(m.view_zoom == 1 && m.view_turn == 0);       /* exactly */
+  puts("PASS test_view_rests");
+}
+
 int main(void) {
   test_breath_follows_tempo();
   test_wavering_tempo();
@@ -142,5 +186,7 @@ int main(void) {
   test_bass_pushes_at_once();
   test_treble_widens_sway();
   test_still();
+  test_view_breathes();
+  test_view_rests();
   return 0;
 }

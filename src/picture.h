@@ -18,4 +18,8 @@ void picture_melt(const float *lum, float (*from)[4], float (*to)[4],
 void picture_melt_alpha(const float *lum, float (*liquid)[4], double p,
                         int lead_dark, unsigned int *out);
 
+/* the point of the 320x200 picture under a point of the window, when the
+   picture is shown zoom times as big and turned deg degrees clockwise */
+void picture_point(double zoom, double deg, double *x, double *y);
+
 #endif

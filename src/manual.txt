@@ -559,7 +559,10 @@ Every style but none also breathes: the
 trails drift in and out over 4, 8 or 16
 beats and sway from side to side.  Bass
 pushes them outward, treble widens the
-sway.
+sway.  With the smooth display the whole
+picture zooms and tilts gently too, and
+rests in silence; the style none keeps
+it still.
 
 F4 cycles the sound shapes: off, line,
 circle, bars and ring.  The waveform

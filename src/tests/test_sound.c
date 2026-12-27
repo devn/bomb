@@ -312,6 +312,13 @@ static void test_warp_moves(void) {
   playing = QUIET;
   run(20);
   assert(fabs(warp_zoom) < 0.01 && fabs(warp_rot) < 0.01);
+  assert(sound_view_zoom == 1 && sound_view_turn == 0);
+  playing = MUSIC;
+  run(10);
+  assert(sound_view_zoom > 1.01);
+  set_patch(&p_bands);                   /* bands stays as it was */
+  run(12);
+  assert(sound_view_zoom == 1 && sound_view_turn == 0);
   puts("PASS test_warp_moves");
 }
 

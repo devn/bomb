@@ -222,9 +222,38 @@ static void ghost_flow(void) {
   SDL_UpdateTexture(ghost_tex, NULL, ghost_px, 320 * sizeof(Uint32));
 }
 
+/* the picture on the window, with the music's slow zoom and sway: always
+   as big as the window or bigger, so the edges stay covered.  -pixels
+   keeps still, since its square pixels would crawl */
+extern double sound_view_zoom, sound_view_turn;
+static int picture_moves = 0;
+
+/* SDL's software renderer leaves holes in a turned copy bigger than the
+   window */
+static int can_move(void) {
+  static int can = -1;
+  SDL_RendererInfo i;
+  if (can < 0)
+    can = SDL_GetRendererInfo(renderer, &i) == 0 &&
+          (i.flags & SDL_RENDERER_ACCELERATED) != 0;
+  return can;
+}
+
+static void picture_copy(SDL_Texture *t) {
+  double z = sound_view_zoom;
+  if (!picture_moves || (z == 1 && sound_view_turn == 0))
+    SDL_RenderCopy(renderer, t, NULL, NULL);
+  else {
+    SDL_FRect r;
+    r.w = (float) (320 * z); r.h = (float) (200 * z);
+    r.x = (320 - r.w) / 2; r.y = (200 - r.h) / 2;
+    SDL_RenderCopyExF(renderer, t, NULL, &r, sound_view_turn, NULL, SDL_FLIP_NONE);
+  }
+}
+
 static void ghost_draw(void) {
   if (ghost_t <= 0 || !ghost_tex) return;
-  SDL_RenderCopy(renderer, ghost_tex, NULL, NULL);
+  picture_copy(ghost_tex);
 }
 
 /* keep this frame (without overlays) for the next transition */
@@ -315,6 +344,11 @@ static void find_data_dir(void) {
    renderer's logical size converts them), at any window size, fullscreen
    or high-DPI; converting again put the pen in the wrong place */
 static void update_mouse(int lx, int ly) {
+  if (picture_moves) {
+    double x = lx + 0.5, y = ly + 0.5;
+    picture_point(sound_view_zoom, sound_view_turn, &x, &y);
+    lx = (int) floor(x); ly = (int) floor(y);
+  }
   mouse_x = lx < 0 ? 0 : lx > 319 ? 319 : lx;
   mouse_y = ly < 0 ? 0 : ly > 199 ? 199 : ly;
 }
@@ -842,7 +876,8 @@ static int flush_smooth(void) {
     SDL_UpdateTexture(overlay_tex, NULL, pixels, 320 * sizeof(Uint32));
     SDL_RenderClear(renderer);
     SDL_SetTextureBlendMode(shown, SDL_BLENDMODE_NONE);
-    SDL_RenderCopy(renderer, shown, NULL, NULL);
+    picture_moves = can_move();
+    picture_copy(shown);
     ghost_draw();
     SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
     framelog_mark(FL_DRAW);
@@ -890,7 +925,8 @@ static int flush_iris(void) {
   overlay_only = 0;
   SDL_UpdateTexture(overlay_tex, NULL, pixels, 320 * sizeof(Uint32));
   SDL_RenderClear(renderer);
-  SDL_RenderCopy(renderer, iris_tex, NULL, NULL);
+  picture_moves = can_move();
+  picture_copy(iris_tex);
   ghost_draw();
   SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
   framelog_mark(FL_DRAW);
@@ -951,7 +987,8 @@ void sdl_flush(void) {
   draw_overlays();
   SDL_UpdateTexture(texture, NULL, pixels, 320 * sizeof(Uint32));
   SDL_RenderClear(renderer);
-  SDL_RenderCopy(renderer, texture, NULL, NULL);
+  picture_moves = 0;
+  picture_copy(texture);
   ghost_draw();
   framelog_mark(FL_DRAW);
   SDL_RenderPresent(renderer);

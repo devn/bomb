@@ -28,3 +28,23 @@ void motion_step(motion_t *m, const analysis_t *a, double still, double dt) {
   m->zoom = (1 - still) * (BREATH_ZOOM * sin(2 * M_PI * m->phase) + BASS_PUSH * push);
   m->rot = (1 - still) * SWAY_ROT * m->wide * sin(M_PI * m->phase);
 }
+
+#define VIEW_BREATH 0.055  /* the picture's scale: this much either way */
+#define VIEW_SWAY 1.5      /* degrees to each side; treble up to doubles it */
+#define VIEW_THUMP 0.02    /* a little closer on the bass */
+
+void motion_view(motion_t *m, const analysis_t *a, double how_far, double dt) {
+  double wide = a->high_att > 0.5 ? 2 * a->high_att : 1, sway, cover, thump;
+  if (m->reach <= 0) m->reach = wide;
+  m->reach += (wide - m->reach) * (1 - exp(-dt / 2.0));
+  m->depth += (how_far - m->depth) * (1 - exp(-dt / 1.2));
+  if (how_far <= 0 && m->depth < 0.002) m->depth = 0;
+  sway = VIEW_SWAY * m->reach * m->depth;
+  /* big enough for the furthest turn, not just this one: the scale would
+     bob with each sway */
+  cover = cos(sway * M_PI / 180) + 1.6 * sin(sway * M_PI / 180);
+  thump = a->bass_att > 0.5 ? 2 * (a->bass_att - 0.5) : 0;
+  m->view_turn = sway * sin(M_PI * m->phase);
+  m->view_zoom = cover * (1 + m->depth * (VIEW_BREATH * (1 + sin(2 * M_PI * m->phase)) +
+                                          VIEW_THUMP * thump));
+}
