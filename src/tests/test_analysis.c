@@ -305,6 +305,41 @@ static void test_analysis_bass_hit(void) {
   puts("PASS test_analysis_bass_hit");
 }
 
+/* a kick every second, all alike but the ones in big: bass_accent is for
+   the few that stand out, whatever the volume */
+static int accents(double g, double big_at, double *after) {
+  int i, n = 0;
+  song_t s;
+  fresh();
+  song_init(&s);
+  *after = -1;
+  for (i = 0; i < CHUNKS(40); i++) {
+    double t = (double) i * HOP / SG_RATE, f = t - floor(t);
+    double boost = t > 4 && f < 0.2 ? 4.0 : 1.0;
+    if (big_at > 0 && t >= big_at && t < big_at + 0.2) boost = 9.0;
+    song_chunk(&s, g, boost, buf);
+    analysis_feed(buf, HOP);
+    if (t > 2 && analysis_get()->bass_accent) {
+      assert(analysis_get()->bass_hit || t > 4);
+      n++;
+      if (big_at > 0 && t >= big_at && *after < 0) *after = t - big_at;
+    }
+    analysis_clear_events();
+  }
+  return n;
+}
+
+static void test_analysis_bass_accent(void) {
+  double after, x;
+  int n = accents(0.5, 0, &x), quiet = accents(0.05, 0, &x);
+  accents(0.5, 20, &after);
+  printf("  36 like kicks: %d accents, quiet %d; a big one after %.2f s\n", n, quiet, after);
+  assert(n >= 2 && n <= 9);
+  assert(abs(n - quiet) <= 1);
+  assert(after >= 0 && after < 0.15);
+  puts("PASS test_analysis_bass_accent");
+}
+
 /* jump: +10 dB step fires once; a single 0.2 s burst of +10 dB over steady
    music and a 10 dB swell over 10 s do not; music starting after silence
    does */
@@ -711,6 +746,7 @@ int main(int argc, char **argv) {
   test_analysis_bands_steady();
   test_analysis_bands_burst();
   test_analysis_bass_hit();
+  test_analysis_bass_accent();
   test_analysis_jump();
   test_analysis_quiet_same();
   test_analysis_bands_silence();

@@ -5,6 +5,7 @@
 #include <assert.h>
 
 double warp_zoom = 0, warp_rot = 0, warp_amt = 0, warp_echo = 0;
+double sound_travel_way = 1;
 static int palettes = 0;
 void bomb_new_palette(void) { palettes++; }
 void step_rule_iris(int frame, rule_t *p, image8_t *fb);

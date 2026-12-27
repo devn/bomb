@@ -171,6 +171,7 @@ static void test_dest_events_dispatch(void) {
 }
 
 /* cycle and pen behave exactly like the old bands effects */
+extern double sound_cycle_way;
 static void test_dest_cycle_pen_match_bands(void) {
   patch_out_t o;
   int before[768], i, k = 50 / 12;
@@ -181,6 +182,14 @@ static void test_dest_cycle_pen_match_bands(void) {
   sound_dest_apply(&o, 0.05);
   for (i = 1; i < 255; i++) {
     int j = 1 + (i - 1 + k) % 254;
+    assert(current_cmap[3*i] == before[3*j]);
+  }
+  setup();                               /* flipped: the other way round */
+  sound_cycle_way = -1;
+  sound_dest_apply(&o, 0.05);
+  sound_cycle_way = 1;
+  for (i = 1; i < 255; i++) {
+    int j = 1 + (i - 1 + 254 - k) % 254;
     assert(current_cmap[3*i] == before[3*j]);
   }
   setup();

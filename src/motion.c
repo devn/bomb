@@ -21,12 +21,13 @@ void motion_step(motion_t *m, const analysis_t *a, double still, double dt) {
   if (m->rate <= 0) m->rate = rate;
   m->rate += (rate - m->rate) * (1 - exp(-dt / 1.0));
   m->phase = fmod(m->phase + m->rate * dt, 2);
+  m->sway = fmod(m->sway + (1 - m->back) * m->rate * dt + 2, 2);   /* two breaths */
   wide = a->high_att > 0.5 ? 1 + 2.4 * (a->high_att - 0.5) : 1;
   if (m->wide <= 0) m->wide = wide;
   m->wide += (wide - m->wide) * (1 - exp(-dt / 0.3));
   push = a->bass_rel > 0.5 ? 2 * (a->bass_rel - 0.5) : 0;
   m->zoom = (1 - still) * (BREATH_ZOOM * sin(2 * M_PI * m->phase) + BASS_PUSH * push);
-  m->rot = (1 - still) * SWAY_ROT * m->wide * sin(M_PI * m->phase);
+  m->rot = (1 - still) * SWAY_ROT * m->wide * sin(M_PI * m->sway);
 }
 
 #define VIEW_BREATH 0.055  /* the picture's scale: this much either way */
@@ -44,7 +45,7 @@ void motion_view(motion_t *m, const analysis_t *a, double how_far, double dt) {
      bob with each sway */
   cover = cos(sway * M_PI / 180) + 1.6 * sin(sway * M_PI / 180);
   thump = a->bass_att > 0.5 ? 2 * (a->bass_att - 0.5) : 0;
-  m->view_turn = sway * sin(M_PI * m->phase);
+  m->view_turn = sway * sin(M_PI * m->sway);
   m->view_zoom = cover * (1 + m->depth * (VIEW_BREATH * (1 + sin(2 * M_PI * m->phase)) +
                                           VIEW_THUMP * thump));
 }
@@ -64,4 +65,42 @@ int motion_auto(motion_auto_t *s, int on, double calm, int strong, int phrase,
   if ((strong && s->t > 0.75 * s->hold) || (phrase && s->t > s->hold) ||
       s->t > s->hold + 20) return !on;
   return on;
+}
+
+#define FLIP_KICK 1.5      /* how much faster at first */
+
+int flips_step(flips_t *f, int hit, double calm, const double can[FLIP_N],
+               double dt, int (*rnd)(void)) {
+  int i, k = -1;
+  double sum = 0, r;
+  for (i = 0; i < FLIP_N; i++) if (!f->dir[i]) f->way[i] = f->dir[i] = 1;
+  if (f->wait > 0) f->wait -= dt;
+  if (hit && f->wait <= 0) {
+    for (i = 0; i < FLIP_N; i++) sum += can[i];
+    /* they take turns, if more than one shows */
+    if (f->last && sum > can[f->last - 1]) sum -= can[f->last - 1];
+    else f->last = 0;
+    r = (rnd() % 1000) / 1000.0 * sum;
+    for (i = 0; i < FLIP_N && sum > 0; i++) {
+      if (can[i] <= 0 || f->last == i + 1) continue;
+      k = i;                           /* the last of them, if rounding runs over */
+      if ((r -= can[i]) < 0) break;
+    }
+    if (k >= 0) {
+      f->dir[k] = -f->dir[k];
+      f->kick[k] = 1;
+      f->wait = 2 + 4 * calm;
+      f->last = k + 1;
+    }
+  }
+  for (i = 0; i < FLIP_N; i++) {
+    double to = f->dir[i] * (1 + FLIP_KICK * f->kick[i]);
+    f->way[i] += (to - f->way[i]) * (1 - exp(-dt / 0.2));
+    f->kick[i] *= exp(-dt / 0.7);
+    if (f->kick[i] < 0.01 && fabs(f->way[i] - f->dir[i]) < 0.02) {
+      f->kick[i] = 0;
+      f->way[i] = f->dir[i];
+    }
+  }
+  return k;
 }

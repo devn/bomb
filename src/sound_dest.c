@@ -37,6 +37,9 @@ int sound_splash_count = 0;    /* for -tune's status */
 /* the warp layer (drawn in sdl.c): zoom and warp 0..1, rot -1..1, echo
    0..1 (0 = off: the picture shows as the view drew it) */
 double warp_zoom = 0, warp_rot = 0, warp_amt = 0, warp_echo = 0;
+/* flips (motion.h): 1 = as usual, -1 = reversed */
+double sound_cycle_way = 1;    /* the palette's cycling */
+double sound_travel_way = 1;   /* the way the pattern and its trails travel */
 int sound_hit_frame = 0;       /* something landed this frame */
 static int input_present = 1;
 /* what landed this frame, so the cut rotation can give its hidden views
@@ -115,10 +118,11 @@ static void region(int *w, int *h) {
     *w = SMALL_XSIZE;
 }
 
-/* the old bands effects, unchanged: palette slide and rotor pen */
+/* the old bands effects: palette slide (either way round) and rotor pen */
 static void cycle_effect(int amount) {
-  int tmp[256 * 3], i, k = amount / 12;
-  if (k <= 0) return;
+  int tmp[256 * 3], i, k = (int) (amount * sound_cycle_way) / 12;
+  if (k == 0) return;
+  k = (k % 254 + 254) % 254;
   memcpy(tmp, current_cmap, sizeof(tmp));
   for (i = 1; i < 255; i++) {
     int j = 1 + (i - 1 + k) % 254;

@@ -328,6 +328,27 @@ static void test_warp_moves(void) {
   puts("PASS test_warp_moves");
 }
 
+/* big bass hits turn the sway, the colours or the way things travel round,
+   in listening patches only */
+static void test_bass_flips(void) {
+  int i, k, turned[FLIP_N] = { 0, 0, 0 };
+  start(1);
+  set_patch(&p_listen);
+  warp_style_set(WS_FLOW);
+  motion_set(1);
+  for (i = 0; i < 240; i++) {
+    run(0.5);
+    for (k = 0; k < FLIP_N; k++) turned[k] |= ws_flips.way[k] < -0.9;
+  }
+  assert(turned[FLIP_SWAY] && turned[FLIP_TRAVEL]);
+  ws_flips.dir[FLIP_COLOR] = ws_flips.dir[FLIP_TRAVEL] = -1;
+  set_patch(&p_bands);
+  run(1);
+  assert(sound_cycle_way == 1 && sound_travel_way == 1);
+  motion_set(0);
+  puts("PASS test_bass_flips");
+}
+
 /* auto mode turns motion on and off; with it off, only the key does */
 static void test_motion_in_auto(void) {
   int i, on = 0;
@@ -570,6 +591,7 @@ int main(void) {
   test_tap_without_input();
   test_tap_with_input_lost();
   test_warp_moves();
+  test_bass_flips();
   test_motion_in_auto();
   test_classic_is_plain();
   test_beats_counted_once();

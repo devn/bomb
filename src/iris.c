@@ -47,6 +47,7 @@ void bomb_new_palette(void);
 static double pulse = 0;                 /* zoom pulse from beats */
 static double ripple_clock = 0;          /* for the liquid style */
 extern double warp_zoom, warp_rot, warp_amt, warp_echo;   /* sound_dest.c */
+extern double sound_travel_way;                           /* and there */
 static unsigned seed = 12345;
 
 /* events gathered from the sound frame until the next step */
@@ -244,8 +245,8 @@ void step_rule_iris(int frame, rule_t *p, image8_t *fb) {
   if (q_beats) pulse += 0.012 + 0.012 * in_bass;
   pulse *= 0.85;
 
-  zoom = 1.0 + zoom_dir * (0.004 + 0.012 * in_int * in_int) + pulse;
-  twist = scene_twist * (0.002 + 0.008 * in_bri);
+  zoom = 1.0 + sound_travel_way * zoom_dir * (0.004 + 0.012 * in_int * in_int) + pulse;
+  twist = sound_travel_way * scene_twist * (0.002 + 0.008 * in_bri);
   decay = scene_trail + 0.01 * in_int;      /* loud music: longer trails */
   /* the warp styles (F3) act on iris's own feedback: flow falls faster,
      spiral turns more, smear and the rest lengthen the trails, liquid

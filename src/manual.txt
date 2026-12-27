@@ -568,6 +568,14 @@ trails move.  In auto mode it comes and
 goes at musical moments, and stays
 longer in calm music.
 
+In listen mode, a bass hit that stands
+out from the others turns one thing
+round: the tilt, the way the colors
+cycle, or the way the pattern and its
+trails travel.  It swings back quickly,
+then settles.  Flips are at least 2
+seconds apart, more in calm music.
+
 F4 cycles the sound shapes: off, line,
 circle, bars and ring.  The waveform
 or spectrum is drawn into the picture

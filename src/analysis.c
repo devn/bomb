@@ -281,6 +281,13 @@ static long band_n = 0;              /* hops averaged so far */
 static double att_v[3];
 static int hit_armed = 1;
 static long hops_since_hit = 1000;
+/* bass_accent: a hit well above the last one that stood out.  that one
+   fades from memory, so among kicks all alike one counts now and then */
+#define ACCENT_ABOVE 2.0             /* 3 dB */
+#define ACCENT_FADE 10.0             /* s: alike, one in about 7 s */
+static double accent_ref = 0;
+static int accent_on = 0;            /* hops left to follow its peak */
+static int hit_on = 0;               /* hops left in which a hit may grow */
 static int was_resting = 0;
 static int band_warm = 0;            /* hops left while the window fills */
 static void update_bands_rel(void) {
@@ -299,6 +306,7 @@ static void update_bands_rel(void) {
     band_warm = WIN / HOP;
     band_n = 0;
     hit_armed = 1;
+    accent_ref = 0; accent_on = hit_on = 0;
     for (b = 0; b < 3; b++) { band_hist[b] = 0; att_v[b] = 0.5; }
   }
   was_resting = resting();
@@ -328,12 +336,24 @@ static void update_bands_rel(void) {
         an.bass_hit = 1;
         hit_armed = 0;
         hops_since_hit = 0;
+        hit_on = (int) (0.12 * rate / HOP);
+      }
+      accent_ref *= 1 - coef(ACCENT_FADE);
+      if (hit_on > 0 && accent_on <= 0 && e > accent_ref) {
+        an.bass_accent = 1;
+        accent_on = (int) (0.25 * rate / HOP);
+        hit_on = 0;
+      }
+      if (hit_on > 0) hit_on--;
+      if (accent_on > 0) {
+        accent_on--;
+        if (ACCENT_ABOVE * e > accent_ref) accent_ref = ACCENT_ABOVE * e;
       }
     }
   }
   if (resting()) {
     for (b = 0; b < 3; b++) { *out[b] = 0; *att[b] = 0; att_v[b] = 0; }
-    an.bass_hit = 0;
+    an.bass_hit = an.bass_accent = 0;
   }
 }
 
@@ -392,6 +412,7 @@ static void percussive_reset(void) {
   was_resting = 0;
   band_warm = WIN / HOP;
   hit_armed = 1;
+  accent_ref = 0; accent_on = hit_on = 0;
   hops_since_hit = 1000;
   jump_reset();
   memset(hp_hist, 0, sizeof(hp_hist));
@@ -484,7 +505,7 @@ const analysis_t *analysis_get(void) { return &an; }
 void analysis_clear_events(void) {
   an.n_notes = 0;
   an.onset = an.beat = an.section = 0;
-  an.bass_hit = an.jump = 0;
+  an.bass_hit = an.bass_accent = an.jump = 0;
 }
 
 int analysis_has_aubio(void) {

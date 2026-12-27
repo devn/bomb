@@ -4024,7 +4024,18 @@ bomb_work()
          if (rule.rule == rule_rotorug) {
            if (sound_present) {
              s = get_beat(1);
+#if sdl_bomb
+             {   /* the frame count, or back again after a big bass hit */
+               static double clock = 0;
+               static int last = 0;
+               extern double sound_travel_way;
+               clock += (frame - last) * sound_travel_way;
+               last = frame;
+               rule.drift_time = clock + 1000 + 2*s;
+             }
+#else
              rule.drift_time = frame + 1000 + 2*s;
+#endif
              rule.drift_speed = s;
 		   } else 
 			 rule.drift_time += rule.drift_speed;

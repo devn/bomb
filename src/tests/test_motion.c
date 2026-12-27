@@ -224,6 +224,75 @@ static void test_auto_without_beats(void) {
   puts("PASS test_auto_without_beats");
 }
 
+/* a flip turns one thing round: it slows, comes back faster, then settles */
+static void test_flip_turns_round(void) {
+  flips_t f;
+  double can[FLIP_N] = { 0, 1, 0 }, low = 0, last = 1;
+  int i;
+  memset(&f, 0, sizeof f);
+  assert(flips_step(&f, 0, 0, can, 1 / 80.0, rnd) == -1);
+  assert(f.way[FLIP_SWAY] == 1 && f.way[FLIP_COLOR] == 1 && f.way[FLIP_TRAVEL] == 1);
+  for (i = 0; i < 800; i++) flips_step(&f, 0, 0, can, 1 / 80.0, rnd);
+  assert(flips_step(&f, 1, 0, can, 1 / 80.0, rnd) == FLIP_COLOR);
+  last = f.way[FLIP_COLOR];
+  for (i = 0; i < 800; i++) {
+    flips_step(&f, 0, 0, can, 1 / 80.0, rnd);
+    assert(fabs(f.way[FLIP_COLOR] - last) < 0.25);      /* glides */
+    last = f.way[FLIP_COLOR];
+    if (last < low) low = last;
+    if (i == 40) assert(last < -0.5);                   /* round in half a second */
+  }
+  assert(low < -1.3 && low > -2.6 && last == -1);
+  assert(f.way[FLIP_SWAY] == 1 && f.way[FLIP_TRAVEL] == 1);
+  puts("PASS test_flip_turns_round");
+}
+
+/* a hit a second: flips stay apart, more so in calm music, take turns, and
+   leave alone what isn't showing */
+static void test_flips_spaced(void) {
+  int calm, i, k, n[2] = { 0, 0 };
+  for (calm = 0; calm < 2; calm++) {
+    flips_t f;
+    double can[FLIP_N] = { 1, 1, 0 }, t = 0, was = -9;
+    int prev = -1;
+    memset(&f, 0, sizeof f);
+    for (i = 0; i < 80 * 120; i++, t += 1 / 80.0) {
+      k = flips_step(&f, i % 80 == 0, calm, can, 1 / 80.0, rnd);
+      if (k < 0) continue;
+      assert(k != FLIP_TRAVEL && k != prev);
+      assert(t - was > (calm ? 5.5 : 1.9));
+      prev = k; was = t; n[calm]++;
+    }
+  }
+  assert(n[0] > 30 && n[1] > 10 && n[1] < 0.6 * n[0]);
+  {
+    flips_t f;
+    double none[FLIP_N] = { 0, 0, 0 };
+    memset(&f, 0, sizeof f);
+    for (i = 0; i < 1000; i++) assert(flips_step(&f, 1, 0, none, 1 / 80.0, rnd) == -1);
+  }
+  puts("PASS test_flips_spaced");
+}
+
+/* the sway goes back the way it came; the breath goes on */
+static void test_sway_goes_back(void) {
+  double r0, z0;
+  int i;
+  start(120);
+  for (i = 0; i < 40; i++) motion_step(&m, &a, 0, 1 / 80.0);
+  r0 = m.rot; z0 = m.zoom;
+  for (i = 0; i < 20; i++) motion_step(&m, &a, 0, 1 / 80.0);
+  assert(m.rot > r0 && m.zoom > z0);
+  m.back = 2;                              /* all the way round */
+  for (i = 0; i < 20; i++) motion_step(&m, &a, 0, 1 / 80.0);
+  assert(fabs(m.rot - r0) < 1e-3 && m.zoom > z0);
+  for (i = 0; i < 8000; i++) {
+    motion_step(&m, &a, 0, 1 / 80.0);
+    assert(fabs(m.rot) < 1 && m.rot == m.rot);
+  }
+  puts("PASS test_sway_goes_back");
+}
+
 int main(void) {
   test_breath_follows_tempo();
   test_wavering_tempo();
@@ -234,6 +303,9 @@ int main(void) {
   test_still();
   test_view_breathes();
   test_view_rests();
+  test_flip_turns_round();
+  test_flips_spaced();
+  test_sway_goes_back();
   test_auto_comes_and_goes();
   test_auto_without_beats();
   return 0;

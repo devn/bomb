@@ -31,6 +31,7 @@ int band_level[3];
 /* sound patches: NULL is classic (Draves's loudness path) */
 static patch_t p_bands, p_listen, p_file;
 static void warp_styles(double dt);
+static void bass_flips(double cycling, double dt);
 static void move_picture(double dt);
 static char *patch_path = 0;         /* -patch FILE; our own copy */
 static char startup_msg[200] = "";   /* shown on the first frame */
@@ -707,6 +708,7 @@ void sdl_sound_frame(int frame) {
        0 is a calm default, +5 still reaches strong.  bands stays as it was */
     patch_eval(sound_patch, analysis_get(),
                sound_patch == &p_bands ? sound_sens : sound_sens - 2, dt, &out);
+    bass_flips(out.has[D_CYCLE] ? out.cont[D_CYCLE] : 0, dt);
     sound_dest_apply(&out, dt);
     warp_styles(dt);
     if (out.has[D_SPEED]) {
@@ -762,6 +764,9 @@ static double ws_since = 0, ws_avg_int = 0.5, ws_bass = 0.5, ws_mid = 0.5;
 static int ws_beats = 0;
 static motion_t ws_motion;               /* the slow zoom and sway */
 static motion_auto_t ws_motion_auto;
+static flips_t ws_flips;                 /* big bass hits turn things round */
+static double ws_cycling = 0;            /* how much the palette cycles, eased */
+extern double sound_cycle_way, sound_travel_way;
 static int motion_on = 0;                /* F12; auto mode turns it on and off */
 
 int motion_get(void) { return motion_on; }
@@ -796,6 +801,23 @@ static int ws_pick(const analysis_t *a) {
   r = (rand() % 10000) / 10000.0 * sum;
   for (i = 0; i < WS_N; i++) if ((r -= w[i]) < 0) return i;
   return WS_SMEAR;
+}
+
+/* a bass hit that stands out turns one of the things now moving round.
+   listening patches only: bands and classic keep going the usual way */
+static void bass_flips(double cycling, double dt) {
+  const analysis_t *a = analysis_get();
+  double can[FLIP_N];
+  int listening = sound_patch && sound_patch != &p_bands;
+  ws_cycling += (cycling - ws_cycling) * (1 - exp(-dt / 1.0));
+  can[FLIP_SWAY] = motion_on && ws_motion.depth > 0.5 ? 1 : 0;
+  can[FLIP_COLOR] = ws_cycling > 0.1 ? 1 : 0;    /* less doesn't move it */
+  can[FLIP_TRAVEL] = rule.rule == rule_rotorug || rule.rule == rule_iris ? 1.5 :
+                     warp_style == WS_FLOW || warp_style == WS_SPIRAL ? 0.7 : 0;
+  flips_step(&ws_flips, listening && a->bass_accent, 1 - a->stretch, can, dt, rand);
+  ws_motion.back = 1 - ws_flips.way[FLIP_SWAY];
+  sound_cycle_way = listening ? ws_flips.way[FLIP_COLOR] : 1;
+  sound_travel_way = listening ? ws_flips.way[FLIP_TRAVEL] : 1;
 }
 
 static void warp_styles(double dt) {
@@ -841,7 +863,7 @@ static void warp_styles(double dt) {
     break;
   case WS_FLOW:
     warp_echo += 0.6;
-    warp_zoom += 0.24 + 0.35 * sc * ws_bass;
+    warp_zoom += sound_travel_way * (0.24 + 0.35 * sc * ws_bass);
     break;
   case WS_LIQUID:
     warp_echo += 0.6;
@@ -850,7 +872,7 @@ static void warp_styles(double dt) {
   case WS_SPIRAL:
     warp_echo += 0.6;
     warp_zoom += 0.3;
-    warp_rot += 0.47 + 0.94 * sc * (a->brightness - 0.5);
+    warp_rot += sound_travel_way * (0.47 + 0.94 * sc * (a->brightness - 0.5));
     break;
   }
     warp_echo = e0 + (warp_echo - e0) * g;

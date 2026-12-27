@@ -18,6 +18,7 @@ typedef struct {
   struct { double pitch, vel; } notes[AN_MAX_NOTES];
   int onset, beat, section;
   int bass_hit;              /* bass at least 1.8 x its usual, on the rise */
+  int bass_accent;           /* a bass hit that stands out from the recent ones */
   int jump;                  /* the last 1 s is 6 dB over the 6 s before */
 } analysis_t;
 

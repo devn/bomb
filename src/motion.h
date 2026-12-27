@@ -5,9 +5,11 @@
 #include "analysis.h"
 
 typedef struct {
-  double phase;      /* of the breath, 0..2 (the sway takes two breaths) */
+  double phase;      /* of the breath, 0..2 */
   double rate;       /* breaths a second, eased; 0 = not started */
   int beats;         /* in a breath */
+  double sway;       /* of the sway, 0..2 */
+  double back;       /* in: 0 = the sway goes forward .. 2 = backward (a flip) */
   double wide;       /* the sway's width, eased */
   double zoom, rot;  /* out: to add to warp_zoom and warp_rot */
   double depth, reach;         /* the picture's motion, eased in and out */
@@ -29,5 +31,22 @@ void motion_view(motion_t *m, const analysis_t *a, double how_far, double dt);
 typedef struct { double t, hold; int on; } motion_auto_t;
 int motion_auto(motion_auto_t *s, int on, double calm, int strong, int phrase,
                 double dt, int (*rnd)(void));
+
+/* flips: a big bass hit turns one thing round: the sway, the palette's
+   cycling, or the way the pattern and its trails travel.  way: 1 = as
+   usual, -1 = reversed; it glides from one to the other, a little too far
+   at first, so the hit is answered */
+enum { FLIP_SWAY, FLIP_COLOR, FLIP_TRAVEL, FLIP_N };
+typedef struct {
+  double way[FLIP_N];        /* out */
+  int dir[FLIP_N];           /* 1 or -1; 0 = not started */
+  double kick[FLIP_N];
+  double wait;               /* s until the next may come */
+  int last;                  /* 1 + the last one flipped */
+} flips_t;
+/* one frame.  can: how much each shows now, 0 = not at all; calm 0..1
+   keeps them further apart.  returns the one flipped, or -1 */
+int flips_step(flips_t *f, int hit, double calm, const double can[FLIP_N],
+               double dt, int (*rnd)(void));
 
 #endif
