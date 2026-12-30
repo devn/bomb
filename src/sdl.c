@@ -26,6 +26,7 @@
 #include "bomb.h"
 #include "iris.h"
 #include "liquid.h"
+#include "status.h"
 #include "tune.h"
 #include "sdl_bomb.h"
 
@@ -444,6 +445,62 @@ static void dim_rows(int y0, int y1) {
               : 0xff000000 | ((pixels[i] >> 2) & 0x3f3f3f);
 }
 
+/* ^F: what bomb shows and hears, one labelled row each on one dark panel */
+static void draw_status(void) {
+  extern const char *warp_style_name(void);
+  extern const char *scope_name(void);
+  extern int motion_get(void);
+  extern int sdl_note_glow, look_bred, symbiote_on;
+  extern double symbiote_ms;
+  int breed_likes(void); void breed_load(void);
+  void bomb_cut_label(char *buf, int n, int vote);
+  const analysis_t *a = analysis_get();
+  status_row_t rows[STATUS_ROWS];
+  status_t s;
+  char cut[80] = "";
+  int i, n;
+  s.fps = fps;
+  s.warp = warp_style_name();
+  s.shape = scope_name();
+  s.motion = motion_get();
+  s.camera = camera_active;
+  s.word = word_active;
+  /* the tempo listen mode uses: tapped, else BTrack's, else aubio's,
+     else bomb's own kick timing */
+  s.tapped = tempo_from_taps;
+  s.bpm = tempo_from_taps ? tempo_bpm
+        : analysis_btrack_bpm() > 0 ? analysis_btrack_bpm()
+        : analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
+  s.patch = sound_patch_name();
+  s.sens = sound_sens;
+  s.bass = band_level[BAND_BASS];
+  s.mid = band_level[BAND_MID];
+  s.high = band_level[BAND_HIGH];
+  s.note = sdl_note_glow > 0;
+  s.energy = a->intensity;
+  s.busy = a->density;
+  s.bright = a->brightness;
+  s.pitch = a->pitch;
+  s.level = sound_level;
+  s.peak = max_power;
+  s.ambient = min_power;
+  s.gain = sound_gain;
+  s.autogain = sound_autogain_on;
+  s.auto_db = sound_autogain_db();
+  breed_load();
+  s.likes = breed_likes();
+  s.bred = look_bred ? breed_kind_label(look_bred) : "";
+  s.under_ms = symbiote_on && look_bred == BK_SYMBIOTE ? symbiote_ms : 0;
+  bomb_cut_label(cut, sizeof(cut), 0);
+  s.cut = cut;
+  n = status_rows(&s, rows);
+  dim_rows(0, n * CELL_H + 2);
+  for (i = 0; i < n; i++) {
+    draw_text(2, 2 + i * CELL_H, rows[i].label, 0xff70a0a0);
+    draw_text(2 + 7 * CELL_W, 2 + i * CELL_H, rows[i].text, 0xffe8ffe8);
+  }
+}
+
 static void draw_overlays(void) {
   char buf[100];
   if (help_visible) {
@@ -459,77 +516,7 @@ static void draw_overlays(void) {
                ? 100 * help_top / (help_nlines - HELP_ROWS) : 100);
     draw_text(2, 200 - CELL_H + 1, buf, 0xffffd060);
   }
-  /* ^F: audio level, peak, bias (ambient level), frame rate, gain;
-     then the frequency bands and tempo */
-  if (display_fps) {
-    int y = help_visible ? 200 - 4 * CELL_H : 1;
-    char tempo[24] = "";
-    {
-      /* the tempo listen mode uses: tapped, else BTrack's, else aubio's,
-         else bomb's own kick timing */
-      double bpm = tempo_from_taps ? tempo_bpm
-                 : analysis_btrack_bpm() > 0 ? analysis_btrack_bpm()
-                 : analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
-      if (bpm > 0)
-        snprintf(tempo, sizeof(tempo), "%3.0f bpm%s", bpm,
-                 tempo_from_taps ? " tap" : "");
-    }
-    if (sound_autogain_on)
-      snprintf(buf, sizeof(buf), "%03d %03d %03d %5.1f fps  gain %+d auto %+.0f",
-               sound_level, max_power, min_power, fps, sound_gain,
-               sound_autogain_db());
-    else
-      snprintf(buf, sizeof(buf), "%03d %03d %03d %5.1f fps  gain %+d",
-               sound_level, max_power, min_power, fps, sound_gain);
-    if (!help_visible) dim_rows(0, 2 * CELL_H);
-    draw_text(2, y, buf, 0xff80ff80);
-    snprintf(buf, sizeof(buf), "B%02d M%02d H%02d  %s  %s%s",
-             band_level[BAND_BASS], band_level[BAND_MID],
-             band_level[BAND_HIGH], tempo,
-             sound_patch_name(),
-             camera_active ? "  cam" : word_active ? "  word" : "");
-    draw_text(2, y + CELL_H, buf, 0xff80ff80);
-    {
-      const analysis_t *a = analysis_get();
-      extern int sdl_note_glow;
-      if (!help_visible) dim_rows(2 * CELL_H, 3 * CELL_H);
-      extern const char *warp_style_name(void);
-      extern const char *scope_name(void);
-      extern int motion_get(void);
-      snprintf(buf, sizeof(buf), "int %d den %d bri %d pit %d %s sens %+d %s %s%s",
-               (int) (9.99 * a->intensity), (int) (9.99 * a->density),
-               (int) (9.99 * a->brightness), (int) (9.99 * a->pitch),
-               sdl_note_glow ? "*" : " ", sound_sens, warp_style_name(),
-               scope_name(), motion_get() ? " move" : "");
-      draw_text(2, y + 2 * CELL_H, buf, 0xff80ff80);
-      {
-        extern int look_bred;
-        int breed_likes(void); void breed_load(void);
-        breed_load();
-        snprintf(buf, sizeof(buf), "likes %d%s%s%s", breed_likes(),
-                 look_bred ? "  bred" : "",
-                 look_bred > BK_SAME ? " " : "",
-                 look_bred > BK_SAME ? breed_kind_label(look_bred) : "");
-        {
-          extern int symbiote_on;
-          extern double symbiote_ms;
-          if (symbiote_on && look_bred == BK_SYMBIOTE) {
-            int k = (int) strlen(buf);
-            snprintf(buf + k, sizeof(buf) - k, " %.1fms", symbiote_ms);
-          }
-        }
-        draw_text(2, y + 3 * CELL_H, buf, 0xff80ff80);
-      }
-      {
-        void bomb_cut_label(char *buf, int n, int vote);
-        bomb_cut_label(buf, sizeof(buf), 0);   /* the cut rotation */
-        if (buf[0]) {
-          if (!help_visible) dim_rows(4 * CELL_H, 5 * CELL_H);
-          draw_text(2, y + 4 * CELL_H, buf, 0xff80ff80);
-        }
-      }
-    }
-  }
+  if (display_fps && !help_visible) draw_status();      /* ^F */
   if (tune_active && !help_visible && !word_entry) {
     char l1[80], l2[80];
     tune_status(l1, l2, sizeof(l1), fps);

@@ -177,7 +177,8 @@ uuuu).
   S   toggle smooth/plain cmap
   J   double board horiz
   H   double board vert
-  ^F  show frame rate and levels
+  ^F  show frame rate, levels, likes
+      and what is switched on
       (leaves automode on)
 
 
