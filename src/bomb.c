@@ -310,6 +310,16 @@ int bomb_black(void) {
 }
 
 static cmap_t *hidden_cmap = 0;
+
+/* the garden's hits: palette places 1 to 29 go white, by strength, unless
+   the garden runs hidden or the performer faded to black */
+void pulse_cmap_white();
+void bomb_white_pulse(double strength) {
+   if (hidden_cmap || bomb_black()) return;
+   if (strength > 0.95) pulse_cmap_white();
+   else pulse_cmap_soft(strength);
+}
+
 void bomb_new_palette(void) {
    if (hidden_cmap) {
       distrib(distrib_new, 0, hidden_cmap, 0);

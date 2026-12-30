@@ -6,6 +6,8 @@
 double sound_travel_way = 1;
 static int palettes = 0;
 void bomb_new_palette(void) { palettes++; }
+static double white = 0;                /* the last white pulse asked for */
+void bomb_white_pulse(double s) { white = s; }
 static unsigned char pic[GW * GH];
 static int pic_on = 0, pic_camera = 0, pic_serial = 0;
 const unsigned char *glyph_live(int *w, int *h, int *camera, int *serial) {
@@ -26,6 +28,7 @@ static void start(int seed) {
   frame8.p = mem; frame8.width = frame8.stride = GW; frame8.height = GH;
   pic_on = pic_camera = 0;
   nh = 0; shape = SH_NONE; view_left = fill = 0; palettes = 0;
+  pop = 0;
   surge = twist = vtwist = flow = since_section = 0;
   memset(ring, 0, sizeof(ring));
 }
@@ -149,6 +152,35 @@ static void test_beat_lands(void) {
   play(4, 0);
   assert(surge < 0.01 && fabs(twist) < 0.01);
   puts("PASS beat_lands");
+}
+
+/* how much of the picture is in the part of the palette that pulses white */
+static double blaze(void) {
+  int i, n = 0;
+  draw_garden(&frame8);
+  for (i = 0; i < GW * GH; i++) n += mem[i] >= 10 && mem[i] < 20;
+  return (double) n / (GW * GH);
+}
+/* a standout hit turns a good part of the petals white at once, a beat their
+   tips, and both are soon gone */
+static void test_hits_blaze(void) {
+  double quiet, beat, accent;
+  start(2); play(5, 0);
+  white = 0;
+  one_step(0, 0); quiet = blaze();
+  assert(white == 0 && quiet < 0.1);
+  one_step(1, 0); beat = blaze();
+  assert(white > 0.3 && beat > quiet + 0.04);
+  play(1.5, 0);
+  one_step(0, 1); accent = blaze();
+  assert(white > 0.95 && accent > 0.35 && accent > 1.8 * beat);
+  play(0.4, 0);
+  assert(blaze() < 0.6 * accent);
+  play(1.5, 0);
+  white = 0;
+  one_step(0, 0);
+  assert(white == 0 && blaze() < 0.1);
+  puts("PASS hits_blaze");
 }
 
 static double travel(double loud) {
@@ -292,6 +324,7 @@ int main(void) {
   test_rows_slide_smoothly();
   test_split_and_join_unseen();
   test_beat_lands();
+  test_hits_blaze();
   test_loudness_drives();
   test_rings_run_out();
   test_word_is_filled();

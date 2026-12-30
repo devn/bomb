@@ -53,6 +53,7 @@ static double flow = 0;         /* rows slid outward, 0 .. ROWS */
 static double tint = 0;         /* colors travelled, 0 .. 512 */
 static double wander = 0, next_change = 0, since_section = 0;
 static double surge = 0;        /* a beat pushes the rows out, and lets go */
+static double pop = 0;          /* a hit turns petals white from their tips in */
 static double twist = 0, vtwist = 0;    /* the rows wound round, on a spring */
 static double lift[3] = { 0.5, 0.5, 0.5 };     /* bass, mid, treble, quick */
 #define ROWS 1024
@@ -65,6 +66,8 @@ static double in_int = 0, in_bass = 0.5, in_mid = 0.5, in_high = 0.5;
 static int q_notes = 0, q_beats = 0, q_section = 0, q_accent = 0, unstepped = 0;
 extern double sound_travel_way;                       /* sound_dest.c */
 void bomb_new_palette(void);
+void bomb_white_pulse(double strength);               /* palette places 1 .. 29 */
+#define WHITE 15                /* the middle of them */
 
 void garden_listen(const analysis_t *a, int beats) {
   in_int = a->intensity;
@@ -301,20 +304,33 @@ static void grow(double dt) {
   /* a beat: the rows step outward a little, and ease back.  a bass hit that
      stands out: further, and the whole field winds round and swings back */
   surge *= exp(-dt / 0.22);
+  pop *= exp(-dt / 0.2);
+  if (pop < 0.02) pop = 0;
   if (q_accent) {
     if (surge < 0.55) surge = 0.55;
     swing = -swing;
     vtwist += 0.55 * swing;
     send_ring(1);
+    pop = 1;
   } else if (q_beats) {
     if (surge < 0.1 + 0.14 * in_int) surge = 0.1 + 0.14 * in_int;
     send_ring(0.35 + 0.3 * in_int);
+    if (pop < 0.2 + 0.35 * in_int) pop = 0.2 + 0.35 * in_int;
   } else if (q_notes) send_ring(0.2);
   vtwist += (-14 * twist - 2.6 * vtwist) * dt;
   twist += vtwist * dt;
   for (k = 0; k < RINGS; k++) if (ring[k].lit > 0) {
     ring[k].at += 11 * dt;
     if (ring[k].at > 5) ring[k].lit = 0;
+  }
+  /* white is kept up while petals or a ring are in it */
+  {
+    double w = 1.8 * pop;
+    for (k = 0; k < RINGS; k++) if (ring[k].lit > 0.3) {
+      double r = ring[k].lit * (5 - ring[k].at) / 8;
+      if (r > w) w = r;
+    }
+    if (w > 0.05) bomb_white_pulse(w > 1 ? 1 : w);
   }
 
   since_section += dt;
@@ -341,7 +357,7 @@ static void draw_garden(image8_t *fb) {
   static float wx[GH], wy[GW];
   float bend = (float) wander, slide = (float) (flow + surge), wind = (float) twist;
   float len = (float) (1.2 + 0.35 * lift[0]), rim = (float) (0.15 + 0.5 * lift[2]);
-  float deep = (float) (95 + 80 * lift[1]), color = (float) tint, full = (float) fill;
+  float deep = (float) (95 + 80 * lift[1]), blaze = (float) (0.85 * pop), color = (float) tint, full = (float) fill;
   float hx[MAXF], hy[MAXF], hm[MAXF], ra[RINGS], rl[RINGS];
   int x, y, i, k, nr = 0, whole = (int) floor(slide);
   if (!sines[1]) for (i = 0; i < 1024; i++) sines[i] = (float) sin(i * M_PI / 512);
@@ -397,9 +413,13 @@ static void draw_garden(image8_t *fb) {
       c = (float) wave(c + 32768);
       if (shade < 0.3f) c *= 0.35f + 2.1666f * (shade > 0 ? shade : 0);
       if (below < 0.09f) c += (255 - c) * rim;
+      if (below < blaze) c = WHITE;
       for (k = 0; k < nr; k++) {
         t = v - 64 + slide - ra[k] * many;
-        if (t > -1 && t < 1) c += (255 - c) * rl[k] * (1 - t * t);
+        if (t > -1 && t < 1) {
+          if (rl[k] * (1 - t * t) > 0.32f) c = WHITE;
+          else c += (255 - c) * rl[k] * (1 - t * t);
+        }
       }
       if (fine > 0.9f) {                 /* by a heart they are too small to see */
         t = (fine - 0.9f) * 0.9f;
