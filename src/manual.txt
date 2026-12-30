@@ -613,10 +613,11 @@ the brain rug and Iris.  Loud music
 moves it faster, a beat pushes it, a
 bass hit that stands out turns it back,
 and a new section brings another.
-Auto mode shows one by itself every
-minute or two, for 20 to 40 seconds;
--noautopictures stops that.
-One you start yourself is left alone.
+Auto mode shows one by itself every 3
+to 6 minutes, for 15 to 30 seconds;
+-noautopictures stops that.  One you
+start yourself stays until you end it,
+or for a minute while auto mode plays.
 
 Listen mode has two kinds of color, and
 ^V switches between them.  Soft is hazy:

@@ -104,14 +104,19 @@ static void test_auto(void) {
     on += now;
     was = now;
   }
-  assert(starts > 28 && starts < 46 && !off_moment);       /* in an hour */
-  assert(on > 30 * 3600 / 5 && on < 30 * 3600 * 2 / 5);
+  assert(starts > 8 && starts < 18 && !off_moment);        /* in an hour */
+  assert(on < 30 * 3600 / 10);                 /* the plain views have the rest */
   memset(&s, 0, sizeof s);
   for (i = 0; i < 30 * 600; i++) assert(!mover_auto(&s, 0, 1, 1 / 30.0, rand));
   assert(mover_auto(&s, 1, 1, 1 / 30.0, rand));            /* it was due */
   memset(&s, 0, sizeof s);
-  for (i = 0; i < 30 * 110 && !s.on; i++) mover_auto(&s, 1, 0, 1 / 30.0, rand);
+  for (i = 0; i < 30 * 370 && !s.on; i++) mover_auto(&s, 1, 0, 1 / 30.0, rand);
   assert(s.on);                                            /* no beats at all */
+  /* one started by hand has a minute, then a full wait follows */
+  mover_by_hand(&s);
+  for (i = 0; mover_auto(&s, 0, 1, 1 / 30.0, rand); i++) assert(i < 30 * 61);
+  assert(i > 30 * 59);
+  for (i = 0; i < 30 * 170; i++) assert(!mover_auto(&s, 1, 1, 1 / 30.0, rand));
   puts("PASS auto");
 }
 

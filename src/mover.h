@@ -19,9 +19,11 @@ void mover_listen(const analysis_t *a, int beats);
 /* the picture, MOVER_W x MOVER_H_, dt seconds after the last */
 void mover_frame(double dt, unsigned char *g);
 
-/* auto mode: one comes after 45-100 s, at a musical moment, for 20-40 s.
+/* auto mode: one comes after 3-6 minutes, at a musical moment, for 15-30 s:
+   a guest, so that the plain views keep the stage.
    can: it may start now.  returns whether one is on */
-typedef struct { double wait, left; int on; } mover_auto_t;
+typedef struct { double wait, left; int on, hand; } mover_auto_t;
+void mover_by_hand(mover_auto_t *s);    /* the performer's: it gets a minute */
 int mover_auto(mover_auto_t *s, int can, int moment, double dt,
                int (*rnd)(void));
 

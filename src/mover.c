@@ -237,15 +237,21 @@ int mover_auto(mover_auto_t *s, int can, int moment, double dt,
                int (*rnd)(void)) {
   if (s->on) {
     if ((s->left -= dt) > 0) return 1;
-    s->on = 0;
+    s->on = s->hand = 0;
     s->wait = 0;
   }
-  if (s->wait == 0) s->wait = between(45, 100, rnd);
+  if (s->wait == 0) s->wait = between(180, 360, rnd);
   s->wait -= dt;
   if (s->wait > 0) return 0;
   if (!can) { s->wait = 1e-6; return 0; }        /* due, as soon as it may */
   if (!moment && s->wait > -5) return 0;         /* 5 s for one to come */
   s->on = 1;
-  s->left = between(20, 40, rnd);
+  s->left = between(15, 30, rnd);
   return 1;
 }
+void mover_by_hand(mover_auto_t *s) {
+  s->on = s->hand = 1;
+  s->left = 60;
+  s->wait = 0;
+}
+

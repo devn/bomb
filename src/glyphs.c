@@ -443,12 +443,13 @@ static int moving_lost(void) {
 
 /* ^P: the first, the next ..., and after the last, off */
 void glyph_next_moving(void) {
-  auto_cam_on = auto_word_on = moving_auto.on = 0;   /* the performer's now */
-  moving_auto.wait = 0;                 /* the next one is a full wait away */
+  auto_cam_on = auto_word_on = 0;       /* the performer's now */
+  mover_by_hand(&moving_auto);
   if (moving_active && mover_kind() == MOVER_N - 1) {
     moving_stop();
     sdl_message("moving picture off");
     return;
+    moving_auto.on = moving_auto.hand = 0;
   }
   if (!moving_active) {
     if (camera_active) { camera_close(); camera_active = 0; }
@@ -583,8 +584,9 @@ static void glyph_auto(Uint32 now) {
     word_due = now + between(30000, 90000);
   }
   if (moving_auto.on && !moving_active)      /* a word or camera replaced it */
-    moving_auto.on = moving_auto.wait = 0;
-  if (glyph_auto_moving) {
+    moving_auto.on = moving_auto.hand = moving_auto.wait = 0;
+  /* one started by hand stays while auto mode is off, then has its minute */
+  if (glyph_auto_moving && (auto_mode || !moving_auto.hand)) {
     int was = moving_auto.on;
     int on = mover_auto(&moving_auto,
                         auto_mode && !camera_active && !word_active &&
