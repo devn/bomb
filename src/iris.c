@@ -23,6 +23,7 @@
 #include "bomb.h"
 #include "analysis.h"
 #include "iris.h"
+#include "liquid.h"
 
 int iris_w = IRIS_DEFAULT_W, iris_h = IRIS_DEFAULT_H;
 
@@ -34,6 +35,7 @@ static float *pol = 0, *pnx = 0;         /* the wedge, NR x NU */
 static float *tab_r = 0, *tab_u = 0;     /* per window pixel: wedge coords */
 static float *tab_t = 0;                 /* per window pixel: its angle */
 static float src_r[NR], src_u[NU];       /* per step: where each cell pulls from */
+static float side[NU];                   /* 1 at one edge of the wedge .. -1 */
 static double rfar, dr;                  /* corner radius, radius per cell */
 static int fold_n = 0;                   /* folds in the table */
 static double zoom_dir = 1;              /* 1 falls in, -1 flows back out */
@@ -45,7 +47,6 @@ static double in_pitch = 0.5;
 static int drum_wait = 0;                /* steps until the next drum spark */
 void bomb_new_palette(void);
 static double pulse = 0;                 /* zoom pulse from beats */
-static double ripple_clock = 0;          /* for the liquid style */
 extern double warp_zoom, warp_rot, warp_amt, warp_echo;   /* sound_dest.c */
 extern double sound_travel_way;                           /* and there */
 static unsigned seed = 12345;
@@ -78,6 +79,7 @@ static int ensure(void) {
     cur = 0; pol = pnx = tab_r = tab_u = tab_t = 0;
     return 0;
   }
+  { int iu; for (iu = 0; iu < NU; iu++) side[iu] = (float) cos(M_PI * iu / (NU - 1)); }
   rfar = sqrt((double) iris_w * iris_w + (double) iris_h * iris_h) / 2.0;
   dr = rfar / (NR - 1);
   {
@@ -255,7 +257,6 @@ void step_rule_iris(int frame, rule_t *p, image8_t *fb) {
   twist += 0.01 * warp_rot;
   decay += 0.012 * warp_echo;
   if (decay > 0.995) decay = 0.995;
-  ripple_clock += 0.05;
 
   /* where each cell pulls from: radius / zoom, angle - twist folded back
      into the wedge (zoom and twist are uniform, so these separate) */
@@ -272,11 +273,23 @@ void step_rule_iris(int frame, rule_t *p, image8_t *fb) {
     float fr = src_r[ir] - r0;
     const float *a0 = pol + r0 * NU, *a1 = a0 + NU;
     float *o = pnx + ir * NU;
-    /* liquid: each ring of cells slides sideways a little, in a wave */
-    float off = warp_amt > 0.01
-      ? (float) (6.0 * warp_amt * sin(ir * 0.06 + ripple_clock)) : 0;
+    /* liquid: each ring of cells slides sideways a little, in a wave; or
+       in and out, for its rings; or, for its pools, the two sides of the
+       wedge slide opposite ways */
+    float off = 0, pools = 0;
+    if (warp_amt > 0.01) {
+      const double *w = liquid_now.is.w, c = liquid_now.clock * 1.5;
+      double p = ir * 0.06 / (liquid_now.size > 0 ? liquid_now.size : 1);
+      double in = 4.0 * warp_amt * w[LIQ_RINGS] * sin(p - c) * ir / (ir + 30.0);
+      double s = src_r[ir] + in;
+      s = s < 0 ? 0 : s > NR - 1.001 ? NR - 1.001 : s;
+      off = (float) (6.0 * warp_amt * w[LIQ_WAVES] * sin(p + c));
+      pools = (float) (9.0 * warp_amt * w[LIQ_POOLS] * liquid_now.way * sin(p * 0.6 + c * 0.3));
+      r0 = (int) s; fr = (float) (s - r0);
+      a0 = pol + r0 * NU; a1 = a0 + NU;
+    }
     for (iu = 0; iu < NU; iu++) {
-      float su = src_u[iu] + off;
+      float su = src_u[iu] + off + pools * side[iu];
       int u0;
       float fu;
       if (su < 0) su = -su;                       /* mirrored at the edges */

@@ -554,7 +554,13 @@ patterns leave trails.  In auto mode
 bomb picks one at musical moments (a
 new section, a drop, the end of a
 phrase) to suit what is playing; in
-silence the warp fades away.
+silence the warp fades away.  Liquid
+looks different each time it comes on:
+crossed waves, rings that spread from a
+point, or slow whirlpools, broad or
+fine.  It keeps drifting, turns into
+another after half a minute or so, and
+moves at the pace of the song.
 
 F12 turns motion on and off, with any
 warp style.  The whole picture slowly

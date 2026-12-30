@@ -349,6 +349,33 @@ static void test_bass_flips(void) {
   puts("PASS test_bass_flips");
 }
 
+/* each time liquid comes on it has a new look; the older patches, which may
+   ripple the warp themselves, don't pick any */
+static void test_liquid_looks(void) {
+  int first;
+  start(1);
+  memset(&liquid_now, 0, sizeof(liquid_now));
+  set_patch(&p_bands);
+  warp_style_set(WS_LIQUID);
+  run(1);
+  assert(liquid_now.shape == 0 && liquid_now.clock > 0.5);
+  set_patch(&p_listen);
+  warp_style_set(WS_SMEAR);
+  run(1);
+  assert(liquid_now.shape == 0);
+  warp_style_set(WS_LIQUID);
+  run(1);
+  first = liquid_now.shape;
+  assert(first);
+  warp_style_set(WS_SMEAR);
+  run(1);
+  assert(liquid_now.shape == first);
+  warp_style_set(WS_LIQUID);
+  run(1);
+  assert(liquid_now.shape && liquid_now.shape != first);
+  puts("PASS test_liquid_looks");
+}
+
 /* auto mode turns motion on and off; with it off, only the key does */
 static void test_motion_in_auto(void) {
   int i, on = 0;
@@ -592,6 +619,7 @@ int main(void) {
   test_tap_with_input_lost();
   test_warp_moves();
   test_bass_flips();
+  test_liquid_looks();
   test_motion_in_auto();
   test_classic_is_plain();
   test_beats_counted_once();

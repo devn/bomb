@@ -18,6 +18,7 @@
 #include "sdl_bomb.h"
 #include "analysis.h"
 #include "motion.h"
+#include "liquid.h"
 #include "iris.h"
 #include "tune.h"
 #include "patch.h"
@@ -813,7 +814,9 @@ static void bass_flips(double cycling, double dt) {
   can[FLIP_SWAY] = motion_on && ws_motion.depth > 0.5 ? 1 : 0;
   can[FLIP_COLOR] = ws_cycling > 0.1 ? 1 : 0;    /* less doesn't move it */
   can[FLIP_TRAVEL] = rule.rule == rule_rotorug || rule.rule == rule_iris ? 1.5 :
-                     warp_style == WS_FLOW || warp_style == WS_SPIRAL ? 0.7 : 0;
+                     warp_style == WS_FLOW || warp_style == WS_SPIRAL ? 0.7 :
+                     /* turned round, crossed waves look much the same */
+                     warp_style == WS_LIQUID ? 0.7 * (1 - liquid_now.is.w[LIQ_WAVES]) : 0;
   flips_step(&ws_flips, listening && a->bass_accent, 1 - a->stretch, can, dt, rand);
   ws_motion.back = 1 - ws_flips.way[FLIP_SWAY];
   sound_cycle_way = listening ? ws_flips.way[FLIP_COLOR] : 1;
@@ -824,7 +827,11 @@ static void warp_styles(double dt) {
   const analysis_t *a = analysis_get();
   double k = 1 - exp(-dt / 0.15), sc = pow(1.3, sound_sens - 2), drop;
   int chance;
-  if (!sound_patch || sound_patch == &p_bands) return;
+  static int was = -1;                 /* the style, a frame ago */
+  if (!sound_patch || sound_patch == &p_bands) {
+    liquid_step(&liquid_now, 0, a->tempo, 0, 1, dt, rand);  /* a patch may ripple */
+    return;
+  }
   ws_since += dt;
   ws_bass += (a->bass_rel - ws_bass) * k;
   ws_mid += (a->mid_rel - ws_mid) * k;
@@ -856,6 +863,12 @@ static void warp_styles(double dt) {
     motion_step(&ws_motion, a, 1 - ws_motion.depth, dt);
     warp_zoom += ws_motion.zoom;
     warp_rot += ws_motion.rot;
+    /* liquid looks different each time it comes on */
+    if (warp_style == WS_LIQUID && was != WS_LIQUID)
+      liquid_new(&liquid_now, 0, 1 - a->stretch, rand);
+    was = warp_style;
+    liquid_step(&liquid_now, warp_style == WS_LIQUID, a->tempo, 1 - a->stretch,
+                sound_travel_way, dt, rand);
   switch (warp_style) {
   case WS_NONE: break;
   case WS_SMEAR:

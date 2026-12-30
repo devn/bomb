@@ -25,6 +25,7 @@
 #include "analysis.h"
 #include "bomb.h"
 #include "iris.h"
+#include "liquid.h"
 #include "tune.h"
 #include "sdl_bomb.h"
 
@@ -53,7 +54,6 @@ extern double warp_zoom, warp_rot, warp_amt, warp_echo;
 static Uint32 warp_prev[320 * 200];
 static int warp_live = 0;
 static Uint32 warp_tick = 0;
-static double warp_clock = 0;
 
 /* this frame's warp: advances the clock; 0 if the warp is off */
 static int warp_step(double k, double *ca, double *sa, double *amp, double *m) {
@@ -63,11 +63,10 @@ static int warp_step(double k, double *ca, double *sa, double *amp, double *m) {
   warp_tick = now;
   if (dt > 0.05) dt = 0.05;
   if (warp_echo < 0.01 || rule.rule == rule_iris) return 0;
-  warp_clock += dt;
   zf = exp((0.05 + 3.0 * warp_zoom) * dt);   /* up to ~3x a second */
   ang = 1.5 * warp_rot * dt;                 /* up to 1.5 radians a second */
   *ca = cos(ang) / zf; *sa = sin(ang) / zf;
-  *amp = 12.0 * warp_amt * k;                /* wobble, in pixels */
+  *amp = 12.0 * warp_amt * k;                /* liquid's pull, in pixels */
   *m = warp_echo > 0.92 ? 0.92 : warp_echo;  /* share of the old picture */
   return 1;
 }
@@ -90,21 +89,34 @@ static void warp_pass(Uint32 *px, int w, int h) {
   {
     int mi = (int) (m * 256), fade = 252;    /* trails fade, ~1.5% a frame */
     float xmax = w - 1.01f, ymax = h - 1.01f;
-    static float *wob = 0;               /* the column wobble, per frame */
-    static int wob_w = 0;
-    if (wob_w != w) { free(wob); wob = malloc(sizeof(float) * w); wob_w = wob ? w : 0; }
-    if (!wob) return;
-    for (x = 0; x < w; x++) wob[x] = (float) (amp * cos(x / k * 0.035 + warp_clock * 1.3));
+    /* liquid's pull, worked out every 8 pixels and drawn straight between */
+    static float pull[200 / 8 + 2][320 / 8 + 2][2];
+    int wet = amp > 0.001, i, j;
+    for (j = 0; wet && j < 200 / 8 + 2; j++)
+      for (i = 0; i < 320 / 8 + 2; i++) {
+        double dx, dy;
+        liquid_at(&liquid_now, (i * 8 - hx) / k, (j * 8 - hy) / k, &dx, &dy);
+        pull[j][i][0] = (float) (amp * dx);
+        pull[j][i][1] = (float) (amp * dy);
+      }
     for (y = 0; y < h; y++) {
       double cy = y - hy;
-      double wy = amp * sin(y / k * 0.045 + warp_clock * 1.7);
+      float down = (y & 7) / 8.0f;
       /* along a row the source moves in fixed steps: add, don't multiply */
-      float sxr = (float) (hx - ca * hx - sa * cy + wy), dsx = (float) ca;
+      float sxr = (float) (hx - ca * hx - sa * cy), dsx = (float) ca;
       float syr = (float) (hy - sa * hx + ca * cy), dsy = (float) sa;
       for (x = 0; x < w; x++, sxr += dsx, syr += dsy) {
-        float sx = sxr, sy = syr + wob[x];
+        float sx = sxr, sy = syr;
         Uint32 n = px[y * w + x], o = 0;
         int ix, iy, fx, fy, c;
+        if (wet) {
+          const float *p = pull[y >> 3][x >> 3], *q = pull[(y >> 3) + 1][x >> 3];
+          float on = (x & 7) / 8.0f;
+          float l0 = p[0] + (q[0] - p[0]) * down, l1 = p[1] + (q[1] - p[1]) * down;
+          float r0 = p[2] + (q[2] - p[2]) * down, r1 = p[3] + (q[3] - p[3]) * down;
+          sx += l0 + (r0 - l0) * on;
+          sy += l1 + (r1 - l1) * on;
+        }
         if (sx < 0) sx = 0; if (sx > xmax) sx = xmax;
         if (sy < 0) sy = 0; if (sy > ymax) sy = ymax;
         ix = (int) sx; iy = (int) sy;
@@ -824,8 +836,12 @@ static SDL_Texture *gpu_warp(SDL_Texture *frame) {
     for (i = 0; i <= GW_NX; i++, n++) {
       double x = (double) i * (iris_w - 1) / GW_NX, y = (double) j * (iris_h - 1) / GW_NY;
       double cx = x - hx, cy = y - hy;
-      double sx = hx + ca * cx - sa * cy + amp * sin(y / k * 0.045 + warp_clock * 1.7);
-      double sy = hy + sa * cx + ca * cy + amp * cos(x / k * 0.035 + warp_clock * 1.3);
+      double sx = hx + ca * cx - sa * cy, sy = hy + sa * cx + ca * cy, dx, dy;
+      if (amp > 0.001) {
+        liquid_at(&liquid_now, cx / k, cy / k, &dx, &dy);
+        sx += amp * dx;
+        sy += amp * dy;
+      }
       if (sx < 0) sx = 0; if (sx > iris_w - 1) sx = iris_w - 1;
       if (sy < 0) sy = 0; if (sy > iris_h - 1) sy = iris_h - 1;
       v[n].position.x = (float) (i == GW_NX ? iris_w : x);
