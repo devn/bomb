@@ -434,6 +434,11 @@ gets its own 20 to 40 seconds.  A patch
 file with a change route works the same
 way.  In bands and classic, auto mode
 keeps its older, quicker pace.
+  Rug, image rug, brain rug, rotor
+rug, react/diffuse and the garden come
+up twice as often as other views.  A
+random pick is never one of the last
+five.
 
 Static (A) follows the music too in
 listen mode: dark when quiet, denser
@@ -675,7 +680,7 @@ each setting from one or the other,
 and a few from a fresh random look.
 In auto mode bomb breeds by itself
 now and then, more often the more
-looks you like (at most half the
+looks you like (at most a third of the
 time).  A look you liked and later
 disliked is no longer a parent.
 

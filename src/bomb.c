@@ -1246,7 +1246,9 @@ bomb_init()
    delayed_fill = 0;
 
    /* this forces the next several rule changes */
-   auto_rule = 4;
+#if !sdl_bomb
+   auto_rule = 4;            /* the same four views first, every time */
+#endif
 
    // while (0 == bomb_getkey());
 
@@ -1318,6 +1320,8 @@ record1(char *s, int *n, int nv)
   }
 }
 
+static int breed_rnd(void) { return R & 0x7fffffff; }
+
 void
 distrib(int dist, rule_t *rulep, cmap_t *cmap, fill_t *fill)
 {
@@ -1338,7 +1342,12 @@ distrib(int dist, rule_t *rulep, cmap_t *cmap, fill_t *fill)
 	       nv = distrib[auto_rule%alen(distrib)];
 	       auto_rule--;
 	     } else {
-	       nv = (R%2) ? (R%nrules) : distrib[R%alen(distrib)];
+	       static pace_recent_t recent;
+	       int fav = 1 << rule_garden;
+	       for (i = 0; i < alen(distrib); i++) fav |= 1 << distrib[i];
+	       nv = pace_pick_view(rulep == &rule ? &recent : 0, rulep->rule,
+				   nrules, rule_mask, fav, breed_rnd);
+	       break;
 	     }
 	   } while (0 == (rule_mask & (1 << nv)));
 	   record1("rule", &rulep->rule, nv);
@@ -1786,7 +1795,7 @@ static int maybe_breed(int hold_view) {
    double p;
    breed_load();
    p = breed_likes() / 20.0;
-   if (p > 0.5) p = 0.5;
+   if (p > 0.33) p = 0.33;           /* or liked views are all there is */
    return (R % 1000) < 1000 * p && bomb_breed_held(hold_view);
 }
 
@@ -1855,7 +1864,6 @@ void bomb_current_look(look_t *l) {
   l->motion = motion_get();
 }
 
-static int breed_rnd(void) { return R & 0x7fffffff; }
 
 /* switches for the headless checks; ignored unless BOMB_TEST is set, so a
    stray variable in a show's environment changes nothing */

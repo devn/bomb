@@ -46,3 +46,27 @@ int pace_ask(pace_state_t *s, double t, int view, int what) {
 void pace_shown(pace_state_t *s, int what) {
   s->waiting[what] = s->asked[what] = 0;
 }
+
+int pace_pick_view(pace_recent_t *recent, int now, int nviews, int mask,
+                   int favorites, int (*rnd)(void)) {
+  int out = 0, all = (1 << nviews) - 1, i, v, total = 0, at;
+  if (recent) {
+    out = now >= 0 && now < nviews ? 1 << now : 0;
+    for (i = 0; i < recent->n; i++) out |= 1 << recent->view[i];
+  }
+  if (!(mask & all & ~out)) out = now >= 0 && now < nviews ? 1 << now : 0;
+  if (!(mask & all & ~out)) out = 0;
+  if (!(mask & all)) return now;         /* none is allowed */
+  mask &= all & ~out;
+  for (v = 0; v < nviews; v++)
+    if (mask >> v & 1) total += favorites >> v & 1 ? 2 : 1;
+  at = rnd() % total;
+  for (v = 0; v < nviews; v++)
+    if (mask >> v & 1 && (at -= favorites >> v & 1 ? 2 : 1) < 0) break;
+  if (recent) {
+    if (recent->n < PACE_RECENT) recent->n++;
+    for (i = recent->n - 1; i > 0; i--) recent->view[i] = recent->view[i - 1];
+    recent->view[0] = v;
+  }
+  return v;
+}

@@ -185,6 +185,34 @@ static void test_no_starving(void) {
   printf("PASS test_no_starving\n");
 }
 
+/* every view comes up, favorites about twice as often, and none again soon */
+static void test_pick_view(void) {
+  pace_recent_t r;
+  int count[22] = { 0 }, last[22], fav = 1 << 2 | 1 << 7, i, v, now = 0;
+  memset(&r, 0, sizeof r);
+  for (v = 0; v < 22; v++) last[v] = -99;
+  for (i = 0; i < 22000; i++) {
+    v = pace_pick_view(&r, now, 22, -1, fav, rnd);
+    assert(v >= 0 && v < 22 && i - last[v] > PACE_RECENT);
+    last[v] = i;
+    count[v]++;
+    now = v;
+  }
+  for (v = 0; v < 22; v++) {
+    if (fav >> v & 1) assert(count[v] > 1300 && count[v] < 2100);
+    else assert(count[v] > 750 && count[v] < 1150);
+  }
+  /* few allowed: still only those, and another one if there is one */
+  for (i = 0, now = 3; i < 100; i++) {
+    v = pace_pick_view(&r, now, 22, 1 << 3 | 1 << 21, fav, rnd);
+    assert((v == 3 || v == 21) && v != now);
+    now = v;
+  }
+  assert(pace_pick_view(&r, 4, 22, 1 << 4, fav, rnd) == 4);
+  assert(pace_pick_view(0, 4, 22, 0, fav, rnd) == 4);
+  printf("PASS test_pick_view\n");
+}
+
 int main(void) {
   test_hold_range();
   test_due_until_restart();
@@ -196,5 +224,6 @@ int main(void) {
   test_show_waits();
   test_overdue_goes_first();
   test_no_starving();
+  test_pick_view();
   return 0;
 }

@@ -42,4 +42,12 @@ int pace_update(pace_state_t *s, double t, int view, int held, int jump,
 int pace_ask(pace_state_t *s, double t, int view, int what);
 void pace_shown(pace_state_t *s, int what);     /* it started, or gave up */
 
+/* the view for a new random look, of those in mask (bit n = view n).  The
+   favorites are twice as likely as the rest, no more, and the last few
+   views sit out while there are others.  recent: 0 = don't care, or remember */
+#define PACE_RECENT 5
+typedef struct { int n, view[PACE_RECENT]; } pace_recent_t;
+int pace_pick_view(pace_recent_t *recent, int now, int nviews, int mask,
+                   int favorites, int (*rnd)(void));
+
 #endif
