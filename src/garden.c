@@ -53,6 +53,9 @@ typedef struct {
   double room, size;            /* the radius there is for it; and it has */
   double open, want, wait;      /* 0 shut .. 1 in bloom; s until its stem starts */
   double glow, rot, spin, tilt;
+  double pop;                   /* a pulse just reached it: 1, fading */
+  double sx, sy, vx, vy;        /* swung off its place, on a spring */
+  double far;                   /* from the root */
   int up;                       /* the one its stem comes from; -1 = the root */
   double bend, grown, thick;    /* its stem: 0 .. 1 grown */
   int tendril;
@@ -66,13 +69,19 @@ typedef struct {
 static site_t st[MAXS];
 static int ns = 0;
 static double flow = 0, wander = 0, regrow = 0, thump = 0.5;
+static double punch = 0;        /* a beat: 1 at once, gone in half a second */
+static double lift[3] = { 0.5, 0.5, 0.5 };     /* bass, mid, treble, quick */
+#define PULSES 6
+#define PULSE_SPEED 520.0       /* pixels a second, out from the root */
+static double pulse[PULSES];    /* how far each has run; negative = none */
+static int next_pulse = 0, swing = 1;
 static float wx[GH], wy[GW];    /* how far the picture is bent, by row, column */
 static float vq[GH][GW];        /* the stems: 0 middle .. 1 edge, 9 = none */
 static unsigned char vv[GH][GW];
 
 /* what is heard until the next step */
-static double in_int = 0, in_bass = 0.5, q[16];
-static int nq = 0, q_beats = 0, q_section = 0, q_accent = 0, unstepped = 0;
+static double in_int = 0, in_bass = 0.5, in_mid = 0.5, in_high = 0.5, q[16];
+static int nq = 0, q_beats = 0, q_hits = 0, q_section = 0, q_accent = 0, unstepped = 0;
 extern double sound_travel_way;                       /* sound_dest.c */
 void bomb_new_palette(void);
 
@@ -80,14 +89,17 @@ void garden_listen(const analysis_t *a, int beats) {
   int i;
   in_int = a->intensity;
   in_bass = a->bass_rel;
+  in_mid = a->mid_rel;
+  in_high = a->high_rel;
   if (++unstepped > HIDDEN) {
     unstepped = HIDDEN;
-    nq = q_beats = q_section = q_accent = 0;
+    nq = q_beats = q_hits = q_section = q_accent = 0;
     return;
   }
   q_beats += beats;
   q_section |= a->section;
   q_accent |= a->bass_accent;
+  q_hits |= a->bass_hit;
   for (i = 0; i < a->n_notes && nq < 16; i++) q[nq++] = a->notes[i].pitch;
   if (a->onset && nq < 16) q[nq++] = a->pitch;
 }
@@ -307,6 +319,7 @@ static void sow(void) {
     double best = 1e9;
     int small = shape == SH_WORD || shape == SH_CAMERA;
     s->up = -1;
+    s->far = far[i];
     s->wait = far[i] / (small ? 180 : 90);
     s->thick = (3.4 - far[i] / 110) * (small ? 0.5 : 1);
     if (s->thick < 1.1) s->thick = 1.1;
@@ -316,6 +329,7 @@ static void sow(void) {
     }
     if (s->up >= 0) s->aim = atan2(s->hy - st[s->up].hy, s->hx - st[s->up].hx);
   }
+  for (i = 0; i < PULSES; i++) pulse[i] = -1;
   regrow = 0;
 }
 
@@ -336,7 +350,7 @@ static void hang(site_t *s, int i, double dt) {
   s->cy = u->y + dy / 2 + dx * b;
   turn = atan2(s->ty - s->cy, s->tx - s->cx) - s->aim;
   turn = atan2(sin(turn), cos(turn));
-  s->aim += turn * (1 - exp(-dt / 0.15));
+  s->aim += turn * (1 - exp(-dt / 0.05));
 }
 
 static void grow(double dt) {
@@ -350,7 +364,36 @@ static void grow(double dt) {
     sow();
     bomb_new_palette();
   }
-  /* a beat opens a few; a big bass hit opens all the big ones; notes light
+  /* a beat: every flower punches outward at once, the plant swings, one way
+     and then the other, and a pulse sets off along the stems */
+  punch *= exp(-dt / 0.15);
+  if (q_beats || q_hits) {
+    double hit = (q_beats ? 0.75 : 0.5) + 0.35 * in_bass;
+    if (hit > 1) hit = 1;
+    if (punch < 0.45) {                  /* not twice for one */
+      swing = -swing;
+      for (i = 0; i < ns; i++) {
+        double kick = hit * swing * (small ? 35 : 120) * (0.7 + 0.3 * sin(3 * i));
+        st[i].vx += kick;
+        st[i].vy += 0.45 * kick * sin(st[i].hx * 0.03 + i);
+      }
+      pulse[next_pulse] = 0;
+      next_pulse = (next_pulse + 1) % PULSES;
+    }
+    if (hit > punch) punch = hit;
+  }
+  for (k = 0; k < PULSES; k++) if (pulse[k] >= 0) {
+    double was = pulse[k], now = was + PULSE_SPEED * dt;
+    for (i = 0; i < ns; i++) if (st[i].far >= was && st[i].far < now) st[i].pop = 1;
+    pulse[k] = now > 500 ? -1 : now;
+  }
+  {
+    double to[3];
+    to[0] = in_bass; to[1] = in_mid; to[2] = in_high;
+    for (k = 0; k < 3; k++)
+      lift[k] += (to[k] - lift[k]) * (1 - exp(-dt / (to[k] > lift[k] ? 0.03 : 0.18)));
+  }
+  /* a beat also opens a few; a big bass hit opens all the big ones; notes light
      flowers, the higher the note the higher up */
   if (q_beats) for (k = 0; k < 3 + ns / 12; k++) st[rand() % ns].want = 1;
   if (q_accent)
@@ -364,11 +407,16 @@ static void grow(double dt) {
     }
     st[at].glow = 1;
   }
-  q_beats = q_section = q_accent = 0;
+  q_beats = q_hits = q_section = q_accent = 0;
 
   for (i = 0; i < ns; i++) {
     site_t *s = st + i;
     double to;
+    s->pop *= exp(-dt / 0.2);
+    s->vx += (-190 * s->sx - 9 * s->vx) * dt;     /* 2 swings a second, dying away */
+    s->vy += (-190 * s->sy - 9 * s->vy) * dt;
+    s->sx += s->vx * dt;
+    s->sy += s->vy * dt;
     if ((s->wait -= dt) > 0) continue;
     if (!s->drawn) draw_petals(s);
     if (s->up < 0 || st[s->up].grown > 0.8) s->grown += dt * (0.8 + in_int) * (small ? 5 : 1);
@@ -376,16 +424,16 @@ static void grow(double dt) {
     /* the stem first, then the bloom */
     to = s->grown < 0.8 ? 0 : s->grown < 1 ? 0.1 :
          shape == SH_WORD ? 1 + 0.25 * s->glow + 0.15 * thump :
-         s->want * (0.75 + 0.35 * in_int) + 0.25 * s->glow;
+         s->want * (0.3 + 0.95 * in_int) + 0.3 * s->glow;
     if (shape == SH_CAMERA && inside(s->x, s->y) < 1) to *= 0.15;
     if (shape == SH_VIEW) to *= inside(s->x, s->y) > 0 ? 1.15 : 0.3;
-    s->open += (to - s->open) * (1 - exp(-dt / 0.35));
+    s->open += (to - s->open) * (1 - exp(-dt / (to > s->open ? 0.12 : 0.4)));
     s->want += (0.7 - s->want) * (1 - exp(-dt / 6));      /* it closes slowly */
     s->glow *= exp(-dt / 0.35);
     s->w += (420 * s->heavy * (0.6 + 1.1 * thump) - s->w) * (1 - exp(-dt / 0.12));
-    s->rot += s->spin * dt * (0.3 + 1.6 * in_int) * sound_travel_way;
-    s->x = s->hx + (small ? 2 : 7) * sin(wander + s->g.hue);
-    s->y = s->hy + (small ? 2 : 6) * cos(wander * 0.8 + 2 * s->g.hue);
+    s->rot += s->spin * dt * (0.3 + 1.6 * in_int + 5 * s->pop) * sound_travel_way;
+    s->x = s->hx + (small ? 2 : 7) * sin(wander + s->g.hue) + s->sx;
+    s->y = s->hy + (small ? 2 : 6) * cos(wander * 0.8 + 2 * s->g.hue) + s->sy;
   }
 
   for (i = 0; i < ns; i++) {             /* the room it has all round */
@@ -407,7 +455,7 @@ static void grow(double dt) {
       if (room > d) room = d;
     }
     s->room += (room - s->room) * 0.2;
-    s->size = s->room * s->open;
+    s->size = s->room * s->open * (0.86 + 0.24 * punch + 0.2 * s->pop + 0.2 * (thump - 0.5));
   }
   for (i = 0; i < ns; i++) if (st[i].up >= 0) hang(st + i, i, dt);
 }
@@ -416,8 +464,8 @@ static void grow(double dt) {
 
 /* one dab of stem.  the picture is bent as it is drawn (wx, wy), flowers and
    all, so the dab goes where a flower at x, y would */
-static void dab(double x, double y, double r, double color) {
-  int ix, iy, x0, x1, y0, y1, v = 70 + wave(color) * 7 / 10;
+static void dab(double x, double y, double r, double color, double lit) {
+  int ix, iy, x0, x1, y0, y1, v = (int) (70 + wave(color) * (1 - lit) * 0.7 + 185 * lit);
   float rr = (float) (1 / (r * r));
   double bx = x, by = y;
   for (ix = 0; ix < 2; ix++) {
@@ -447,8 +495,15 @@ static void draw_stem(const site_t *s, int i) {
     double t = (double) j / n, a = 1 - t;
     double x = a * a * u->x + 2 * a * t * s->cx + t * t * s->tx;
     double y = a * a * u->y + 2 * a * t * s->cy + t * t * s->ty;
-    double dir, grown = (s->grown - t) / 0.35;
-    dab(x, y, fat * (u->thick * a + s->thick * t * 0.8), 5 * j + 90 * s->wait - 2.2 * flow);
+    double dir, grown = (s->grown - t) / 0.35, lit = 0;
+    int m;
+    for (m = 0; m < PULSES; m++) if (pulse[m] >= 0) {     /* a bright bulge */
+      double off = (u->far * a + s->far * t - pulse[m]) / 16;
+      if (off * off < 4) lit += 1 - off * off / 4;
+    }
+    if (lit > 1) lit = 1;
+    dab(x, y, fat * (u->thick * a + s->thick * t * 0.8) * (1 + 0.9 * lit),
+        5 * j + 90 * s->wait - 2.2 * flow, lit);
     if (grown <= 0) continue;
     if (grown > 1) grown = 1;
     dir = atan2(a * (s->cy - u->y) + t * (s->ty - s->cy), a * (s->cx - u->x) + t * (s->tx - s->cx));
@@ -457,7 +512,7 @@ static void draw_stem(const site_t *s, int i) {
       for (k = 0; k < 34 * grown; k++) {
         px += 1.1 * cos(d); py += 1.1 * sin(d);
         d -= side * (0.03 + 0.012 * k) * (1 + 0.25 * sin(1.5 * wander + i));
-        dab(px, py, 1.5 - 0.02 * k, 9 * k - 2.2 * flow);
+        dab(px, py, 1.5 - 0.02 * k, 9 * k - 2.2 * flow, lit);
       }
     }
     /* small leaves on either side, held at an angle to the stem */
@@ -466,7 +521,7 @@ static void draw_stem(const site_t *s, int i) {
       double d = dir + (j == n * 3 / 10 ? side : -side) * (0.85 + 0.12 * sin(wander + j + i));
       for (k = 0; k < leaf; k += 0.7)
         dab(x + k * cos(d), y + k * sin(d), 0.3 + 0.27 * leaf * sin(M_PI * pow(k / leaf, 0.75)),
-            200 + 12 * k + s->g.hue - 2.2 * flow);
+            200 + 12 * k + s->g.hue - 2.2 * flow, 0.6 * lit);
     }
   }
 }
@@ -475,6 +530,8 @@ static void draw_stem(const site_t *s, int i) {
 
 /* the color at a, b from the middle of a flower, in its own frame, where 1
    is its size; -1 = not in it */
+static float layer_size[4];     /* the outer petals move with the bass, the
+                                   inner ones with the treble */
 static int petal_at(const site_t *s, float a, float b, float r) {
   const flower_t *g = &s->g;
   float at = 9, th = angle(b, a) + (float) s->rot + (float) g->curl * r;
@@ -485,7 +542,7 @@ static int petal_at(const site_t *s, float a, float b, float r) {
     if (r < g->heart)
       return wave(g->hue + 255 - 2 * flow + 400 * r / g->heart);
     for (k = g->layers - 1; k >= 0; k--) {
-      float f = s->edge[k][(int) (th * 40.743665f + 2560) & 255];
+      float f = s->edge[k][(int) (th * 40.743665f + 2560) & 255] * layer_size[k];
       if (f > 0.03f && r < 1.1f * f) { at = r / f; layer = k; if (at < 1) break; }
     }
     break;
@@ -517,7 +574,7 @@ static int petal_at(const site_t *s, float a, float b, float r) {
   }
   if (at >= 1.1f) return -1;
   if (at > 0.9f) return 0;               /* an outline, always dark */
-  c = g->hue + layer * g->step - flow + 130 * s->glow;
+  c = g->hue + layer * g->step - flow + 130 * s->glow + 70 * s->pop;
   switch (g->deco) {
   case D_RADIAL: c += 330 * r; break;
   case D_VEINS:  c += 90 * r + 70 * cs(th * g->n * 3); break;
@@ -589,7 +646,7 @@ static void draw_bin(int bx, int by, image8_t *fb, const float ca[], const float
         else if (small && ix > 0)        /* the shape's own ground glows */
           v = ix < 1.5f ? 0 : 62 + wave(7 * ix - 1.5 * flow) / 5;
         else                             /* slow soft clouds */
-          v = (int) ((28 + 14 * (sn((x + 2 * wx[y]) * 0.03f + (float) wander) +
+          v = (int) ((28 + 22 * (float) punch + 14 * (sn((x + 2 * wx[y]) * 0.03f + (float) wander) +
                                  sn((y + 2 * wy[x]) * 0.041f - 0.7f * (float) wander +
                                     2 * sn(x * 0.017f)))) * (small ? 0.5f : 1));
       }
@@ -607,6 +664,8 @@ static void draw_garden(image8_t *fb) {
   for (x = 0; x < GW; x++)
     wy[x] = (float) (4 * sin(x * 0.043 - 0.4 * wander) + 2 * sin(x * 0.11 + wander));
   for (y = 0; y < GH; y++) for (x = 0; x < GW; x++) vq[y][x] = 9;
+  for (i = 0; i < 4; i++)
+    layer_size[i] = (float) (1 + (i ? 0.55 : 0.2) * (lift[i > 2 ? 2 : i] - 0.5));
   for (i = 0; i < ns; i++) {
     double turn = st[i].g.kind == K_FERN ? st[i].aim : st[i].tilt;
     ca[i] = (float) cos(turn); sa[i] = (float) sin(turn);

@@ -113,6 +113,72 @@ static void test_beats_open_flowers(void) {
   puts("PASS beats_open_flowers");
 }
 
+static double bloom(void) {
+  double s = 0;
+  int i;
+  for (i = 0; i < ns; i++) s += st[i].size * st[i].size;
+  return s;
+}
+static void one_step(int beat) {
+  garden_listen(&a, beat);
+  unstepped = 0; look_for_shape(); grow(STEP);
+}
+
+/* a beat shows at once, all over, and is gone before the next */
+static void test_beat_lands(void) {
+  double before, x[MAXS], most = 0, moved = 0;
+  int i, k;
+  start(6);
+  play(20, 0);
+  before = bloom();
+  for (i = 0; i < ns; i++) x[i] = st[i].x;
+  one_step(1);
+  assert(bloom() > 1.2 * before);        /* the very next step */
+  for (k = 0; k < 6; k++) {
+    one_step(0);
+    if (bloom() > most) most = bloom();
+    for (i = 0; i < ns; i++) if (fabs(st[i].x - x[i]) > moved) moved = fabs(st[i].x - x[i]);
+  }
+  assert(most > 1.25 * before && moved > 3 && moved < 16);
+  for (k = 0; k < 24; k++) one_step(0);
+  /* what is left is the few that a beat opens for longer */
+  assert(punch < 0.02 && bloom() < before + 0.6 * (most - before));
+  puts("PASS beat_lands");
+}
+
+/* a pulse runs out along the stems: far flowers pop later than near ones */
+static void test_pulse_runs_outward(void) {
+  double near_at = 0, far_at = 0;
+  int i, k, nn = 0, nf = 0, at[MAXS];
+  start(6);
+  play(20, 0);
+  for (i = 0; i < ns; i++) at[i] = -1;
+  for (k = 0; k < 30; k++) {
+    one_step(k == 0);
+    for (i = 0; i < ns; i++) if (at[i] < 0 && st[i].pop > 0.5) at[i] = k;
+  }
+  for (i = 0; i < ns; i++) {
+    assert(at[i] >= 0 && at[i] < 24);
+    if (st[i].far < 90) near_at += at[i], nn++;
+    if (st[i].far > 180) far_at += at[i], nf++;
+  }
+  assert(nn && nf && far_at / nf > near_at / nn + 4);
+  puts("PASS pulse_runs_outward");
+}
+
+/* quiet: buds.  loud: in full bloom, within a second */
+static void test_loudness_opens(void) {
+  double quiet;
+  start(6);
+  a.intensity = 0.1;
+  play(20, 0);
+  quiet = openness();
+  a.intensity = 0.9;
+  play(1, 0);
+  assert(openness() > 1.8 * quiet);
+  puts("PASS loudness_opens");
+}
+
 /* flowers of many kinds, and hardly any two with the same outline */
 static void test_flowers_vary(void) {
   int i, j, k, kinds[K_N] = { 0 }, seed, pairs = 0, alike = 0;
@@ -250,6 +316,9 @@ int main(void) {
   test_fronds_follow_stems();
   test_stems_meet_flowers();
   test_beats_open_flowers();
+  test_beat_lands();
+  test_pulse_runs_outward();
+  test_loudness_opens();
   test_flowers_vary();
   test_word_is_filled();
   test_camera_blooms_inside();
