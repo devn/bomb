@@ -44,6 +44,7 @@ typedef struct {
   double base, point;           /* how deep the petals part; round .. spiky */
   double lop, lop2, ruffle, curl;      /* lopsided, two-sided, frilly, twisted */
   double squash, heart;         /* seen from the side; the eye's size */
+  double tun;                   /* 1 / log2(heart), for the tunnel in it */
   double hue, step;             /* color, and from layer to layer */
 } flower_t;
 
@@ -64,6 +65,7 @@ typedef struct {
   double life, wilt;            /* s left to it; then 0 .. 1 withered */
   int drawn;                    /* edge is filled in */
   float edge[4][256];           /* each layer's outline, all the way round */
+  float seed[40][2];            /* a cluster's little ones, where they are now */
   flower_t g;
 } site_t;
 
@@ -124,6 +126,22 @@ static float angle(float y, float x) {
   return y < 0 ? -a : a;
 }
 
+static float lg2(float x) {              /* log2, near enough for colors */
+  union { float f; unsigned int i; } u;
+  float m;
+  u.f = x;
+  m = (float) (int) ((u.i >> 23) & 255) - 127;
+  u.i = (u.i & 0x7fffff) | 0x3f800000;
+  return m + (-0.34484843f * u.f + 2.02466578f) * u.f - 1.67487759f;
+}
+static float pw2(float x) {              /* 2 to the x, for -30 .. 0 */
+  union { float f; unsigned int i; } u;
+  int k = (int) (x + 64) - 64;
+  x -= k;
+  u.i = (unsigned int) (k + 127) << 23;
+  return u.f * (1 + x * (0.6565f + 0.3435f * x));
+}
+
 /* up and down the palette, without its jump from 255 to 0 */
 static int wave(double v) {
   int i = (int) v & 511;
@@ -136,6 +154,8 @@ static float in[GH][GW];        /* pixels to its edge; negative outside */
 static float seen[GH][GW];
 static int shape = SH_NONE;
 static double view_left = 0;    /* s until another view's picture is let go */
+static double leave = 0;        /* 0 .. 1: withering, for a new shape */
+#define LEAVE 0.7               /* seconds */
 const unsigned char *glyph_live(int *w, int *h, int *camera, int *serial);
 
 static float inside(double x, double y) {
@@ -191,18 +211,24 @@ void garden_fill(const unsigned char *pic, int w, int h) {
 /* a word or the camera, if one is on */
 static void look_for_shape(void) {
   static int last = -1;
-  int w, h, camera, serial, was = shape;
+  int w, h, camera, serial, was = shape, to;
   const unsigned char *p = glyph_live(&w, &h, &camera, &serial);
+  to = p ? camera ? SH_CAMERA : SH_WORD : was == SH_VIEW ? SH_VIEW : SH_NONE;
+  /* into a shape or out of it: what is there withers first */
+  if (to != was && (p || was != SH_VIEW)) to = -1;
+  if (to < 0 || (to == SH_WORD && serial != last)) {
+    if (ns && (leave += STEP / LEAVE) < 1) return;
+    ns = 0;
+    leave = 0;
+  } else if (leave > 0 && (leave -= STEP / LEAVE) < 0) leave = 0;
   if (p) {
     shape = camera ? SH_CAMERA : SH_WORD;
-    if (shape != was || (shape == SH_WORD && serial != last)) ns = 0;
     if (shape == SH_CAMERA || !ns)
       take_shape(p, w, h, shape == SH_CAMERA && was == SH_CAMERA ? 0.25f : 1,
                  shape == SH_WORD ? 70 : 125);
     last = serial;
   } else if (was == SH_WORD || was == SH_CAMERA) {
     shape = SH_NONE;
-    ns = 0;                             /* back to a garden all over */
   } else if (was == SH_VIEW && (view_left -= STEP) <= 0)
     shape = SH_NONE;
 }
@@ -225,6 +251,7 @@ static flower_t species(void) {
   g.curl = rnd01() < 0.4 ? mix(-1.6, 1.6) : 0;
   g.squash = rnd01() < 0.5 ? 1 : mix(1.2, 2.1);
   g.heart = mix(0.2, 0.42);
+  g.tun = log(2) / log(g.heart);
   g.hue = 511 * rnd01();
   g.step = mix(40, 150);
   return g;
@@ -240,6 +267,7 @@ static void new_kinds(void) {
 static flower_t own_take(flower_t g) {
   g.n += rand() % 3 - 1;
   if (g.n < 3) g.n = 3;
+  if (g.n > 31) g.n = 31;               /* seed has room for 9 more */
   g.base *= mix(0.5, 1.5);
   if (g.base > 0.72) g.base = 0.72;     /* or they are all plain discs */
   g.point *= mix(0.55, 1.8);
@@ -353,7 +381,7 @@ static int bears(int i) {                /* does a stem grow from it? */
    branch the bare stem draws back, and a shoot comes up somewhere else */
 static void replace(int i, double dt) {
   site_t *s = st + i;
-  int branch = s->up < 0 || bears(i), t, k;
+  int branch = shape == SH_CAMERA || s->up < 0 || bears(i), t, k;
   double best = -1;
   if (!branch && (s->grown -= dt * 1.1) > 0) return;
   s->g = own_take(rnd01() < 0.2 ? species() : kinds[rand() % nk]);
@@ -514,7 +542,7 @@ static void grow(double dt) {
     s->y = s->hy + (small ? 2 : 6) * cos(wander * 0.8 + 2 * s->g.hue) + s->sy;
   }
 
-  if (!small) live(dt);
+  if (shape != SH_WORD) live(dt);       /* a word stays whole */
 
   for (i = 0; i < ns; i++) {             /* the room it has all round */
     site_t *s = st + i;
@@ -536,7 +564,7 @@ static void grow(double dt) {
     }
     s->room += (room - s->room) * 0.2;
     s->size = s->room * s->open * (0.86 + 0.24 * punch + 0.2 * s->pop + 0.2 * (thump - 0.5)) *
-              (1 - s->wilt * s->wilt);
+              (1 - s->wilt * s->wilt) * (1 - leave * leave);
     s->y += 9 * s->wilt * s->wilt;       /* it droops */
   }
   for (i = 0; i < ns; i++) if (st[i].up >= 0) hang(st + i, i, dt);
@@ -572,12 +600,13 @@ static void dab(double x, double y, double r, double color, double lit) {
 static void draw_stem(const site_t *s, int i) {
   const site_t *u = st + s->up;
   double len = hypot(s->tx - u->x, s->ty - u->y), fat = 1 + 0.45 * thump, k;
-  int n = (int) (len * 1.1) + 4, j, side = s->bend > 0 ? 1 : -1;
-  for (j = 0; j <= n * s->grown; j++) {
+  double end = s->grown * (1 - leave);
+  int n = (int) (len * 0.8) + 4, j, side = s->bend > 0 ? 1 : -1;
+  for (j = 0; j <= n * end; j++) {
     double t = (double) j / n, a = 1 - t;
     double x = a * a * u->x + 2 * a * t * s->cx + t * t * s->tx;
     double y = a * a * u->y + 2 * a * t * s->cy + t * t * s->ty;
-    double dir, grown = (s->grown - t) / 0.35, lit = 0;
+    double dir, grown = (end - t) / 0.35, lit = 0;
     int m;
     for (m = 0; m < PULSES; m++) if (pulse[m] >= 0) {     /* a bright bulge */
       double off = (u->far * a + s->far * t - pulse[m]) / 16;
@@ -585,7 +614,7 @@ static void draw_stem(const site_t *s, int i) {
     }
     if (lit > 1) lit = 1;
     dab(x, y, fat * (u->thick * a + s->thick * t * 0.8) * (1 + 0.9 * lit),
-        5 * j + 90 * s->wait - 2.2 * flow, lit);
+        7 * j + 90 * s->wait - 2.2 * flow, lit);
     if (grown <= 0) continue;
     if (grown > 1) grown = 1;
     dir = atan2(a * (s->cy - u->y) + t * (s->ty - s->cy), a * (s->cx - u->x) + t * (s->tx - s->cx));
@@ -626,15 +655,16 @@ static int petal_at(const site_t *s, float a, float b, float r) {
     /* a fractal: each petal carries a small copy of the whole flower, and
        the heart is a tunnel of the same petals without end */
     float size = (float) s->size, heart = (float) g->heart, n = (float) g->n;
+    float tun = (float) g->tun;
     int d, tunnel = 0;
     deep = 0;
     for (d = 0; d < 4; d++) {
       float hit = 9, p, c0, m, u, v;
       int on = 0;
       if (r < heart) {
-        float l = logf(r / heart + 1e-4f) / logf(heart) + (float) flow / 128;
+        float l = lg2(r / heart + 1e-4f) * tun + (float) flow / 128;
         k = (int) floorf(l);
-        r = powf(heart, l - k);
+        r = pw2((l - k) / tun);
         th += 0.4f * (k & 3);
         hue += (k & 3) * (float) g->step + 90;
         tunnel = 1;
@@ -678,8 +708,7 @@ static int petal_at(const site_t *s, float a, float b, float r) {
     int m = 9 + g->n;
     float best = 9;
     for (k = 0; k < m; k++) {
-      float z = 0.86f * sqrtf((k + 0.5f) / m), t = k * 2.39996f + (float) s->rot;
-      float dx = a - z * cs(t), dy = b - z * sn(t), d = dx * dx + dy * dy;
+      float dx = a - s->seed[k][0], dy = b - s->seed[k][1], d = dx * dx + dy * dy;
       if (d < best) best = d, layer = k;
     }
     at = 1.05f * sqrtf(best * m);
@@ -726,26 +755,35 @@ static int petal_at(const site_t *s, float a, float b, float r) {
    size and smoothed */
 static float ju[GH / 2 + 2][GW / 2 + 2];
 static void draw_ground(void) {
-  float way = (float) (0.5 * wander), size = (float) (0.0145 * (1 - 0.13 * punch));
+  float way = (float) (0.5 * wander), size = 0.0145f;
   float rad = 0.76f + 0.05f * (float) (thump - 0.5);
   float cr = rad * cosf(way), ci = rad * sinf(way);
   float co = size * cosf((float) (0.2 * wander)), si = size * sinf((float) (0.2 * wander));
   int x, y, i;
-  for (y = 0; y < GH / 2 + 2; y++)
-    for (x = 0; x < GW / 2 + 2; x++) {
+  /* it is the same turned upside down, so half of it is enough */
+  for (y = 0; y <= GH / 4; y++) {
+    for (x = 0; x <= GW / 2; x++) {
       float px = x - GW / 4.0f, py = y - GH / 4.0f;
       float a = px * co - py * si, b = px * si + py * co, a2 = a * a, b2 = b * b, trap = 9;
-      for (i = 0; i < 20 && a2 + b2 < 30; i++) {
+      for (i = 0; i < 16 && a2 + b2 < 30; i++) {
         b = 2 * a * b + ci; a = a2 - b2 + cr;
         a2 = a * a; b2 = b * b;
         if (a2 + b2 < trap) trap = a2 + b2;
       }
-      ju[y][x] = (i < 20 ? i + 1 - log2f(0.5f * log2f(a2 + b2)) : 20) * 22 + 160 * sqrtf(trap);
+      ju[y][x] = (i < 16 ? i + 1 - lg2(0.5f * lg2(a2 + b2)) : 16) * 22 + 160 * sqrtf(trap);
+      ju[GH / 2 - y][GW / 2 - x] = ju[y][x];
     }
+    ju[y][GW / 2 + 1] = ju[y][GW / 2];
+    ju[GH / 2 - y][GW / 2 + 1] = ju[GH / 2 - y][GW / 2];
+  }
+  memcpy(ju[GH / 2 + 1], ju[GH / 2], sizeof ju[0]);
 }
+static float ground_zoom = 1;            /* it jumps nearer on a beat */
 static float ground_at(float x, float y) {
   int ix, iy;
   float fx, fy;
+  x = GW / 2 + (x - GW / 2) * ground_zoom;
+  y = GH / 2 + (y - GH / 2) * ground_zoom;
   x = x < 0 ? 0 : x > GW - 1 ? GW / 2 - 0.5f : x / 2;
   y = y < 0 ? 0 : y > GH - 1 ? GH / 2 - 0.5f : y / 2;
   ix = (int) x; iy = (int) y; fx = x - ix; fy = y - iy;
@@ -755,7 +793,9 @@ static float ground_at(float x, float y) {
 
 /* one bin of pixels.  only the few nearest sites can matter in it */
 static void draw_bin(int bx, int by, image8_t *fb, const float ca[], const float sa[]) {
-  int near[NEAR], nn = 0, owners = 0, x, y, i, k, small = shape == SH_WORD || shape == SH_CAMERA;
+  int near[NEAR], nn = 0, owners = 0, x, y, i, k, j, small = shape == SH_WORD || shape == SH_CAMERA;
+  int rival[NEAR][NEAR], nr[NEAR];
+  float shift = (float) (1.5 * flow), lum = (0.4f + 0.2f * (float) punch) * (small ? 0.5f : 1);
   float nd[NEAR], inv[NEAR][NEAR], sx[NEAR], sy[NEAR], sw[NEAR];
   float mx = bx + BIN / 2 + wx[by + BIN / 2], my = by + BIN / 2 + wy[bx + BIN / 2];
   for (i = 0; i < ns; i++) {
@@ -776,6 +816,10 @@ static void draw_bin(int bx, int by, image8_t *fb, const float ca[], const float
     }
   /* further than this behind the nearest, it owns no pixel here */
   for (k = 0; k < nn; k++) if (!k || (nd[k] - nd[0]) * inv[0][k] < 13) owners = k + 1;
+  /* and one that far behind an owner can't come near it either */
+  for (i = 0; i < owners; i++)
+    for (k = nr[i] = 0; k < nn; k++)
+      if (k != i && (nd[k] - nd[i]) * inv[i][k] < 14) rival[i][nr[i]++] = k;
 
   for (y = by; y < by + BIN; y++) {
     unsigned char *out = fb->p + y * fb->stride;
@@ -794,9 +838,11 @@ static void draw_bin(int bx, int by, image8_t *fb, const float ca[], const float
       if (shape) ix = inside(px, py);
       if (size > 1.5f && r2 < 1.5f * size * size) {
         float e = small ? ix : 1e9f;     /* how far to the cell's edge, or the shape's */
-        for (k = 0; k < nn; k++) if (k != own) {
-          float ex = px - sx[k], ey = py - sy[k];
-          float gap = (ex * ex + ey * ey - sw[k] - best) * inv[own][k];
+        for (j = 0; j < nr[own] && e > 0.6f; j++) {
+          float ex, ey, gap;
+          k = rival[own][j];
+          ex = px - sx[k]; ey = py - sy[k];
+          gap = (ex * ex + ey * ey - sw[k] - best) * inv[own][k];
           if (gap < e) e = gap;
         }
         if (e > 0.6f) {
@@ -812,10 +858,9 @@ static void draw_bin(int bx, int by, image8_t *fb, const float ca[], const float
         if (vq[y][x] < 1)                /* a stem, rounded; dim outside the camera's shape */
           v = (int) (vv[y][x] * (1 - 0.75f * vq[y][x]) * (shape == SH_CAMERA && ix < 0 ? 0.35f : 1));
         else if (small && ix > 0)        /* the shape's own ground glows */
-          v = ix < 1.5f ? 0 : 62 + wave(7 * ix - 1.5 * flow) / 5;
+          v = ix < 1.5f ? 0 : (int) ((62 + wave(7 * ix - 1.5 * flow) / 5) * (1 - leave));
         else
-          v = (int) (wave(ground_at(px, py) - 1.5 * flow) * (0.4f + 0.2f * (float) punch) *
-                     (small ? 0.5f : 1));
+          v = (int) (wave(ground_at(px, py) - shift) * lum);
       }
       if (s->wilt > 0 && v > 0 && r2 < 1.5f * size * size)
         v = (int) (v * (1 - 0.75f * (float) s->wilt));
@@ -838,8 +883,15 @@ static void draw_garden(image8_t *fb) {
   for (i = 0; i < ns; i++) {
     double turn = st[i].g.kind == K_FERN ? st[i].aim : st[i].tilt;
     ca[i] = (float) cos(turn); sa[i] = (float) sin(turn);
+    if (st[i].g.kind == K_CLUSTER)
+      for (x = 0; x < 9 + st[i].g.n; x++) {
+        double z = 0.86 * sqrt((x + 0.5) / (9 + st[i].g.n)), t = x * 2.39996 + st[i].rot;
+        st[i].seed[x][0] = (float) (z * cos(t));
+        st[i].seed[x][1] = (float) (z * sin(t));
+      }
     if (st[i].up >= 0 && st[i].wait <= 0 && st[i].grown > 0.03) draw_stem(st + i, i);
   }
+  ground_zoom = (float) (1 - 0.13 * punch);
   draw_ground();
   for (y = 0; y < GH; y += BIN)
     for (x = 0; x < GW; x += BIN) draw_bin(x, y, fb, ca, sa);

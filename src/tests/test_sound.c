@@ -300,6 +300,13 @@ static void test_warp_moves(void) {
   motion_set(0);
   run(10);
   assert(warp_echo > 0.1 && warp_zoom == 0 && warp_rot == 0);
+  z0 = warp_echo;
+  rule.rule = rule_garden;               /* thinner trails, but some */
+  run(1);
+  assert(warp_echo > 0.3 * z0 && warp_echo < 0.8 * z0);
+  rule.rule = 0;
+  run(1);
+  z0 = 9;
   assert(sound_view_zoom == 1 && sound_view_turn == 0);
   motion_set(1);
   run(5);

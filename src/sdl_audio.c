@@ -892,7 +892,8 @@ static void warp_styles(double dt) {
     warp_rot += sound_travel_way * (0.47 + 0.94 * sc * (a->brightness - 0.5));
     break;
   }
-    warp_echo = e0 + (warp_echo - e0) * g;
+    /* the garden's petals are fine: thinner trails, or they blur away */
+    warp_echo = e0 + (warp_echo - e0) * g * (rule.rule == rule_garden ? 0.6 : 1);
     warp_zoom = z0 + (warp_zoom - z0) * g;
     warp_amt = w0 + (warp_amt - w0) * g;
     warp_rot = r0 + (warp_rot - r0) * g;

@@ -213,10 +213,17 @@ static void letter(void) {
 }
 
 static void test_word_is_filled(void) {
+  double before, now;
   int i, out = 0;
   start(2);
   play(5, 1);
+  before = bloom();
   letter();
+  one_step(0);                           /* the garden withers first */
+  assert(shape == SH_NONE && bloom() > 0.8 * before);
+  for (i = 0; i < 8; i++) one_step(0);
+  now = bloom();
+  assert(shape == SH_NONE && now < 0.95 * before && now > 0.3 * before);
   play(6, 1);
   assert(shape == SH_WORD && ns >= 12);
   for (i = 0; i < ns; i++) {
@@ -227,7 +234,7 @@ static void test_word_is_filled(void) {
   pic_on = 0;                            /* cleared: all over again */
   play(6, 1);
   for (i = 0; i < ns; i++) out += st[i].hx < 80 || st[i].hx > 240;
-  assert(shape == SH_NONE && out > 8);
+  assert(shape == SH_NONE && out > ns / 4);
   memset(pic, 0, sizeof(pic));           /* a word of blanks */
   pic_on = 1; pic_serial++;
   play(2, 1);
