@@ -48,7 +48,7 @@ static int hexval(int c) {
 static int look_ok(const look_t *l) {
   double sum = 0;
   int i;
-  if (l->rule.rule < 0 || l->rule.rule > rule_iris) return 0;
+  if (l->rule.rule < 0 || l->rule.rule >= nrules) return 0;
   if (l->motion < -1 || l->motion > 1) return 0;
   if (l->cmap.cmap < cmap_mono || l->cmap.cmap > cmap_ramp) return 0;
   if (l->rule.image_window_size < 1 ||

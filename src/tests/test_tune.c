@@ -1,6 +1,7 @@
 /* tests for tune.c (-tune and bomb-ctl), with stand-ins for bomb's state.
    it runs in a temporary directory: tune.c's files are made there */
 #include "../tune.c"
+#include "../patch.h"
 #include <assert.h>
 #include <unistd.h>
 
@@ -107,6 +108,14 @@ static void test_tune_long_line(void) {
   puts("PASS test_tune_long_line");
 }
 
+/* every view has a name here, and sound patches know it by the same one */
+static void test_view_names(void) {
+  assert(NVIEWS == nrules && view_names[rule_garden] &&
+         !strcmp(view_names[rule_garden], "garden"));
+  assert(PATCH_VIEWS == nrules);
+  puts("PASS view_names");
+}
+
 int main(void) {
   char dir[] = "/tmp/bomb_tune_XXXXXX";
   assert(mkdtemp(dir) && !chdir(dir));
@@ -118,5 +127,6 @@ int main(void) {
   unlink("bomb-tune.txt");
   assert(!chdir("/"));
   rmdir(dir);
+  test_view_names();
   return 0;
 }

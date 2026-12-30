@@ -59,7 +59,7 @@ The function keys:
 | Key | What it does |
 | --- | --- |
 | F1 | the manual |
-| F2 | Iris, a kaleidoscope tunnel |
+| F2 | Iris, a kaleidoscope tunnel; again for the garden, whose flowers also fill words and the camera's picture |
 | F3 | next warp style: trails that flow, turn or ripple |
 | F4 | next sound shape: the waveform or spectrum in the picture |
 | F5 | smooth or the original pixels |

@@ -100,6 +100,7 @@ variations:
   F  fuse         4
   G  quad         1
   F2 iris         1
+     then garden  1
 
 
 The lower row of keys (zxcvbn) randomize
@@ -524,7 +525,7 @@ can tune it while it plays.
 These work in every view, on top of
 whatever the organs are doing:
 
-  F2  iris
+  F2  iris, and again: the garden
   F3  warp style
   F4  sound shape
   F5  smooth / pixels
@@ -546,6 +547,27 @@ leaves it.  Auto mode picks it like
 any other view, and it can be one half
 of a bred chimera, or either side of
 a symbiote.
+
+The garden (F2 again) is one plant that
+branches out from a root.  Its leaves
+hang on the stems and turn with them,
+and its flowers never overlap: each
+opens in its own space and squeezes
+its neighbours.  Beats open a few, bass
+swells the big ones, a bass hit that
+stands out opens them all, and notes
+and drums light single flowers, high
+notes high up.  Loudness sets how fast
+the colors run outward and the flowers
+turn.  A new section sows a new garden,
+with other flowers and colors.
+  Type a word (TAB) and flowers fill
+its letters.  With the camera on (^W)
+they bloom inside the bright parts, so
+stand in the light before a dark wall.
+In a symbiote it blooms where the view
+underneath is bright.  Auto mode picks
+it, and it breeds, like any other view.
 
 F3 cycles the warp styles: none,
 smear, flow, liquid and spiral.  Each
@@ -674,9 +696,10 @@ views:
            screen, which grows out of
            them.  The rug views,
            static, acidlife, anneal,
-           brain, react/diffuse and
-           iris can run underneath.
-Control-F's fourth line shows how
+           brain, react/diffuse, iris
+           and the garden can run
+           underneath.
+Control-F's "looks" row shows how
 many looks you like, and "bred" while
 a bred look is on screen.
 

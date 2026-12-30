@@ -369,6 +369,11 @@ static void test_patch_warp_dests(void) {
   puts("PASS test_patch_warp_dests");
 }
 
+static void test_garden_section(void) {
+  assert(patch_view_index("garden") == PATCH_VIEWS - 1);
+  puts("PASS test_garden_section");
+}
+
 int main(void) {
   test_patch_parse_ok();
   test_patch_parse_errors();
@@ -383,5 +388,6 @@ int main(void) {
   test_patch_reset_starts_at_target();
   test_patch_views();
   test_patch_warp_dests();
+  test_garden_section();
   return 0;
 }

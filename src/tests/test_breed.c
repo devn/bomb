@@ -135,6 +135,12 @@ static void test_breed_parse_rejects_bad_rule(void) {
   a.rule.rule = rule_iris;
   breed_format(&a, buf, sizeof buf);
   assert(breed_parse(buf, &b));
+  a.rule.rule = rule_garden;
+  breed_format(&a, buf, sizeof buf);
+  assert(breed_parse(buf, &b));
+  a.rule.rule = nrules;
+  breed_format(&a, buf, sizeof buf);
+  assert(!breed_parse(buf, &b));
 }
 
 #define NF 11

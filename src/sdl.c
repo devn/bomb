@@ -621,8 +621,13 @@ static void pump_events(void) {
         extern void warp_style_next(void);
         warp_style_next();
       } else if (s == SDLK_F2) {
-        bomb_set_rule(rule_iris);   /* the kaleidoscope tunnel */
-        sdl_message("iris %dx%d", iris_w, iris_h);
+        if (rule.rule == rule_iris) {
+          bomb_set_rule(rule_garden);
+          sdl_message("garden");
+        } else {
+          bomb_set_rule(rule_iris);   /* the kaleidoscope tunnel */
+          sdl_message("iris %dx%d", iris_w, iris_h);
+        }
       } else if (s == SDLK_F1 || s == SDLK_HELP) {
         sdl_toggle_help();
       } else if (help_visible && s == SDLK_ESCAPE) {

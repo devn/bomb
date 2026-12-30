@@ -14,7 +14,7 @@ enum { D_SPEED, D_BRIGHT, D_SAT, D_TINT, D_CYCLE, D_PEN, D_TEXTURE,
        D_SPLASH, D_FLASH, D_IMPRINT, D_CHANGE, D_N };
 enum { CURVE_LIN, CURVE_SQ, CURVE_SQRT };
 #define PATCH_MAX_ROUTES 128
-#define PATCH_VIEWS 21        /* bomb's organs (rule numbers), iris last */
+#define PATCH_VIEWS 22        /* bomb's organs (rule numbers), the garden last */
 #define PATCH_MAX_FIRE 32
 
 typedef struct {

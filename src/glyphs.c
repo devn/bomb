@@ -25,6 +25,7 @@
 #include <SDL.h>
 #include "sdl_bomb.h"
 #include "pace.h"
+#include "garden.h"
 
 int camera_active = 0;
 char *sdl_camera_device = NULL;
@@ -183,6 +184,13 @@ static int levels_valid = 0;
 static int last_beats = 0;
 static Uint32 last_imprint = 0;
 
+/* the word or camera picture, for the garden to fill; 0 = none on */
+static int live_serial = 0;              /* counts the words */
+const unsigned char *glyph_live(int *w, int *h, int *camera, int *serial) {
+  *w = GW; *h = GH; *camera = camera_active; *serial = live_serial;
+  return camera_active || word_active ? live : 0;
+}
+
 /* is the image rug showing the live glyph? */
 static int rug_shows_live(void) {
   return rule.rule == rule_rug_image &&
@@ -239,6 +247,10 @@ static void drive_static(void) {
 void glyph_imprint_from(const unsigned char *src, int sw, int sh,
                         double strength) {
   int sym = rule_symmetry(rule.rule);
+  if (rule.rule == rule_garden) {   /* it blooms where the picture is bright */
+    garden_fill(src, sw, sh);
+    return;
+  }
   if (rule.rule == rule_iris) {     /* pressed in at the tunnel's middle */
     iris_imprint(src, sw, sh, strength);
     return;
@@ -280,7 +292,8 @@ void glyph_imprint_from(const unsigned char *src, int sw, int sh,
 /* a sound patch's imprint destination */
 void glyph_imprint(double strength) {
   if (!camera_active && !word_active) return;
-  if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_static)
+  if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_static ||
+      rule.rule == rule_garden)
     return;                       /* those modes show the picture directly */
   glyph_imprint_from(live, GW, GH, strength);
   last_imprint = SDL_GetTicks();
@@ -318,7 +331,8 @@ static void word_show(const char *text, int quiet) {
   live_slot = iclamp(current_image, N_RAM_IMAGES);
   glyph_from_gray(live_slot, live, GW, GH);
   word_active = 1;
-  show_live();
+  live_serial++;
+  if (rule.rule != rule_garden) show_live();   /* it fills the word itself */
   if (!quiet) sdl_message("glyph: %s", text);
 }
 
@@ -562,12 +576,16 @@ void glyph_frame(int frame) {
     glyph_from_gray(live_slot, live, GW, GH);   /* for 'v', fuse, ... */
     live_changed = 1;
     if (0 == camera_frames++) {
-      show_live();                    /* first frame: show it */
+      if (rule.rule != rule_garden) show_live();   /* first frame: show it */
       live_changed = 0;
     }
   }
   if (!camera_active && !word_active) return;
   rep_live = live_changed;
+  if (rule.rule == rule_garden) {     /* it looks at the picture itself */
+    live_changed = 0;
+    return;
+  }
 
   if (rug_shows_live()) {
     if (live_changed) drive_rug();
@@ -609,7 +627,7 @@ void glyph_frame(int frame) {
    screen.  Returns 1 if something landed */
 int glyph_replay(void) {
   if (!camera_active && !word_active) return 0;
-  if (rug_shows_live() || rule.rule == rule_fuse) return 0;
+  if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_garden) return 0;
   if (rule.rule == rule_static) {
     if (!rep_live && 0 != rep_frame % 20) return 0;
     drive_static();

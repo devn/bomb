@@ -24,14 +24,14 @@
 #include "breed.h"
 #include <SDL.h>
 
-#define NVIEWS (rule_iris + 1)
+#define NVIEWS nrules
 #define NMUSIC 3
 
 static const char *view_names[NVIEWS] = {
   "rug", "rug2", "static", "rotorug", "acidlife1", "acidlife2",
   "rug_anneal", "rug_anneal2", "rug_rug", "rug_brain", "shade", "wave",
   "rug_image", "slip", "fuse", "rug_multi", "rd", "rd2", "quad", "rug3",
-  "iris" };
+  "iris", "garden" };
 static const char *music_names[NMUSIC] = { "slow", "medium", "intense" };
 
 int tune_active = 0;

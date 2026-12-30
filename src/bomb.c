@@ -1268,6 +1268,7 @@ rule_symmetry(int rule)
     case rule_acidlife1: r = sym_mirror2; break;
     case rule_fuse:
     case rule_iris:
+    case rule_garden:
     case rule_slip: r = sym_frame_buffer; break;
     case rule_static: /* false, but useful */
     default:
@@ -1757,6 +1758,7 @@ void step_rule_rug_image(int frame, rule_t *p, image8_t *fb);
 void step_rule_slip(int frame, rule_t *p, image8_t *fb);
 void step_rule_fuse(int frame, rule_t *p, image8_t *fb);
 void step_rule_iris(int frame, rule_t *p, image8_t *fb);
+void step_rule_garden(int frame, rule_t *p, image8_t *fb);
 void step_rule_rug_multi(int frame, rule_t *p, image8_t *fb);
 void step_rule_rd(int frame, rule_t *p, image8_t *fb);
 void step_rule_rd2(int frame, rule_t *p, image8_t *fb);
@@ -1870,7 +1872,7 @@ static int breed_not_view = -1;
 static int breed_view_ok(int r) {
   if (breed_hold_view && r != rule.rule) return 0;
   if (r == breed_not_view) return 0;
-  return r == rule_iris || ((1 << r) & rule_mask);
+  return r == rule_iris || r == rule_garden || ((1 << r) & rule_mask);
 }
 
 int breed_pending = 0;          /* F8: breed at the next safe point */
@@ -1950,7 +1952,7 @@ static int underneath_ok(int r) {
   case rule_acidlife1: case rule_acidlife2: case rule_rug_anneal:
   case rule_rug_anneal2: case rule_rug_rug: case rule_rug_brain:
   case rule_rug_multi: case rule_rd: case rule_rd2:
-  case rule_iris:               /* keeps its own state, apart from the boards */
+  case rule_iris: case rule_garden:    /* keep their own state, apart from the boards */
     return 1;
   }
   return 0;
@@ -1972,6 +1974,7 @@ static void step_underneath(int r, rule_t *p, image8_t *f) {
   case rule_rd: step_rule_rd(frame, p, f); break;
   case rule_rd2: step_rule_rd2(frame, p, f); break;
   case rule_iris: step_rule_iris(frame, p, f); break;
+  case rule_garden: step_rule_garden(frame, p, f); break;
   }
 }
 
@@ -1979,6 +1982,7 @@ static void step_underneath(int r, rule_t *p, image8_t *f) {
    view that writes one not listed) */
 static int view_boards(int r) {
   switch (r) {
+  case rule_iris: case rule_garden: return 0;
   case rule_rug: case rule_rug2: case rule_rug3: return 1;
   case rule_static: return 2;
   case rule_acidlife1: case rule_acidlife2: case rule_rug_rug:
@@ -2028,7 +2032,7 @@ static int symbiote_start(const look_t *a, const look_t *b, int prev) {
   if (!symb_remap_b) symb_remap_b = malloc(sizeof remap);
   if (!symb_store || !symb_save || !symb_remap_a || !symb_remap_b) return 0;
   symb_b = *b;
-  symb_boards = b->rule.rule == rule_iris ? 0 : view_boards(b->rule.rule);
+  symb_boards = view_boards(b->rule.rule);
   symb_fb.p = symb_pix;
   symb_fb.width = 320; symb_fb.height = 200; symb_fb.stride = 320;
   memset(symb_pix, 0, sizeof symb_pix);
@@ -2076,9 +2080,9 @@ static void symbiote_frame(int steps) {
   while (steps-- > 0) {
     if (check) before = top_state_sum();
     gettimeofday(&t0, &tz);            /* the cost, without the check */
-    if (!symb_boards) {                  /* iris: no boards to swap */
+    if (!symb_boards) {                  /* iris, garden: no boards to swap */
       hidden_cmap = &symb_b.cmap;
-      step_underneath(rule_iris, &symb_b.rule, &symb_fb);
+      step_underneath(symb_b.rule.rule, &symb_b.rule, &symb_fb);
       hidden_cmap = 0;
     } else {
       ad = dbuf;
@@ -2135,12 +2139,12 @@ const unsigned char *symbiote_reveal(double *alpha) {
 /* cut rotation: up to ROT_MAX looks whose views keep running, hidden,
    as a symbiote's does, with hard cuts between them.  The slot on screen
    lives in the real globals; each hidden slot keeps its own boards,
-   dbuf, remap and frame, and is swapped in to step.  Iris has no boards */
+   dbuf, remap and frame, and is swapped in to step.  Iris and the garden have no boards */
 #define ROT_MAX 4
 typedef struct {
   look_t look;
   int live;                     /* may run hidden (underneath_ok) */
-  int boards;                   /* view_boards, 0 for iris */
+  int boards;                   /* view_boards; 0 = none */
   int dbuf;
   board_t *store;               /* 6 boards, when it has boards */
   int *remap;
@@ -2227,7 +2231,7 @@ int rot_start(const look_t *looks, int n) {
     if (!s) break;
     s->look = looks[i];
     s->live = underneath_ok(v);
-    s->boards = v == rule_iris ? 0 : view_boards(v);
+    s->boards = view_boards(v);
     s->fb.p = s->pix;
     s->fb.width = 320; s->fb.height = 200; s->fb.stride = 320;
     if (s->live && s->boards) {
@@ -2354,10 +2358,10 @@ void rot_frame(int steps) {
       if (i == rot_on_screen || !s->live) continue;
       gettimeofday(&s0, &tz);
       if (first) rot_drive(&s->look.rule);
-      if (!s->boards) {                /* iris: no boards to swap */
+      if (!s->boards) {                /* iris, garden: no boards to swap */
         if (first) rot_stamp(s);
         hidden_cmap = &s->look.cmap;
-        step_underneath(rule_iris, &s->look.rule, &s->fb);
+        step_underneath(s->look.rule.rule, &s->look.rule, &s->fb);
         hidden_cmap = 0;
       } else {
         boards_from(s->store, s->boards);
@@ -2521,7 +2525,7 @@ void bomb_rot_disliked(int view) {
 static int rot_used = 0;        /* views already picked */
 static int rot_pick_ok(int r) {
   return !(rot_used >> r & 1) && underneath_ok(r) &&
-         (r == rule_iris || ((1 << r) & rule_mask));
+         (r == rule_iris || r == rule_garden || ((1 << r) & rule_mask));
 }
 
 /* the look on screen and 1-3 looks of other views that can run hidden,
@@ -3881,6 +3885,9 @@ bomb_work()
 	 break;
        case rule_iris:
 	 step_rule_iris(frame, &rule, &fb);
+	 break;
+       case rule_garden:
+	 step_rule_garden(frame, &rule, &fb);
 	 break;
        case rule_rug_multi:
 	 step_rule_rug_multi(frame, &rule, &fb);
