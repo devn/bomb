@@ -548,38 +548,30 @@ any other view, and it can be one half
 of a bred chimera, or either side of
 a symbiote.
 
-The garden (F2 again) is one plant that
-branches out from a root.  Its leaves
-hang on the stems and turn with them,
-and its flowers never overlap: each
-opens in its own space and squeezes
-its neighbours.  A beat makes them
-swell a little and sends a faint pulse
-out along the stems.  A bass hit that
-stands out punches them open, swings
-the plant and lights the pulse up.  The
-outer petals move with the bass, the
-inner ones with the treble.  Notes and
-drums light single flowers, high notes
-high up.  Quiet music closes them to
-buds; loud music opens them wide and
-makes the colors run faster.  A new
-section withers them from the root
-outward, and flowers of other kinds and
-colors follow.
-  Petals carry small copies of their
-whole flower, a flower's heart is an
-endless tunnel of them, and a fern's
-leaflets are ferns.  Behind lies a
-Julia set that keeps changing.
-  Flowers live for a while, wither, and
-others grow, there or elsewhere.
-  Type a word (TAB) and flowers fill
-its letters.  With the camera on (^W)
-they bloom inside the bright parts, so
-stand in the light before a dark wall.
-In a symbiote it blooms where the view
-underneath is bright.  Auto mode picks
+The garden (F2 again) is one endless
+field of petals that keep opening out
+of a few flowers.  Where flowers meet,
+their petals grow into each other.
+Now and then one flower splits in two,
+or two drift together and are one.
+  Loudness sets how fast they open and
+the colors run.  A beat nudges the
+petals outward and sends a ring of
+light through them.  A bass hit that
+stands out pushes much harder and
+winds the whole field round, one way
+and then the other.  Petals lengthen
+with the bass, deepen in color with
+the mids and shine at their rims with
+the treble.  A new section brings new
+colors and another flower.
+  Type a word (TAB) and it fills with
+small petals of its own, and so do the
+bright parts of the camera's picture
+(^W): stand in the light before a dark
+wall.
+In a symbiote it fills the bright parts
+of the view underneath.  Auto mode picks
 it, and it breeds, like any other view.
 
 F3 cycles the warp styles: none,
