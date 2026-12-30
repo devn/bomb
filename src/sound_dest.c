@@ -162,9 +162,25 @@ static void rotor_pen(int has_pen, int amount, int has_tex, double v) {
 /* full strength is bands' flash: a white band, and every 4th beat a
    palette jump.  below that, a soft tint with no jump */
 void pulse_cmap_soft(double strength);
+/* how much of the picture a flash would light, 0..1: from none to most of it,
+   as the view uses the palette */
+static double flash_covers(void) {
+  int x, y, n = 0;
+  double lit = 0;
+  for (y = 0; y < fb.height; y += 3)
+    for (x = y % 5; x < fb.width; x += 5, n++) {
+      int q = ((unsigned char *) fb.p)[y * fb.stride + x];
+      if (q > 0 && q < 30) lit += q < 10 ? q / 10.0 : q < 20 ? 1 : (30 - q) / 10.0;
+    }
+  return n ? lit / n : 0;
+}
+#define FLASH_ROOM 0.12         /* it may light this much at full strength */
+
 static void flash_effect(double strength) {
   if (bomb_black()) return;
   if (strength < 0.95) {
+    double much = flash_covers();
+    if (much > FLASH_ROOM) strength *= FLASH_ROOM / much;
     pulse_cmap_soft(strength);
     return;
   }

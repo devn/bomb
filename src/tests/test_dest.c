@@ -16,7 +16,8 @@ static double last_imprint;
 void pulse_cmap_white() { n_white++; }
 void pulse_cmap_rotate() { n_rotate++; }
 int n_soft = 0;
-void pulse_cmap_soft(double s) { n_soft++; }
+static double last_soft;
+void pulse_cmap_soft(double s) { n_soft++; last_soft = s; }
 void sound_section_change(void) { n_change++; }
 void glyph_imprint(double s) { n_imprint++; last_imprint = s; }
 static int black = 0;
@@ -320,6 +321,33 @@ static void test_vivid_filter(void) {
   puts("PASS test_vivid_filter");
 }
 
+/* a flash that would light much of the picture is gentler; bands' full flash
+   is always whole */
+static void test_flash_by_cover(void) {
+  patch_out_t o;
+  double most;
+  setup();
+  blank(&o);
+  o.nfire = 1; o.fire[0].dest = D_FLASH; o.fire[0].strength = 0.5;
+  memset(fbmem, 100, sizeof fbmem);
+  sound_dest_apply(&o, 0.02);
+  assert(fabs(last_soft - 0.5) < 1e-9);
+  memset(fbmem, 15, sizeof fbmem / 10);        /* a tenth of it: as asked */
+  sound_dest_apply(&o, 0.02);
+  assert(last_soft > 0.45);
+  memset(fbmem, 15, sizeof fbmem / 2);
+  sound_dest_apply(&o, 0.02);
+  most = last_soft;
+  assert(most > 0.08 && most < 0.2);
+  memset(fbmem, 15, sizeof fbmem);
+  sound_dest_apply(&o, 0.02);
+  assert(last_soft < most && last_soft > 0.03);
+  o.fire[0].strength = 1;
+  sound_dest_apply(&o, 0.02);
+  assert(n_white == 1);
+  puts("PASS test_flash_by_cover");
+}
+
 int main(void) {
   test_dest_palette_identity();
   test_dest_palette_no_accumulate();
@@ -333,5 +361,6 @@ int main(void) {
   test_dest_no_input_neutral();
   test_dest_stays_black();
   test_vivid_filter();
+  test_flash_by_cover();
   return 0;
 }

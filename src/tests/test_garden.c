@@ -170,10 +170,10 @@ static void test_hits_blaze(void) {
   one_step(0, 0); quiet = blaze();
   assert(white == 0 && quiet < 0.1);
   one_step(1, 0); beat = blaze();
-  assert(white > 0.3 && beat > quiet + 0.04);
+  assert(white > 0.1 && white < 0.6 && beat < quiet + 0.2);
   play(1.5, 0);
   one_step(0, 1); accent = blaze();
-  assert(white > 0.95 && accent > 0.35 && accent > 1.8 * beat);
+  assert(white > 0.95 && accent > 0.2 && accent < 0.55 && accent > 1.8 * beat);
   play(0.4, 0);
   assert(blaze() < 0.6 * accent);
   play(1.5, 0);

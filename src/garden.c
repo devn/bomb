@@ -311,11 +311,11 @@ static void grow(double dt) {
     swing = -swing;
     vtwist += 0.55 * swing;
     send_ring(1);
-    pop = 1;
+    pop = 0.4 + 0.4 * in_int;
   } else if (q_beats) {
     if (surge < 0.1 + 0.14 * in_int) surge = 0.1 + 0.14 * in_int;
     send_ring(0.35 + 0.3 * in_int);
-    if (pop < 0.2 + 0.35 * in_int) pop = 0.2 + 0.35 * in_int;
+    if (pop < 0.06 + 0.2 * in_int) pop = 0.06 + 0.2 * in_int;
   } else if (q_notes) send_ring(0.2);
   vtwist += (-14 * twist - 2.6 * vtwist) * dt;
   twist += vtwist * dt;
@@ -326,7 +326,7 @@ static void grow(double dt) {
   /* white is kept up while petals or a ring are in it */
   {
     double w = 1.8 * pop;
-    for (k = 0; k < RINGS; k++) if (ring[k].lit > 0.3) {
+    for (k = 0; k < RINGS; k++) if (ring[k].lit > 0.7) {
       double r = ring[k].lit * (5 - ring[k].at) / 8;
       if (r > w) w = r;
     }
@@ -417,7 +417,7 @@ static void draw_garden(image8_t *fb) {
       for (k = 0; k < nr; k++) {
         t = v - 64 + slide - ra[k] * many;
         if (t > -1 && t < 1) {
-          if (rl[k] * (1 - t * t) > 0.32f) c = WHITE;
+          if (rl[k] > 0.7f && t * t < 0.5f) c = WHITE;
           else c += (255 - c) * rl[k] * (1 - t * t);
         }
       }
