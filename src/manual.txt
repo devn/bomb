@@ -36,8 +36,9 @@ If you run Bomb and leave it alone (ie
 don't touch the keyboard), it will go
 into automatic mode (automode).  Select
 an audio source (see sound input below),
-relax, and enjoy.  Use ESC or cmd-Q to
-exit, and cmd-F or F11 for fullscreen.
+relax, and enjoy.  Use cmd-Q (or
+ctrl-shift-Q) to exit, and cmd-F or F11
+for fullscreen.  ESC does not quit.
 
 A collection of about 20 parameters
 control how the image on the screen
@@ -540,6 +541,7 @@ whatever the organs are doing:
   F9  on-screen messages on / off
   F10 cut rotation on / off
   F12 motion on / off
+  ^V  colors: soft / vivid
 
 Iris (F2) is a kaleidoscope tunnel
 drawn at high resolution.  Notes and
@@ -595,6 +597,17 @@ point, or slow whirlpools, broad or
 fine.  It keeps drifting, turns into
 another after half a minute or so, and
 moves at the pace of the song.
+
+Listen mode has two kinds of color, and
+^V switches between them.  Soft is hazy:
+quiet music dims and greys the palette,
+and only the loudest shows it whole.
+Vivid shows the whole palette at
+ordinary loudness, dims it when quiet,
+and goes past it when loud.  In auto
+mode each new look gets one or the
+other, more often vivid in loud music.
+Votes and breeding remember it.
 
 F12 turns motion on and off, with any
 warp style.  The whole picture slowly

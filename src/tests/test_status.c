@@ -34,7 +34,7 @@ static void test_usual(void) {
 static void test_all_on(void) {
   status_t s = usual();
   int n;
-  s.shape = "ring"; s.motion = s.camera = 1;
+  s.shape = "ring"; s.motion = s.camera = 1; s.colors = "soft";
   s.bpm = 127.6; s.tapped = 1; s.sens = 2;
   s.bred = "symbiote"; s.under_ms = 1.23;
   s.cut = "cut: beat armed";
@@ -44,7 +44,7 @@ static void test_all_on(void) {
   assert(!strcmp(row(n, "screen"), "78 fps  liquid  ring  motion  camera"));
   assert(!strcmp(row(n, "music"), "128 bpm tapped  listen  sens +2"));
   assert(!strcmp(row(n, "input"), "120 of 300  floor 20  gain -2 auto +3"));
-  assert(!strcmp(row(n, "looks"), "55 liked  bred symbiote 1.2 ms"));
+  assert(!strcmp(row(n, "looks"), "soft  55 liked  bred symbiote 1.2 ms"));
   assert(!strcmp(row(n, "cuts"), "beat armed"));    /* the label says it */
   printf("PASS all_on\n");
 }
@@ -54,6 +54,7 @@ static void test_widest_fits(void) {
   status_t s = usual();
   int i, n;
   s.fps = 999; s.warp = "liquid"; s.shape = "spectrum"; s.motion = s.word = 1;
+  s.colors = "vivid";
   s.bpm = 188; s.tapped = 1; s.patch = "tuning.patch"; s.sens = -10;
   s.bass = s.mid = s.high = 99; s.note = 1;
   s.energy = s.busy = s.bright = s.pitch = 1;

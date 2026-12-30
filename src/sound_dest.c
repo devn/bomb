@@ -76,25 +76,35 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
 
 /* bright scales toward black, sat blends toward gray, tint blends toward
    warm (below 0.5) or cool (above).  entries 0 and 255 are left alone. */
+double dest_vivid = 0;          /* 0 = soft colors .. 1 = vivid */
+int bomb_cmap_rest(int i);      /* how white place i is with no pulse, 0..255 */
+
 void sound_palette_filter(const int *in, int *out) {
-  int i;
+  int i, c;
   double tw = (f_tint < 0.5 ? 0.5 - f_tint : f_tint - 0.5) * 2 * 0.35;
-  int tr = f_tint < 0.5 ? 255 : 60, tg = 140, tb = f_tint < 0.5 ? 40 : 255;
-  double b = f_bright < 0.15 ? 0.15 : f_bright;
+  int wash[3];
+  double lean[3], b = f_bright < 0.15 ? 0.15 : f_bright;
+  wash[0] = f_tint < 0.5 ? 255 : 60; wash[1] = 140; wash[2] = f_tint < 0.5 ? 40 : 255;
+  lean[0] = 1 - 0.3 * (f_tint - 0.5) * 2; lean[1] = 1; lean[2] = 2 - lean[0];
   memcpy(out, in, 256 * 3 * sizeof(int));
-  if (b >= 1.0 && f_sat >= 1.0 && tw <= 0.0) return;
+  if (b == 1.0 && f_sat == 1.0 && tw <= 0.0) return;
   for (i = 1; i < 255; i++) {
-    double r = in[3*i], g = in[3*i+1], bl = in[3*i+2];
-    double y = 0.3 * r + 0.59 * g + 0.11 * bl;
-    r = y + (r - y) * f_sat;
-    g = y + (g - y) * f_sat;
-    bl = y + (bl - y) * f_sat;
-    r += (tr - r) * tw;
-    g += (tg - g) * tw;
-    bl += (tb - bl) * tw;
-    out[3*i]   = clampi((int) (r * b), 0, 255);
-    out[3*i+1] = clampi((int) (g * b), 0, 255);
-    out[3*i+2] = clampi((int) (bl * b), 0, 255);
+    const int *p = in + 3 * i;
+    double y = 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2], white = 0;
+    if (i < 30) {                /* a white pulse stays white */
+      int low = p[0] < p[1] ? p[0] : p[1], over;
+      if (p[2] < low) low = p[2];
+      over = low - bomb_cmap_rest(i);
+      if (low > 170 && over > 0)
+        white = (low - 170) / 85.0 * (over < 40 ? over / 40.0 : 1);
+    }
+    for (c = 0; c < 3; c++) {
+      double v = y + (p[c] - y) * f_sat;
+      double soft = (v + (wash[c] - v) * tw) * b;   /* a color laid over all */
+      double vivid = v * lean[c] * b;               /* the hues lean */
+      v = soft + (vivid - soft) * dest_vivid;
+      out[3*i+c] = clampi((int) (v + (p[c] - v) * white), 0, 255);
+    }
   }
 }
 

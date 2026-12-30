@@ -10,6 +10,7 @@ typedef struct {
   int shape;    /* sound shape */
   int motion;   /* the picture moves: 0, 1, or -1 for a look saved before
                    there was any */
+  int vivid;    /* colors: 0 = soft, 1 = vivid */
 } look_t;
 
 extern const char *breed_dir;   /* where the two files go; "" = here */

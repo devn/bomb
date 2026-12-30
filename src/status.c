@@ -25,7 +25,8 @@ int status_rows(const status_t *s, status_row_t *rows) {
       s->gain, a);
   a[0] = 0;
   if (s->bred[0] && s->under_ms > 0) snprintf(a, sizeof(a), " %.1f ms", s->under_ms);
-  ROW("looks", "%d liked%s%s%s", s->likes, s->bred[0] ? "  bred " : "", s->bred, a);
+  ROW("looks", "%s%s%d liked%s%s%s", s->colors ? s->colors : "",
+      s->colors && *s->colors ? "  " : "", s->likes, s->bred[0] ? "  bred " : "", s->bred, a);
   if (s->cut[0])
     ROW("cuts", "%s", strncmp(s->cut, "cut: ", 5) ? s->cut : s->cut + 5);
 #undef ROW

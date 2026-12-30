@@ -31,7 +31,8 @@ the system's default input and camera. To react to music playing on the
 computer itself, `-sounddev` needs a loopback input; NOTES.md explains how.
 
 Leave it alone and it plays by itself. Press `?` or F1 for the manual on
-screen, the space bar for a new random look, and Esc to quit.
+screen, the space bar for a new random look, and Cmd-Q (or
+Ctrl-Shift-Q) to quit.
 
 New in this version:
 

@@ -21,6 +21,8 @@ void sound_section_change(void) { n_change++; }
 void glyph_imprint(double s) { n_imprint++; last_imprint = s; }
 static int black = 0;
 int bomb_black(void) { return black; }
+static int rest = 255;                 /* 255: nothing is pulsing */
+int bomb_cmap_rest(int i) { return rest; }
 static int fake_sym = sym_one;
 int rule_symmetry(int r) { return fake_sym; }
 
@@ -284,6 +286,40 @@ static void test_dest_stays_black(void) {
   puts("PASS test_dest_stays_black");
 }
 
+/* vivid: neutral leaves the palette alone, black stays black under a tint,
+   and in either a white pulse stays white when all else is dimmed */
+static void test_vivid_filter(void) {
+  extern double dest_vivid;
+  int in[768], out[768], i;
+  patch_out_t o;
+  setup();
+  blank(&o);
+  dest_vivid = 1;
+  for (i = 0; i < 768; i++) in[i] = (i * 37) % 256;
+  o.has[D_BRIGHT] = o.has[D_SAT] = o.has[D_TINT] = 1;
+  sound_dest_apply(&o, 0.02);
+  sound_palette_filter(in, out);
+  for (i = 0; i < 768; i++) assert(abs(in[i] - out[i]) <= 1);
+  o.cont[D_TINT] = 1; o.cont[D_BRIGHT] = 0.6;
+  for (i = 0; i < 20; i++) sound_dest_apply(&o, 0.02);
+  in[300] = in[301] = in[302] = 0;
+  in[330] = in[331] = in[332] = 100;
+  in[45] = in[46] = in[47] = 255;
+  rest = 0;
+  sound_palette_filter(in, out);
+  assert(!out[300] && !out[301] && !out[302]);
+  assert(out[332] > out[330] + 20);              /* cool */
+  assert(out[45] == 255 && out[46] == 255 && out[47] == 255);
+  dest_vivid = 0;
+  sound_palette_filter(in, out);
+  assert(out[45] == 255 && out[46] == 255 && out[47] == 255);
+  assert(out[300] > 0);                          /* soft lays a tint over */
+  rest = 255;                                    /* white, but not a pulse */
+  sound_palette_filter(in, out);
+  assert(out[45] < 200);
+  puts("PASS test_vivid_filter");
+}
+
 int main(void) {
   test_dest_palette_identity();
   test_dest_palette_no_accumulate();
@@ -296,5 +332,6 @@ int main(void) {
   test_dest_imprint_due();
   test_dest_no_input_neutral();
   test_dest_stays_black();
+  test_vivid_filter();
   return 0;
 }

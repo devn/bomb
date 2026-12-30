@@ -18,6 +18,7 @@ static look_t make(int fill, int view) {
   l.cmap.cmap = cmap_heat;
   l.rule.image_window_size = 5;
   l.motion = 1;
+  l.vivid = 1;
   l.rule.flame_cp.xform[0].density = 1;
   return l;
 }
@@ -74,6 +75,20 @@ static void test_breed_parse_before_motion(void) {
   strcpy(old + k, "\n");
   assert(breed_parse(old, &b));
   assert(b.motion == -1 && b.warp == 2 && b.shape == 4 && b.rule.rule == 3);
+  assert(b.vivid == 0);
+  {                                          /* and before soft and vivid */
+    struct { rule_t rule; cmap_t cmap; int warp, shape, motion; } two;
+    memset(&two, 0, sizeof two);
+    two.rule = a.rule; two.cmap = a.cmap;
+    two.warp = 2; two.shape = 4; two.motion = 1;
+    k = snprintf(buf, sizeof buf, "v2 %d ", (int) sizeof two);
+    for (i = 0; i < (int) sizeof two; i++)
+      k += snprintf(buf + k, sizeof buf - k, "%02x", ((unsigned char *) &two)[i]);
+    assert(breed_parse(buf, &b));
+    assert(b.motion == 1 && b.vivid == 0 && b.warp == 2 && b.rule.rule == 3);
+    a.vivid = 1;
+    assert(breed_format(&a, buf, sizeof buf) && breed_parse(buf, &b) && b.vivid == 1);
+  }
   old[strlen(old) - 3] = 0;                  /* cut short */
   assert(!breed_parse(old, &b));
   puts("PASS test_breed_parse_before_motion");

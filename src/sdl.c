@@ -449,7 +449,7 @@ static void dim_rows(int y0, int y1) {
 static void draw_status(void) {
   extern const char *warp_style_name(void);
   extern const char *scope_name(void);
-  extern int motion_get(void);
+  extern int motion_get(void), vivid_get(void);
   extern int sdl_note_glow, look_bred, symbiote_on;
   extern double symbiote_ms;
   int breed_likes(void); void breed_load(void);
@@ -463,6 +463,9 @@ static void draw_status(void) {
   s.warp = warp_style_name();
   s.shape = scope_name();
   s.motion = motion_get();
+  s.colors = !strcmp(sound_patch_name(), "classic") ||
+             !strcmp(sound_patch_name(), "bands") ? ""
+           : vivid_get() ? "vivid" : "soft";
   s.camera = camera_active;
   s.word = word_active;
   /* the tempo listen mode uses: tapped, else BTrack's, else aubio's,
@@ -550,6 +553,15 @@ static void word_key(SDL_Keycode s) {
   }
 }
 
+/* one stray key must not end a show: esc and ^C only say how */
+static void how_to_quit(void) {
+#ifdef __APPLE__
+  sdl_message("to quit: cmd-Q");
+#else
+  sdl_message("to quit: ctrl-shift-Q");
+#endif
+}
+
 static void pump_events(void) {
   SDL_Event e;
   while (SDL_PollEvent(&e)) {
@@ -577,7 +589,9 @@ static void pump_events(void) {
     case SDL_KEYDOWN: {
       SDL_Keycode s = e.key.keysym.sym;
       Uint16 mod = e.key.keysym.mod;
-      if (word_entry && !(mod & KMOD_GUI)) {
+      if (s == SDLK_q && (mod & KMOD_CTRL) && (mod & KMOD_SHIFT)) {
+        push_key(3);
+      } else if (word_entry && !(mod & KMOD_GUI)) {
         word_key(s);
       } else if (mod & KMOD_GUI) {
         /* cmd-q quits, cmd-f / cmd-enter toggle fullscreen */
@@ -585,9 +599,13 @@ static void pump_events(void) {
         else if (s == SDLK_f || s == SDLK_RETURN) toggle_fullscreen();
       } else if (mod & KMOD_CTRL) {
         /* new controls, on keys bomb doesn't see so they work in every
-           organ: ^B bands, ^T tap tempo, ^W webcam */
+           organ: ^B bands, ^T tap tempo, ^V colors, ^W webcam */
         if (s == SDLK_b) sound_cycle_patch();
         else if (s == SDLK_t) sdl_tap_tempo();
+        else if (s == SDLK_v) {
+          extern void vivid_toggle(void);
+          vivid_toggle();
+        } else if (s == SDLK_c) how_to_quit();
         else if (s == SDLK_w) glyph_toggle_camera();
         else if (s >= SDLK_a && s <= SDLK_z) push_key(s - SDLK_a + 1);
       } else if (s == SDLK_TAB) {
@@ -640,7 +658,7 @@ static void pump_events(void) {
                     s == SDLK_PAGEDOWN ? HELP_ROWS - 2 :
                     s == SDLK_HOME ? -100000 : 100000);
       } else if (s == SDLK_ESCAPE) {
-        push_key(27);
+        how_to_quit();
       } else if (s == SDLK_UP) {
         sound_gain++;           /* audio input gain, as on windows */
       } else if (s == SDLK_DOWN) {

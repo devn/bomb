@@ -9,6 +9,7 @@ typedef struct { const char *label; char text[STATUS_WIDTH + 1]; } status_row_t;
 typedef struct {
   double fps;
   const char *warp, *shape;      /* names; shape "off" isn't shown */
+  const char *colors;           /* "soft", "vivid"; "" or 0 = neither */
   int motion, camera, word;
   double bpm;                    /* 0 = not known */
   int tapped;

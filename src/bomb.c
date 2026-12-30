@@ -309,6 +309,13 @@ int bomb_black(void) {
    return cmap.cmap == cmap_black && !auto_mode;
 }
 
+/* how white a palette place is once a pulse has faded, 0..255 */
+int bomb_cmap_rest(int i) {
+   const u_char *c = target_cmap[i];
+   int low = c[0] < c[1] ? c[0] : c[1];
+   return c[2] < low ? c[2] : low;
+}
+
 static cmap_t *hidden_cmap = 0;
 
 /* the garden's hits: palette places 1 to 29 go white, by strength, unless
@@ -1864,6 +1871,9 @@ int scope_get(void);
 void scope_set(int s);
 int motion_get(void);
 void motion_set(int on);
+int vivid_get(void);
+void vivid_set(int on);
+void vivid_pick(void);
 
 void bomb_current_look(look_t *l) {
   memset(l, 0, sizeof *l);
@@ -1872,6 +1882,7 @@ void bomb_current_look(look_t *l) {
   l->warp = warp_style_get();
   l->shape = scope_get();
   l->motion = motion_get();
+  l->vivid = vivid_get();
 }
 
 
@@ -1910,6 +1921,7 @@ static void apply_look(const look_t *l) {
   warp_style_set(l->warp);
   scope_set(l->shape);
   motion_set(l->motion);
+  vivid_set(l->vivid);
 }
 
 /* chimera: two looks of different views that take turns, a phrase each */
@@ -2450,6 +2462,7 @@ void rot_cut(int k) {
     o->look.warp = warp_style_get();
     o->look.shape = scope_get();
     o->look.motion = motion_get();
+    o->look.vivid = vivid_get();
     if (o->boards) {
       boards_to(o->store, 7);
       o->dbuf = dbuf;
@@ -2881,6 +2894,7 @@ static void pace_frame(void) {
     }
     distrib(distrib_new, 0, &cmap, 0);
     fade2cmap(&cmap);
+    vivid_pick();
   }
   breed_not_view = -1;
   if (why == PACE_JUMP) sdl_blend_next = PACE_JUMP_MELT;

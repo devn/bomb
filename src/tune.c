@@ -397,6 +397,7 @@ extern double tempo_bpm;
 const char *warp_style_name(void);
 const char *scope_name(void);
 int motion_get(void);
+int vivid_get(void);
 void sdl_message(const char *fmt, ...);
 
 extern int look_bred, rot_active;
@@ -412,12 +413,12 @@ int tune_look_json(char *buf, int n) {
   int v = rule.rule, under = bomb_symbiote_view(), k;
   const char *view = v >= 0 && v < NVIEWS ? view_names[v] : "?";
   k = snprintf(buf, n, "\"view\":\"%s\",\"under\":\"%s\",\"sound\":\"%s\","
-               "\"warp\":\"%s\",\"shape\":\"%s\",\"motion\":%d,\"smooth\":%d,\"camera\":%d,"
+               "\"warp\":\"%s\",\"shape\":\"%s\",\"motion\":%d,\"vivid\":%d,\"smooth\":%d,\"camera\":%d,"
                "\"word\":%d,\"cutting\":%d,\"melt\":%d,\"steps_per_s\":%.0f,"
                "\"bsize\":%d,\"intensity\":%.2f",
                view, under >= 0 && under < NVIEWS ? view_names[under] : "",
                sound_patch ? sound_patch->name : "classic", warp_style_name(),
-               scope_name(), motion_get(), sdl_smooth, camera_active, word_active, rot_active,
+               scope_name(), motion_get(), vivid_get(), sdl_smooth, camera_active, word_active, rot_active,
                sdl_melt_clear_secs() < 1, view_rate(), rule.bsize,
                analysis_get()->intensity);
   return k < n ? k : n - 1;
@@ -444,12 +445,12 @@ void tune_vote(int up) {
   strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%S", localtime(&t));
   if (!f) { sdl_message("can't write bomb-votes.jsonl"); return; }
   fprintf(f, "{\"time\":\"%s\",\"vote\":%d,\"view\":\"%s\",\"rule\":%d,"
-          "\"sound\":\"%s\",\"warp\":\"%s\",\"shape\":\"%s\",\"motion\":%d,\"smooth\":%d,"
+          "\"sound\":\"%s\",\"warp\":\"%s\",\"shape\":\"%s\",\"motion\":%d,\"vivid\":%d,\"smooth\":%d,"
           "\"sens\":%d,\"gain\":%d,\"camera\":%d,\"word\":%d,\"bred\":%d,"
           "\"kind\":\"%s\",\"cut\":\"%s\",",
           when, up ? 1 : -1, view, look.rule.rule,
           sound_patch ? sound_patch->name : "classic", warp_style_name(),
-          scope_name(), look.motion, sdl_smooth, sound_sens, sound_gain, camera_active,
+          scope_name(), look.motion, look.vivid, sdl_smooth, sound_sens, sound_gain, camera_active,
           word_active, look_bred,
           breed_kind_label(look_bred), cut);
   fprintf(f, "\"cmap\":%d,\"cmap_index\":%d,\"speed\":%d,\"mask\":%d,"

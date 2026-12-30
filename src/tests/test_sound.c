@@ -67,6 +67,7 @@ static int nsaid = 0;
 int rule_symmetry(int r) { return sym_one; }
 static int black = 0;
 int bomb_black(void) { return black; }
+int bomb_cmap_rest(int i) { return 255; }
 void pulse_cmap_white() { flashes++; }
 void pulse_cmap_rotate() { flashes++; }
 void pulse_cmap_soft(double s) { flashes++; }
@@ -384,6 +385,38 @@ static void test_liquid_looks(void) {
   puts("PASS test_liquid_looks");
 }
 
+/* soft and vivid fade into each other; a new look is vivid more often the
+   louder the music is, but never always */
+static void test_vivid_colors(void) {
+  extern double patch_vivid, dest_vivid;
+  int vivid_get(void);
+  void vivid_set(int on), vivid_toggle(void), vivid_pick(void);
+  int i;
+  start(1);
+  set_patch(&p_listen);
+  vivid_set(0);
+  run(3);
+  assert(!vivid_get() && patch_vivid == 0);
+  vivid_toggle();
+  run(0.5);
+  assert(vivid_get() && patch_vivid > 0.1 && patch_vivid < 0.6);
+  run(3);
+  assert(patch_vivid == 1 && dest_vivid == 1);
+  for (i = 0; i < 2; i++) {
+    analysis_t *a = (analysis_t *) analysis_get();
+    double was = a->intensity;
+    int k, n = 0;
+    a->intensity = i ? 1 : 0;
+    for (k = 0; k < 2000; k++) { vivid_pick(); n += vivid_get(); }
+    a->intensity = was;
+    if (i) assert(n > 1550 && n < 1850); else assert(n > 300 && n < 500);
+  }
+  vivid_set(0);
+  run(3);
+  assert(patch_vivid == 0);
+  puts("PASS test_vivid_colors");
+}
+
 /* auto mode turns motion on and off; with it off, only the key does */
 static void test_motion_in_auto(void) {
   int i, on = 0;
@@ -629,6 +662,7 @@ int main(void) {
   test_bass_flips();
   test_liquid_looks();
   test_motion_in_auto();
+  test_vivid_colors();
   test_classic_is_plain();
   test_beats_counted_once();
   test_patch_name_kept();

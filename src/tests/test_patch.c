@@ -374,6 +374,33 @@ static void test_garden_section(void) {
   puts("PASS test_garden_section");
 }
 
+/* vivid: an ordinary level shows the whole palette, quiet dims it, loud
+   goes past it */
+static void test_vivid(void) {
+  extern double patch_vivid;
+  patch_t p;
+  patch_out_t o;
+  analysis_t a;
+  assert(patch_builtin("listen", &p));
+  patch_vivid = 1;
+  memset(&a, 0, sizeof a);
+  a.intensity = 0.4; a.brightness = 0.5;
+  patch_eval(&p, &a, 0, 0.02, &o);
+  assert(fabs(o.cont[D_BRIGHT] - 1) < 1e-9 && fabs(o.cont[D_SAT] - 1) < 1e-9);
+  patch_reset(&p); a.intensity = 0.05;
+  patch_eval(&p, &a, 0, 0.02, &o);
+  assert(o.cont[D_BRIGHT] < 0.75 && o.cont[D_SAT] < 0.8);
+  patch_reset(&p); a.intensity = 1;
+  patch_eval(&p, &a, 0, 0.02, &o);
+  assert(o.cont[D_BRIGHT] > 1.1 && o.cont[D_SAT] > 1.3 && o.cont[D_SAT] <= 1.6);
+  patch_vivid = 0.5;                          /* half way from soft to vivid */
+  patch_reset(&p); a.intensity = 0.4;
+  patch_eval(&p, &a, 0, 0.02, &o);
+  assert(o.cont[D_BRIGHT] > 0.85 && o.cont[D_BRIGHT] < 0.95);
+  patch_vivid = 0;
+  puts("PASS test_vivid");
+}
+
 int main(void) {
   test_patch_parse_ok();
   test_patch_parse_errors();
@@ -389,5 +416,6 @@ int main(void) {
   test_patch_views();
   test_patch_warp_dests();
   test_garden_section();
+  test_vivid();
   return 0;
 }

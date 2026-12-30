@@ -656,6 +656,7 @@ void sound_adjust_sens(int delta) {
   sdl_message("sensitivity %+d", sound_sens);
 }
 
+static void vivid_fade(double dt);
 extern double fps;
 int sdl_note_glow = 0;   /* frames left to show a note on the ^F line */
 
@@ -708,6 +709,7 @@ void sdl_sound_frame(int frame) {
     patch_speed_active = patch_has_dest(sound_patch, D_SPEED);
     /* listening patches react two notches gentler than the dial says:
        0 is a calm default, +5 still reaches strong.  bands stays as it was */
+    vivid_fade(dt);
     patch_eval(sound_patch, analysis_get(),
                sound_patch == &p_bands ? sound_sens : sound_sens - 2, dt, &out);
     bass_flips(out.has[D_CYCLE] ? out.cont[D_CYCLE] : 0, dt);
@@ -775,6 +777,29 @@ static int motion_on = 0;                /* F12; auto mode turns it on and off *
 
 int motion_get(void) { return motion_on; }
 void motion_set(int on) { if (on >= 0) motion_on = on != 0; }   /* -1: as it is */
+
+/* the colors of listen mode: soft, or vivid (^V).  part of a look; one fades
+   into the other */
+extern double patch_vivid, dest_vivid;
+static int vivid_on = 0;
+int vivid_get(void) { return vivid_on; }
+void vivid_set(int on) { vivid_on = on != 0; }
+void vivid_toggle(void) {
+  vivid_on = !vivid_on;
+  sdl_message("colors %s%s", vivid_on ? "vivid" : "soft",
+              sound_patch && sound_patch != &p_bands ? "" : " (in listen mode)");
+}
+/* auto mode, for a new look: more often vivid the louder it is */
+void vivid_pick(void) {
+  double p = 0.2 + 0.8 * analysis_get()->intensity;
+  vivid_on = rand() / (RAND_MAX + 1.0) < (p > 0.85 ? 0.85 : p);
+}
+static void vivid_fade(double dt) {
+  double d = vivid_on - patch_vivid, most = dt / 1.5;
+  patch_vivid += d > most ? most : d < -most ? -most : d;
+  dest_vivid = patch_vivid;
+}
+
 void motion_toggle(void) {
   motion_on = !motion_on;
   sdl_message("motion %s", !motion_on ? "off" : sound_patch && sound_patch != &p_bands

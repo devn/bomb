@@ -285,6 +285,12 @@ static int dest_kind(int d) {
   return 0;
 }
 
+/* 0 = soft colors: bright and sat only fall below the full palette.
+   1 = vivid: they swing about it, below when the source is low, past it when
+   it is high.  between = a mix, while one fades into the other */
+double patch_vivid = 0;
+#define VIVID_MID 0.4           /* an ordinary level */
+
 void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
                 patch_out_t *o) {
   double scale = pow(1.3, sens);
@@ -306,7 +312,15 @@ void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
       else
         r->state = target;
       switch (dest_kind(r->dest)) {
-      case 1: o->cont[r->dest] -= amt * (1.0 - r->state); break;
+      case 1:
+        {
+          double soft = -(1.0 - r->state), vivid;
+          if (r->state < VIVID_MID) vivid = -(1 - r->state / VIVID_MID);
+          else vivid = (r->dest == D_SAT ? 1.6 : 0.6) *
+                       (r->state - VIVID_MID) / (1 - VIVID_MID);
+          o->cont[r->dest] += amt * (soft + (vivid - soft) * patch_vivid);
+        }
+        break;
       case 2: o->cont[r->dest] += amt * (r->state - 0.5); break;
       default: o->cont[r->dest] += amt * r->state;
       }
@@ -327,7 +341,8 @@ void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
     }
   }
   for (i = 0; i < D_N; i++)
-    o->cont[i] = clamp(o->cont[i], dest_kind(i) ? 0 : -1, 1);
+    o->cont[i] = clamp(o->cont[i], dest_kind(i) ? 0 : -1,
+                       dest_kind(i) == 1 ? 1 + 0.6 * patch_vivid : 1);
 }
 
 /* ---- patch files ------------------------------------------------------ */
