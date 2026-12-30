@@ -20,6 +20,7 @@
 #include "motion.h"
 #include "liquid.h"
 #include "garden.h"
+#include "mover.h"
 #include "iris.h"
 #include "tune.h"
 #include "patch.h"
@@ -728,7 +729,7 @@ void sdl_sound_frame(int frame) {
     int beats = analysis_has_tracker() ? analysis_get()->beat
                                        : sdl_beat_count != last_beat_count;
     iris_listen(analysis_get(), beats);
-    garden_listen(analysis_get(), beats);
+    garden_listen(analysis_get(), beats); mover_listen(analysis_get(), beats);
     grid_beat_count += analysis_has_tracker() ? analysis_get()->beat != 0
                                               : sdl_beat_count != last_beat_count;
     /* BTrack or aubio tracks the tempo itself; a tapped tempo, or bomb's

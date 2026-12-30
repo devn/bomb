@@ -75,6 +75,7 @@ void glyph_imprint(double s) {}
 void sound_section_change(void) {}
 void iris_listen(const analysis_t *a, int beats) {}
 void garden_listen(const analysis_t *a, int beats) {}
+void mover_listen(const analysis_t *a, int beats) {}
 void tune_frame(const analysis_t *a, double f) {}
 void tune_poll(double f) {}
 void scope_listen(const analysis_t *a, double dt) {}

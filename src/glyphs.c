@@ -26,6 +26,7 @@
 #include "sdl_bomb.h"
 #include "pace.h"
 #include "garden.h"
+#include "mover.h"
 
 int camera_active = 0;
 char *sdl_camera_device = NULL;
@@ -176,6 +177,7 @@ extern image8_t fb;
 int rule_symmetry(int rule);
 
 int word_active = 0;
+int moving_active = 0;           /* a moving picture (^P) is the live glyph */
 static unsigned char live[GW * GH];
 static int live_slot = 0;
 static int live_changed = 0;
@@ -187,8 +189,9 @@ static Uint32 last_imprint = 0;
 /* the word or camera picture, for the garden to fill; 0 = none on */
 static int live_serial = 0;              /* counts the words */
 const unsigned char *glyph_live(int *w, int *h, int *camera, int *serial) {
-  *w = GW; *h = GH; *camera = camera_active; *serial = live_serial;
-  return camera_active || word_active ? live : 0;
+  *w = GW; *h = GH; *camera = camera_active || moving_active;
+  *serial = live_serial;
+  return camera_active || word_active || moving_active ? live : 0;
 }
 
 /* is the image rug showing the live glyph? */
@@ -291,7 +294,7 @@ void glyph_imprint_from(const unsigned char *src, int sw, int sh,
 /* show the live glyph in the image rug, switching to it if needed */
 /* a sound patch's imprint destination */
 void glyph_imprint(double strength) {
-  if (!camera_active && !word_active) return;
+  if (!camera_active && !word_active && !moving_active) return;
   if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_static ||
       rule.rule == rule_garden)
     return;                       /* those modes show the picture directly */
@@ -327,6 +330,7 @@ static void word_show(const char *text, int quiet) {
     camera_close();
     camera_active = 0;
   }
+  moving_active = 0;
   render_word(text, live);
   live_slot = iclamp(current_image, N_RAM_IMAGES);
   glyph_from_gray(live_slot, live, GW, GH);
@@ -372,7 +376,7 @@ static int camera_start(int quiet) {
     return 0;
   }
   camera_active = 1;
-  word_active = 0;
+  word_active = moving_active = 0;
   camera_frames = 0;
   live_slot = iclamp(current_image, N_RAM_IMAGES);
   if (!quiet) sdl_message("camera: %s", name);   /* the picture follows */
@@ -394,6 +398,41 @@ void glyph_toggle_camera(void) {
     return;
   }
   camera_start(0);
+}
+
+/* ---- moving pictures -------------------------------------------------- */
+
+#define MOVING_PRESS 0.25         /* into the image rug, each time it is drawn */
+#define MOVING_PRESS_IN 0.12      /* into the other views */
+static Uint32 moving_at = 0;            /* when the last one was drawn */
+
+static void moving_draw(Uint32 now) {
+  mover_frame((now - moving_at) / 1000.0, live);
+  moving_at = now;
+  glyph_from_gray(live_slot, live, GW, GH);
+  live_changed = 1;
+}
+
+/* ^P: the first, the next ..., and after the last, off */
+void glyph_next_moving(void) {
+  auto_cam_on = auto_word_on = 0;
+  if (moving_active && mover_kind() == MOVER_N - 1) {
+    moving_active = 0;
+    restore_live_slot();
+    sdl_message("moving picture off");
+    return;
+  }
+  if (!moving_active) {
+    if (camera_active) { camera_close(); camera_active = 0; }
+    word_active = 0;
+    live_slot = iclamp(current_image, N_RAM_IMAGES);
+    mover_start(0);
+    moving_active = 1;
+    moving_draw(SDL_GetTicks());
+    if (rule.rule == rule_rug_image) show_live();   /* else the view stays */
+  } else
+    mover_show(mover_kind() + 1);
+  sdl_message("moving picture: %s", mover_name[mover_kind()]);
 }
 
 /* average frames over time (sensor noise otherwise makes the pattern
@@ -520,7 +559,7 @@ static void glyph_auto(Uint32 now) {
     if ((Sint32) (cam_due - (now + 10000)) < 0) cam_due = now + 10000;
     if ((Sint32) (word_due - (now + 10000)) < 0) word_due = now + 10000;
   }
-  if (!auto_mode || camera_active || word_active || rot_active) return;
+  if (!auto_mode || camera_active || word_active || moving_active || rot_active) return;
   if (rule_lock || !(rule_mask & (1 << rule_rug_image))) return;
 
   if (glyph_auto_camera && !auto_cam_dead && now >= cam_due &&
@@ -580,7 +619,8 @@ void glyph_frame(int frame) {
       live_changed = 0;
     }
   }
-  if (!camera_active && !word_active) return;
+  if (moving_active && SDL_GetTicks() - moving_at >= 32) moving_draw(SDL_GetTicks());
+  if (!camera_active && !word_active && !moving_active) return;
   rep_live = live_changed;
   if (rule.rule == rule_garden) {     /* it looks at the picture itself */
     live_changed = 0;
@@ -588,7 +628,12 @@ void glyph_frame(int frame) {
   }
 
   if (rug_shows_live()) {
-    if (live_changed) drive_rug();
+    if (live_changed) {
+      drive_rug();
+      /* the rug takes seconds to soak a picture up; one that moves is
+         pressed in as well, or it melts to mud */
+      if (moving_active) glyph_imprint_from(live, GW, GH, MOVING_PRESS);
+    }
     live_changed = 0;
     last_beats = sdl_beat_count;
     return;
@@ -600,6 +645,16 @@ void glyph_frame(int frame) {
   if (rule.rule == rule_static) {     /* the image shows through the noise */
     if (live_changed || 0 == frame % 20) drive_static();
     live_changed = 0;
+    return;
+  }
+  if (moving_active && rule.rule != rule_iris && !is_rd()) {
+    /* a little all the time, so that it moves; not only on the beats */
+    if (live_changed) {
+      glyph_imprint_from(live, GW, GH, MOVING_PRESS_IN);
+      rep_imprint = MOVING_PRESS_IN;
+    }
+    live_changed = 0;
+    last_beats = sdl_beat_count;
     return;
   }
   if (is_rd() && live_changed) drive_rd();
@@ -626,7 +681,7 @@ void glyph_frame(int frame) {
    swapped in) this frame's glyph, as glyph_frame gave the view on
    screen.  Returns 1 if something landed */
 int glyph_replay(void) {
-  if (!camera_active && !word_active) return 0;
+  if (!camera_active && !word_active && !moving_active) return 0;
   if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_garden) return 0;
   if (rule.rule == rule_static) {
     if (!rep_live && 0 != rep_frame % 20) return 0;

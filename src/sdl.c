@@ -599,7 +599,7 @@ static void pump_events(void) {
         else if (s == SDLK_f || s == SDLK_RETURN) toggle_fullscreen();
       } else if (mod & KMOD_CTRL) {
         /* new controls, on keys bomb doesn't see so they work in every
-           organ: ^B bands, ^T tap tempo, ^V colors, ^W webcam */
+           organ: ^B bands, ^T tap tempo, ^V colors, ^W webcam, ^P moving pictures */
         if (s == SDLK_b) sound_cycle_patch();
         else if (s == SDLK_t) sdl_tap_tempo();
         else if (s == SDLK_v) {
@@ -607,6 +607,10 @@ static void pump_events(void) {
           vivid_toggle();
         } else if (s == SDLK_c) how_to_quit();
         else if (s == SDLK_w) glyph_toggle_camera();
+        else if (s == SDLK_p) {
+          extern void glyph_next_moving(void);
+          glyph_next_moving();
+        }
         else if (s >= SDLK_a && s <= SDLK_z) push_key(s - SDLK_a + 1);
       } else if (s == SDLK_TAB) {
         word_entry = 1;         /* type a word to use as a glyph */

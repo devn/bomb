@@ -542,6 +542,7 @@ whatever the organs are doing:
   F10 cut rotation on / off
   F12 motion on / off
   ^V  colors: soft / vivid
+  ^P  next moving picture, then off
 
 Iris (F2) is a kaleidoscope tunnel
 drawn at high resolution.  Notes and
@@ -597,6 +598,21 @@ point, or slow whirlpools, broad or
 fine.  It keeps drifting, turns into
 another after half a minute or so, and
 moves at the pace of the song.
+
+^P shows a picture that moves with the
+music: a mandala, moire rings, a spiral,
+a ringing plate, eyes within eyes,
+turning tiles and op-art stripes.  Each
+press brings the next, and after the
+last they go off.  The view stays, and
+the picture is pressed into it all the
+time.  It is clearest in the rugs,
+react/diffuse, static, quad and the
+garden, and hardly shows in acid life,
+the brain rug and Iris.  Loud music
+moves it faster, a beat pushes it, a
+bass hit that stands out turns it back,
+and a new section brings another.
 
 Listen mode has two kinds of color, and
 ^V switches between them.  Soft is hazy:
