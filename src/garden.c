@@ -131,35 +131,46 @@ static float inside(double x, double y) {
   return in[iy][ix];
 }
 
-/* the distance to the nearest pixel of the other side by way of x, y */
-static float via(int y, int x, float sign, float far, float d) {
-  float o = in[y][x] * sign;
-  o = (o < 0 ? 0 : o) + far;
-  return o < d ? o : d;
+/* the distance to the nearest pixel of the other side by way of one that is
+   v from its own edge and far away */
+static float via(float v, float sign, float far) {
+  float o = v * sign;
+  return (o < 0 ? 0 : o) + far;
+}
+static float least(float a, float b) { return a < b ? a : b; }
+
+/* one row of a sweep: from the row n already swept, then along the row */
+static void sweep(float *row, const float *n, int way) {
+  float s[GW], d[GW];
+  int x;
+  for (x = 1; x < GW - 1; x++) {
+    float g = row[x] > 0 ? 1 : -1, a, b;
+    a = least(row[x] * g, via(n[x], g, 1));
+    b = least(via(n[x - 1], g, 1.41f), via(n[x + 1], g, 1.41f));
+    s[x] = g;
+    d[x] = least(a, b);
+  }
+  if (way > 0) for (x = 1; x < GW - 1; x++)
+    row[x] = least(d[x], via(row[x - 1], s[x], 1)) * s[x];
+  else for (x = GW - 2; x > 0; x--)
+    row[x] = least(d[x], via(row[x + 1], s[x], 1)) * s[x];
 }
 
 static void take_shape(const unsigned char *p, int w, int h, float ease, float level) {
-  int x, y;
-  for (y = 0; y < GH; y++)
+  int x, y, at[GW];
+  for (x = 0; x < GW; x++) at[x] = x * w / GW;
+  for (y = 0; y < GH; y++) {
+    const unsigned char *q = p + (y * h / GH) * w;
+    unsigned char row[GW];
+    for (x = 0; x < GW; x++) row[x] = q[at[x]];
     for (x = 0; x < GW; x++) {
-      seen[y][x] += (p[(y * h / GH) * w + x * w / GW] - seen[y][x]) * ease;
+      seen[y][x] += (row[x] - seen[y][x]) * ease;
       in[y][x] = seen[y][x] > level ? 99 : -99;
     }
+  }
   /* two sweeps: down, then back up */
-  for (y = 1; y < GH; y++)
-    for (x = 1; x < GW - 1; x++) {
-      float s = in[y][x] > 0 ? 1 : -1, d = in[y][x] * s;
-      d = via(y - 1, x, s, 1, d); d = via(y, x - 1, s, 1, d);
-      d = via(y - 1, x - 1, s, 1.41f, d); d = via(y - 1, x + 1, s, 1.41f, d);
-      in[y][x] = d * s;
-    }
-  for (y = GH - 2; y >= 0; y--)
-    for (x = GW - 2; x > 0; x--) {
-      float s = in[y][x] > 0 ? 1 : -1, d = in[y][x] * s;
-      d = via(y + 1, x, s, 1, d); d = via(y, x + 1, s, 1, d);
-      d = via(y + 1, x + 1, s, 1.41f, d); d = via(y + 1, x - 1, s, 1.41f, d);
-      in[y][x] = d * s;
-    }
+  for (y = 1; y < GH; y++) sweep(in[y], in[y - 1], 1);
+  for (y = GH - 2; y >= 0; y--) sweep(in[y], in[y + 1], -1);
 }
 
 void garden_fill(const unsigned char *pic, int w, int h) {
@@ -353,6 +364,48 @@ static void grow(double dt) {
 static float tip[NU + 1];       /* how far out a petal's edge is, across it */
 static float mid[NU + 1];       /* 1 along its middle, -1 at its sides */
 
+/* one row of the field, a sum at a time across the row, so that the compiler
+   can do several pixels at once */
+static float fx[GW], fy[GW];    /* where each pixel looks */
+static float fu[GW], fv[GW];    /* turns round the hearts, and rows outward */
+static float fg[GW];            /* how fast f turns there, radians a pixel */
+
+static void field(float y, float wx, const float *wy, const float *hx,
+                  const float *hy, const float *hm, float wind) {
+  float re[GW], im[GW], gx[GW], gy[GW], dx[GW], dy[GW], t;
+  int i, k, x;
+  for (x = 0; x < GW; x++) {
+    fx[x] = x + wx; fy[x] = y + wy[x];
+    re[x] = 1; im[x] = gx[x] = gy[x] = 0;
+  }
+  for (i = 0; i < nh; i++) {
+    float ax = hx[i], ay = hy[i], m = hm[i];
+    for (x = 0; x < GW; x++) {
+      float ex = fx[x] - ax, ey = fy[x] - ay, r = m / (ex * ex + ey * ey + 0.5f);
+      gx[x] += ex * r; gy[x] += ey * r;
+      dx[x] = ex * (1 / 30.0f); dy[x] = ey * (1 / 30.0f);
+    }
+    for (k = ht[i].m; ; ) {              /* times (dx, dy) to the m */
+      if (k & 1) for (x = 0; x < GW; x++) {
+        t = re[x] * dx[x] - im[x] * dy[x];
+        im[x] = re[x] * dy[x] + im[x] * dx[x];
+        re[x] = t;
+      }
+      if (!(k >>= 1)) break;
+      for (x = 0; x < GW; x++) {
+        t = dx[x] * dx[x] - dy[x] * dy[x];
+        dy[x] = 2 * dx[x] * dy[x];
+        dx[x] = t;
+      }
+    }
+  }
+  for (x = 0; x < GW; x++) {
+    fv[x] = 0.11032f * lg2(re[x] * re[x] + im[x] * im[x] + 1e-30f);  /* ln|f| / 2 pi */
+    fu[x] = angle(im[x], re[x]) / TAU + wind * fv[x];
+    fg[x] = sqrtf(gx[x] * gx[x] + gy[x] * gy[x]);
+  }
+}
+
 static void draw_garden(image8_t *fb) {
   static float wx[GH], wy[GW];
   float bend = (float) wander, slide = (float) (flow + surge), wind = (float) twist;
@@ -377,29 +430,17 @@ static void draw_garden(image8_t *fb) {
   for (x = 0; x < GW; x++) wy[x] = 7 * sn(x * 0.027f - bend) + 3 * sn(x * 0.06f + bend);
   for (y = 0; y < GH; y++) {
     unsigned char *out = fb->p + y * fb->stride;
+    field(y + 0.0f, wx[y], wy, hx, hy, hm, wind);
     for (x = 0; x < GW; x++) {
-      float px = x + wx[y], py = y + wy[x], re = 1, im = 0, gx = 0, gy = 0, t;
-      float u, v, fine, below = 0, shade, c, many = 1, ix = 0;
+      float u = fu[x], v = fv[x], fine = fg[x], below = 0, shade, c, many = 1, ix = 0, t;
       int j, a, b, at;
-      for (i = 0; i < nh; i++) {
-        float dx = px - hx[i], dy = py - hy[i], r = hm[i] / (dx * dx + dy * dy + 0.5f);
-        gx += dx * r; gy += dy * r;
-        dx *= 1 / 30.0f; dy *= 1 / 30.0f;
-        for (k = ht[i].m; ; ) {          /* times (dx, dy) to the m */
-          if (k & 1) { t = re * dx - im * dy; im = re * dy + im * dx; re = t; }
-          if (!(k >>= 1)) break;
-          t = dx * dx - dy * dy; dy = 2 * dx * dy; dx = t;
-        }
-      }
-      v = 0.11032f * lg2(re * re + im * im + 1e-30f);   /* ln|f| / 2 pi */
-      u = angle(im, re) / TAU + wind * v;
       if (full > 0) {
-        ix = inside(px, py);
+        ix = inside(fx[x], fy[x]);
         if (ix > 0) many = 2;            /* smaller petals in the shape */
       }
       u *= many;
       v = v * many * 1.6f - slide + 64;
-      fine = many * sqrtf(gx * gx + gy * gy);         /* radians a pixel */
+      fine = many * fine;                /* radians a pixel */
       /* rows lie inner over outer: the first that reaches here */
       a = (int) ((u + 8) * NU) & (NU - 1);
       b = (a + NU / 2) & (NU - 1);

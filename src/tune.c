@@ -117,6 +117,12 @@ static double view_rate(void) {
   return p > 0 ? p : organ_rate;
 }
 
+/* will the next frame step the view?  (a hit can still bring one forward) */
+int tune_step_next(double fps) {
+  double r = view_rate();
+  return r <= 0 || steps_due + r / (fps > 1 ? fps : 60) >= 1;
+}
+
 int tune_organ_steps(double fps) {
   double r = view_rate();
   int n;

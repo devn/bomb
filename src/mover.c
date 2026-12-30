@@ -21,7 +21,14 @@ static int ready = 0;
 static double in_int = 0, in_bass = 0, since = 0;
 static int q_beats = 0, q_accent = 0, q_section = 0;
 
-static float sn(float x) { return sines[(int) floorf(x * 162.97466f) & 1023]; }
+/* floorf as an int; where the processor has no instruction for it, without
+   the call it would be */
+#if defined(__SSE4_1__) || defined(__aarch64__)
+static int down(float v) { return (int) floorf(v); }
+#else
+static int down(float v) { int i = (int) v; return i - (v < i); }
+#endif
+static float sn(float x) { return sines[down(x * 162.97466f) & 1023]; }
 static float cs(float x) { return sn(x + 1.5707963f); }
 
 static void prepare(void) {
@@ -130,24 +137,34 @@ static void tiles(float *o) {
   float t = (float) go, dx = 0.35f * t, dy = 0.6f * sn(0.2f * t);
   float size = 2.6f - 0.35f * (float) swell;
   int x, y;
-  for (y = 0; y < H; y++)
+  for (y = 0; y < H; y++) {
+    float v = (y - H / 2) / 100.0f * size + dy, c = 1, s = 0;
+    int j = down(v), last = 0, turned = 0;
+    v -= j + 0.5f;
     for (x = 0; x < W; x++) {
-      float u = (x - W / 2) / 100.0f * size + dx, v = (y - H / 2) / 100.0f * size + dy;
-      int i = (int) floorf(u), j = (int) floorf(v), step;
-      float when = 0.4f * t + (hash(i, j, 0) & 255) / 256.0f, p, d1, d2;
-      u -= i + 0.5f; v -= j + 0.5f;
-      step = (int) floorf(when); when -= step;
-      p = when < 0.2f ? when * 5 : 1;    /* a quarter turn, then it rests */
-      p = (p * p * (3 - 2 * p) - 1 + (step & 1) + (hash(i, j, 1) & 1)) * TAU / 4;
-      if (p != 0) {
-        float c = cs(p), s = sn(p), w = u * c - v * s;
-        v = u * s + v * c; u = w;
+      float u = (x - W / 2) / 100.0f * size + dx, w = v, d1, d2;
+      int i = down(u);
+      if (x == 0 || i != last) {         /* the next tile along */
+        float when = 0.4f * t + (hash(i, j, 0) & 255) / 256.0f, p;
+        int step = down(when);
+        last = i;
+        when -= step;
+        p = when < 0.2f ? when * 5 : 1;  /* a quarter turn, then it rests */
+        p = (p * p * (3 - 2 * p) - 1 + (step & 1) + (hash(i, j, 1) & 1)) * TAU / 4;
+        turned = p != 0;
+        c = cs(p); s = sn(p);
       }
-      d1 = fabsf(sqrtf((u + 0.5f) * (u + 0.5f) + (v + 0.5f) * (v + 0.5f)) - 0.5f);
-      d2 = fabsf(sqrtf((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f)) - 0.5f);
+      u -= i + 0.5f;
+      if (turned) {
+        float q = u * c - w * s;
+        w = u * s + w * c; u = q;
+      }
+      d1 = fabsf(sqrtf((u + 0.5f) * (u + 0.5f) + (w + 0.5f) * (w + 0.5f)) - 0.5f);
+      d2 = fabsf(sqrtf((u - 0.5f) * (u - 0.5f) + (w - 0.5f) * (w - 0.5f)) - 0.5f);
       if (d2 < d1) d1 = d2;
       o[y * W + x] = 1 - 8 * d1;
     }
+  }
 }
 
 static void stripes(float *o) {
@@ -233,6 +250,12 @@ static double between(double lo, double hi, int (*rnd)(void)) {
   return lo + (hi - lo) * (rnd() % 1000) / 999;
 }
 
+void mover_by_hand(mover_auto_t *s) {
+  s->on = s->hand = 1;
+  s->left = 60;
+  s->wait = 0;
+}
+
 int mover_auto(mover_auto_t *s, int can, int moment, double dt,
                int (*rnd)(void)) {
   if (s->on) {
@@ -249,9 +272,3 @@ int mover_auto(mover_auto_t *s, int can, int moment, double dt,
   s->left = between(15, 30, rnd);
   return 1;
 }
-void mover_by_hand(mover_auto_t *s) {
-  s->on = s->hand = 1;
-  s->left = 60;
-  s->wait = 0;
-}
-

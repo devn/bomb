@@ -21,6 +21,7 @@ static char *bomb_c_id = "@(#) $Id: bomb.c,v 1.1.1.1 2002/12/08 20:49:40 spotspo
 
 #include "defs.h"
 #include "framelog.h"
+#include "steady.h"
 #include "image.h"
 #include "image_db.h"
 #include "bomb.h"
@@ -3772,13 +3773,23 @@ bomb_work()
 
 #if defined(linux) || defined(__APPLE__) || sdl_bomb
 	if (stabilize_fps) {
-	  framelog_mark(FL_OTHER);
+#if !sdl_bomb
 	  usleep((int)(delay * 1e6));
-	  framelog_mark(FL_SLEEP);
+#endif
 	  fps = goal_fps;
 	}
 #endif
       }
+#if sdl_bomb
+      /* wake so that the picture is ready on an even beat (steady.c) */
+      if (stabilize_fps) {
+	double w = steady_wait(tune_step_next(fps), sdl_now(), 1 / goal_fps);
+	framelog_mark(FL_OTHER);
+	if (w > 0) usleep((int)(w * 1e6));
+	framelog_mark(FL_SLEEP);
+      }
+      steady_woke(sdl_now());
+#endif
     }
     begin_timer();
   }
@@ -3862,6 +3873,7 @@ bomb_work()
       /* -tune can make a view's organ step less (or more) often than the
 	 screen redraws */
       int organ_steps = tune_organ_steps(fps);
+      steady_kind(organ_steps > 0);
       int symb_steps = organ_steps;
       framelog_mark(FL_OTHER);
       while (organ_steps-- > 0)

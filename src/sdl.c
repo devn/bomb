@@ -12,6 +12,7 @@
 #include <math.h>
 #include "picture.h"
 #include "framelog.h"
+#include "steady.h"
 #include "defs.h"
 #include "breed.h"
 #include "sound.h"
@@ -897,10 +898,14 @@ static int flush_smooth(void) {
     for (i = 0; i < n; i++) iris_argb[i] = lut[hi_idx[i]];
   }
   /* a 320x200 copy for the transitions */
-  for (y = 0; y < 200; y++)
-    for (x = 0; x < 320; x++)
-      last_rgb[y * 320 + x] = iris_argb[(y * iris_h / 200 + iris_h / 400) * iris_w
-                                        + x * iris_w / 320 + iris_w / 640];
+  {
+    static int at[320];
+    if (!at[319]) for (x = 0; x < 320; x++) at[x] = x * iris_w / 320 + iris_w / 640;
+    for (y = 0; y < 200; y++) {
+      const Uint32 *row = iris_argb + (y * iris_h / 200 + iris_h / 400) * iris_w;
+      for (x = 0; x < 320; x++) last_rgb[y * 320 + x] = row[at[x]];
+    }
+  }
   ghost_flow();
   SDL_UpdateTexture(iris_tex, NULL, iris_argb, iris_w * sizeof(Uint32));
   {
@@ -917,6 +922,7 @@ static int flush_smooth(void) {
     ghost_draw();
     SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
     framelog_mark(FL_DRAW);
+    steady_shown(sdl_now());
     SDL_RenderPresent(renderer);
     framelog_mark(FL_SCREEN);
     framelog_frame();
@@ -966,12 +972,17 @@ static int flush_iris(void) {
   ghost_draw();
   SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
   framelog_mark(FL_DRAW);
+  steady_shown(sdl_now());
   SDL_RenderPresent(renderer);
   framelog_mark(FL_SCREEN);
   framelog_frame();
   pump_events();
   framelog_mark(FL_EVENTS);
   return 1;
+}
+
+double sdl_now(void) {
+  return SDL_GetPerformanceCounter() / (double) SDL_GetPerformanceFrequency();
 }
 
 /* the display's refresh rate (0 = unknown) and the window's size */
@@ -1027,6 +1038,7 @@ void sdl_flush(void) {
   picture_copy(texture);
   ghost_draw();
   framelog_mark(FL_DRAW);
+  steady_shown(sdl_now());
   SDL_RenderPresent(renderer);
   framelog_mark(FL_SCREEN);
   framelog_frame();

@@ -32,7 +32,11 @@ int iris_w = IRIS_DEFAULT_W, iris_h = IRIS_DEFAULT_H;
 
 static unsigned char *cur = 0;           /* the window picture */
 static float *pol = 0, *pnx = 0;         /* the wedge, NR x NU */
-static float *tab_r = 0, *tab_u = 0;     /* per window pixel: wedge coords */
+/* per window pixel: its place in the wedge.  the cell, and how far it is
+   on toward the next one, outward and across */
+static float *tab_r = 0;
+static int *cell = 0;
+static float *part_r = 0, *part_u = 0;
 static float *tab_t = 0;                 /* per window pixel: its angle */
 static float src_r[NR], src_u[NU];       /* per step: where each cell pulls from */
 static float side[NU];                   /* 1 at one edge of the wedge .. -1 */
@@ -72,11 +76,14 @@ static int ensure(void) {
   pol = calloc(NR * NU, sizeof(float));
   pnx = calloc(NR * NU, sizeof(float));
   tab_r = malloc(n * sizeof(float));
-  tab_u = malloc(n * sizeof(float));
+  cell = malloc(n * sizeof(int));
+  part_r = malloc(n * sizeof(float));
+  part_u = malloc(n * sizeof(float));
   tab_t = malloc(n * sizeof(float));
-  if (!cur || !pol || !pnx || !tab_r || !tab_u || !tab_t) {
-    free(cur); free(pol); free(pnx); free(tab_r); free(tab_u); free(tab_t);
-    cur = 0; pol = pnx = tab_r = tab_u = tab_t = 0;
+  if (!cur || !pol || !pnx || !tab_r || !cell || !part_r || !part_u || !tab_t) {
+    free(cur); free(pol); free(pnx); free(tab_r); free(tab_t);
+    free(cell); free(part_r); free(part_u);
+    cur = 0; pol = pnx = tab_r = part_r = part_u = tab_t = 0; cell = 0;
     return 0;
   }
   { int iu; for (iu = 0; iu < NU; iu++) side[iu] = (float) cos(M_PI * iu / (NU - 1)); }
@@ -108,10 +115,16 @@ static void build_fold(int n) {
   float k = (float) (n / M_PI);          /* angle -> wedge widths */
   for (i = 0; i < total; i++) {
     /* the same fold as fold_u, for angles already 0..2pi */
-    float v = tab_t[i] * k;
+    float v = tab_t[i] * k, rr = tab_r[i];
+    int r0, u0;
     v -= 2.0f * (int) (v * 0.5f);
     if (v > 1.0f) v = 2.0f - v;
-    tab_u[i] = v * (NU - 1);
+    v *= NU - 1;
+    if (rr >= NR - 1.001f) rr = NR - 1.001f;
+    if (v >= NU - 1.001f) v = NU - 1.001f;
+    r0 = (int) rr; u0 = (int) v;
+    cell[i] = r0 * NU + u0;
+    part_r[i] = rr - r0; part_u[i] = v - u0;
   }
   fold_n = n;
 }
@@ -232,7 +245,8 @@ void step_rule_iris(int frame, rule_t *p, image8_t *fb) {
   int x, y, i, n, ir, iu;
   double base;
   double zoom, twist, half, decay;
-  float *t;
+  float *t, fu[NU], p0[NU], p1[NU], p2[NU], p3[NU];
+  int at[NU];
   unstepped = 0;
   if (!ensure()) return;
   base = (iris_h < iris_w ? iris_h : iris_w) / 2.0;
@@ -288,17 +302,24 @@ void step_rule_iris(int frame, rule_t *p, image8_t *fb) {
       r0 = (int) s; fr = (float) (s - r0);
       a0 = pol + r0 * NU; a1 = a0 + NU;
     }
+    /* (places, then the cells there, then the sums: apart, the compiler
+       can do several at once) */
     for (iu = 0; iu < NU; iu++) {
       float su = src_u[iu] + off + pools * side[iu];
-      int u0;
-      float fu;
-      if (su < 0) su = -su;                       /* mirrored at the edges */
-      if (su > NU - 1.001f) su = 2 * (NU - 1.001f) - su;
-      if (su < 0) su = 0;
-      u0 = (int) su;
-      fu = su - u0;
-      float v = (a0[u0] * (1 - fu) + a0[u0 + 1] * fu) * (1 - fr)
-              + (a1[u0] * (1 - fu) + a1[u0 + 1] * fu) * fr;
+      su = su < 0 ? -su : su;                     /* mirrored at the edges */
+      su = su > NU - 1.001f ? 2 * (NU - 1.001f) - su : su;
+      su = su < 0 ? 0 : su;
+      at[iu] = (int) su;
+      fu[iu] = su - at[iu];
+    }
+    for (iu = 0; iu < NU; iu++) {
+      int u0 = at[iu];
+      p0[iu] = a0[u0]; p1[iu] = a0[u0 + 1];
+      p2[iu] = a1[u0]; p3[iu] = a1[u0 + 1];
+    }
+    for (iu = 0; iu < NU; iu++) {
+      float v = (p0[iu] * (1 - fu[iu]) + p1[iu] * fu[iu]) * (1 - fr)
+              + (p2[iu] * (1 - fu[iu]) + p3[iu] * fu[iu]) * fr;
       o[iu] = (float) (v * decay);
     }
   }
@@ -319,18 +340,21 @@ void step_rule_iris(int frame, rule_t *p, image8_t *fb) {
   nq = q_beats = q_sections = q_onsets = 0;
 
   /* the window: each pixel reads its folded place in the wedge */
-  for (i = 0; i < iris_w * iris_h; i++) {
-    float rr = tab_r[i], uu = tab_u[i], fr, fu, v;
-    int r0, u0;
-    const float *a0;
-    if (rr >= NR - 1.001f) rr = NR - 1.001f;
-    if (uu >= NU - 1.001f) uu = NU - 1.001f;
-    r0 = (int) rr; u0 = (int) uu;
-    fr = rr - r0; fu = uu - u0;
-    a0 = pol + r0 * NU + u0;
-    v = (a0[0] * (1 - fu) + a0[1] * fu) * (1 - fr)
-      + (a0[NU] * (1 - fu) + a0[NU + 1] * fu) * fr;
-    cur[i] = (unsigned char) (v > 255 ? 255 : v);
+  for (i = 0; i < iris_w * iris_h; i += n) {
+    const float *pr = part_r + i, *pu = part_u + i;
+    const int *c = cell + i;
+    unsigned char *out = cur + i;
+    n = iris_w * iris_h - i;
+    if (n > NU) n = NU;
+    for (x = 0; x < n; x++) {
+      const float *a = pol + c[x];
+      p0[x] = a[0]; p1[x] = a[1]; p2[x] = a[NU]; p3[x] = a[NU + 1];
+    }
+    for (x = 0; x < n; x++) {
+      float v = (p0[x] * (1 - pu[x]) + p1[x] * pu[x]) * (1 - pr[x])
+              + (p2[x] * (1 - pu[x]) + p3[x] * pu[x]) * pr[x];
+      out[x] = (unsigned char) (int) (v > 255 ? 255 : v);
+    }
   }
 
   /* a 320x200 copy for the rest of bomb */

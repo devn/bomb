@@ -212,10 +212,12 @@ static unsigned char live_at(int bx, int by) {   /* board coordinates */
    speed, in only 4 steps (0-3).  a pixel near a step would flicker between
    speeds with every camera frame, so it changes step only when its
    brightness has clearly moved. */
+/* (the boards lie in memory by columns, so these loops go down them) */
 static void drive_rug(void) {
-  int x, y, k = 0;
-  for (y = 0; y < YSIZE + 2; y++)
-    for (x = 0; x < XSIZE + 2; x++, k++) {
+  int x, y;
+  for (x = 0; x < XSIZE + 2; x++)
+    for (y = 0; y < YSIZE + 2; y++) {
+      int k = y * (XSIZE + 2) + x;
       double c = live_at(x, y) * 3.0 / 255.0;
       int l = level[k];
       if (!levels_valid || c > l + 0.7 || c < l - 0.7) l = (int) (c + 0.5);
@@ -230,8 +232,8 @@ static void drive_rug(void) {
 static void drive_rd(void) {
   int x, y;
   static int n = 0;
-  for (y = 0; y < YSIZE + 2; y++)
-    for (x = 0; x < XSIZE + 2; x++)
+  for (x = 0; x < XSIZE + 2; x++)
+    for (y = 0; y < YSIZE + 2; y++)
       board2[0][x][y] = board2[1][x][y] = live_at(x, y);
   if (0 == n++ % 8) grad_state = 0;     /* refresh its gradient now and then */
 }
@@ -239,8 +241,8 @@ static void drive_rd(void) {
 /* static ('A') shows its image layer as lower-contrast noise */
 static void drive_static(void) {
   int x, y;
-  for (y = 0; y < YSIZE + 2; y++)
-    for (x = 0; x < XSIZE + 2; x++)
+  for (x = 0; x < XSIZE + 2; x++)
+    for (y = 0; y < YSIZE + 2; y++)
       board2[0][x][y] = board2[1][x][y] = live_at(x, y) > 140;
 }
 
@@ -447,9 +449,9 @@ void glyph_next_moving(void) {
   mover_by_hand(&moving_auto);
   if (moving_active && mover_kind() == MOVER_N - 1) {
     moving_stop();
+    moving_auto.on = moving_auto.hand = 0;
     sdl_message("moving picture off");
     return;
-    moving_auto.on = moving_auto.hand = 0;
   }
   if (!moving_active) {
     if (camera_active) { camera_close(); camera_active = 0; }
