@@ -94,7 +94,7 @@ static void test_stems_meet_flowers(void) {
            vq[by][bx - 1] < 1 || vq[by - 1][bx] < 1);
     n++;
   }
-  assert(n > 15);
+  assert(n > ns / 2);
   puts("PASS stems_meet_flowers");
 }
 
@@ -182,7 +182,7 @@ static void test_loudness_opens(void) {
 /* flowers of many kinds, and hardly any two with the same outline */
 static void test_flowers_vary(void) {
   int i, j, k, kinds[K_N] = { 0 }, seed, pairs = 0, alike = 0;
-  for (seed = 1; seed < 9; seed++) {
+  for (seed = 1; seed < 15; seed++) {
     start(seed);
     play(12, 1);
     for (i = 0; i < ns; i++) {
@@ -278,21 +278,61 @@ static void test_follows_another_view(void) {
 /* a new section sows a new garden, with new colors, but not every few
    seconds; what was heard while another view was up doesn't */
 static void test_sections(void) {
-  double first;
+  static flower_t was[MAXS];
+  int i, k, n, changed = 0;
+  double before, least = 1e9;
   start(8);
-  play(12, 1);
-  first = st[0].hx;
-  a.section = 1; play(1, 1);
-  assert(st[0].hx != first && palettes == 1);
-  first = st[0].hx;
-  a.section = 1; play(1, 1);
-  assert(st[0].hx == first);
+  play(20, 1);
+  n = ns;
+  before = bloom();
+  for (i = 0; i < ns; i++) was[i] = st[i].g;
+  a.section = 1; one_step(0); a.section = 0;
+  assert(palettes == 1 && bloom() > 0.8 * before);       /* no sudden redraw */
+  for (k = 0; k < 14 * 30; k++) {
+    one_step(k % 15 == 0);
+    if (bloom() < least) least = bloom();
+  }
+  for (i = 0; i < ns; i++) changed += st[i].g.hue != was[i].hue;
+  assert(ns == n && changed == ns);      /* all of them replaced, in turn */
+  assert(least > 0.04 * before);         /* it is never bare */
+  palettes = 0;
+  a.section = 1; one_step(0); assert(palettes == 1);
+  a.section = 1; one_step(0); assert(palettes == 1);     /* not so soon */
+  a.section = 0;
   play(12, 1);
   a.section = 1; garden_listen(&a, 1); a.section = 0;
-  { int i; for (i = 0; i < 80 * 60; i++) garden_listen(&a, i % 40 == 0); }
+  for (i = 0; i < 80 * 60; i++) garden_listen(&a, i % 40 == 0);
   play(1, 1);
-  assert(st[0].hx == first && palettes == 1);
+  assert(palettes == 1);
   puts("PASS sections");
+}
+
+/* left alone, flowers wither one by one and others grow, in other places
+   too; a stem always comes from something standing */
+static void test_flowers_die_and_grow(void) {
+  static flower_t was[MAXS];
+  double jump = 0, now, last;
+  int i, k, changed = 0, moved = 0, x[MAXS];
+  start(11);
+  play(20, 0);
+  for (i = 0; i < ns; i++) was[i] = st[i].g, x[i] = (int) st[i].hx;
+  last = bloom();
+  for (k = 0; k < 60 * 30; k++) {
+    one_step(0);
+    now = bloom();
+    if (fabs(now - last) / last > jump) jump = fabs(now - last) / last;
+    last = now;
+    for (i = 0; i < ns; i++) {
+      assert(st[i].up != i && (st[i].up < 0 || st[st[i].up].grown >= 1 || st[i].grown <= 0));
+      if (st[i].up >= 0 && st[i].grown > 0) assert(st[st[i].up].g.kind != K_FERN);
+    }
+  }
+  for (i = 0; i < ns; i++) {
+    changed += st[i].g.hue != was[i].hue;
+    moved += (int) st[i].hx != x[i];
+  }
+  assert(changed > ns / 2 && moved > 2 && jump < 0.15);
+  puts("PASS flowers_die_and_grow");
 }
 
 /* a steady picture: turning the travel round and hours of flow stay sane */
@@ -324,6 +364,7 @@ int main(void) {
   test_camera_blooms_inside();
   test_follows_another_view();
   test_sections();
+  test_flowers_die_and_grow();
   test_long_run();
   return 0;
 }

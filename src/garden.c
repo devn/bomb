@@ -61,6 +61,7 @@ typedef struct {
   int tendril;
   double cx, cy, tx, ty;        /* the stem's bend, and its tip */
   double aim;                   /* the way the tip points; a frond follows it */
+  double life, wilt;            /* s left to it; then 0 .. 1 withered */
   int drawn;                    /* edge is filled in */
   float edge[4][256];           /* each layer's outline, all the way round */
   flower_t g;
@@ -213,7 +214,7 @@ static flower_t species(void) {
   double r = rnd01();
   g.kind = r < 0.6 ? K_PETALS : r < 0.73 ? K_SPIRAL : r < 0.84 ? K_CLUSTER : K_FERN;
   r = rnd01();
-  g.n = r < 0.45 ? 3 + rand() % 4 : r < 0.75 ? 7 + rand() % 6 : 13 + rand() % 12;
+  g.n = r < 0.75 ? 3 + rand() % 5 : r < 0.92 ? 7 + rand() % 6 : 13 + rand() % 12;
   g.layers = 1 + rand() % (g.n > 12 ? 2 : 4);
   g.deco = rand() % D_N;
   g.base = mix(0.08, 0.7);
@@ -223,18 +224,25 @@ static flower_t species(void) {
   g.ruffle = rnd01() < 0.35 ? mix(0.04, 0.12) : 0;
   g.curl = rnd01() < 0.4 ? mix(-1.6, 1.6) : 0;
   g.squash = rnd01() < 0.5 ? 1 : mix(1.2, 2.1);
-  g.heart = mix(0.08, 0.34);
+  g.heart = mix(0.2, 0.42);
   g.hue = 511 * rnd01();
   g.step = mix(40, 150);
   return g;
 }
 
+static flower_t kinds[4];       /* what grows now, but for a few strays */
+static int nk = 0;
+static void new_kinds(void) {
+  nk = 2 + rand() % 3;
+  { int i; for (i = 0; i < nk; i++) kinds[i] = species(); }
+}
+
 static flower_t own_take(flower_t g) {
   g.n += rand() % 3 - 1;
   if (g.n < 3) g.n = 3;
-  g.base *= mix(0.7, 1.3);
+  g.base *= mix(0.5, 1.5);
   if (g.base > 0.72) g.base = 0.72;     /* or they are all plain discs */
-  g.point *= mix(0.7, 1.4);
+  g.point *= mix(0.55, 1.8);
   g.curl += mix(-0.3, 0.3);
   g.hue += mix(-70, 70);
   g.squash *= mix(0.9, 1.15);
@@ -266,7 +274,7 @@ static void draw_petals(site_t *s) {
 static void spread(void) {
   static int spots[GW * GH];
   int i, j, t, nspots = 0;
-  ns = 30 + rand() % 40;
+  ns = 14 + rand() % 14;
   if (shape == SH_CAMERA) ns = 110;
   if (shape == SH_WORD) {
     for (i = 0; i < GW * GH; i++) if (in[i / GW][i % GW] >= 3) spots[nspots++] = i;
@@ -291,9 +299,8 @@ static void spread(void) {
 static void sow(void) {
   double rx = mix(0, GW), ry = GH * (rnd01() < 0.6 ? 1.05 : rnd01());
   double far[MAXS];
-  flower_t kinds[4];
-  int i, j, root = 0, nk = 2 + rand() % 3;
-  for (i = 0; i < nk; i++) kinds[i] = species();
+  int i, j, root = 0;
+  new_kinds();
   spread();
   for (i = 0; i < ns; i++) {
     site_t *s = st + i;
@@ -306,6 +313,7 @@ static void sow(void) {
     s->tilt = mix(0, M_PI);
     s->spin = (rand() & 1 ? 1 : -1) * mix(0.05, 0.5);
     s->want = mix(0.6, 1);
+    s->life = mix(8, 45);
     s->bend = (rand() & 1 ? 1 : -1) * mix(0.15, 0.5);
     s->tendril = rnd01() < (shape == SH_NONE || shape == SH_VIEW ? 0.6 : 0.22);
     far[i] = hypot(s->hx - rx, s->hy - ry);
@@ -333,6 +341,65 @@ static void sow(void) {
   regrow = 0;
 }
 
+/* ---- living ----------------------------------------------------------- */
+
+static int bears(int i) {                /* does a stem grow from it? */
+  int k;
+  for (k = 0; k < ns; k++) if (st[k].up == i) return 1;
+  return 0;
+}
+
+/* withered: another flower buds where stems still need it.  at the end of a
+   branch the bare stem draws back, and a shoot comes up somewhere else */
+static void replace(int i, double dt) {
+  site_t *s = st + i;
+  int branch = s->up < 0 || bears(i), t, k;
+  double best = -1;
+  if (!branch && (s->grown -= dt * 1.1) > 0) return;
+  s->g = own_take(rnd01() < 0.2 ? species() : kinds[rand() % nk]);
+  if (branch && s->g.kind == K_FERN) s->g.kind = K_PETALS;
+  s->drawn = 0;
+  s->wilt = s->open = s->glow = 0;
+  s->life = mix(15, 50);
+  s->want = 1;
+  s->spin = (rand() & 1 ? 1 : -1) * mix(0.05, 0.5);
+  if (branch) return;
+  for (t = 0; t < 16; t++) {             /* the emptiest of 16 places */
+    double x = mix(-12, GW + 12), y = mix(-12, GH + 12), d = 1e9;
+    for (k = 0; k < ns; k++) if (k != i) {
+      double e = hypot(st[k].hx - x, st[k].hy - y);
+      if (e < d) d = e;
+    }
+    if (d > best) best = d, s->hx = x, s->hy = y;
+  }
+  best = 1e9;
+  for (k = 0; k < ns; k++)               /* off the nearest that stands */
+    if (k != i && st[k].grown >= 1 && st[k].wilt <= 0 && st[k].g.kind != K_FERN) {
+      double e = hypot(st[k].hx - s->hx, st[k].hy - s->hy);
+      if (e < best) best = e, s->up = k;
+    }
+  s->x = s->hx; s->y = s->hy;
+  s->sx = s->sy = s->vx = s->vy = s->room = s->size = s->grown = 0;
+  s->far = st[s->up].far + hypot(st[s->up].hx - s->hx, st[s->up].hy - s->hy);
+  if (s->far > 480) s->far = 480;
+  s->thick = st[s->up].thick * 0.75;
+  if (s->thick < 1.1) s->thick = 1.1;
+  s->aim = atan2(s->hy - st[s->up].hy, s->hx - st[s->up].hx);
+}
+
+static void live(double dt) {
+  int i;
+  for (i = 0; i < ns; i++) {
+    site_t *s = st + i;
+    if (s->wait > 0 || (s->wilt <= 0 && s->grown < 1)) continue;
+    if (s->wilt <= 0 && (s->life -= dt * (0.6 + 0.8 * in_int)) > 0) continue;
+    if ((s->wilt += dt / 1.3) >= 1) {
+      s->wilt = 1;
+      replace(i, dt);
+    }
+  }
+}
+
 /* ---- growing ---------------------------------------------------------- */
 
 /* where its stem bends and ends.  a flower sits on its tip; a frond starts
@@ -351,6 +418,10 @@ static void hang(site_t *s, int i, double dt) {
   turn = atan2(s->ty - s->cy, s->tx - s->cx) - s->aim;
   turn = atan2(sin(turn), cos(turn));
   s->aim += turn * (1 - exp(-dt / 0.05));
+  if (s->g.kind == K_FERN) {             /* its foot stays on the stem */
+    s->tx = s->x - 0.9 * s->size * cos(s->aim);
+    s->ty = s->y - 0.9 * s->size * sin(s->aim);
+  }
 }
 
 static void grow(double dt) {
@@ -361,7 +432,14 @@ static void grow(double dt) {
   regrow += dt;
   if (!ns) sow();
   else if (!small && ((q_section && regrow > 10) || regrow > 75)) {
-    sow();
+    /* a new part of the song: they wither from the root outward, and what
+       grows after them is of other kinds */
+    new_kinds();
+    for (i = 0; i < ns; i++) {
+      double due = st[i].far / 130 + mix(0, 1.2);
+      if (st[i].wait <= 0 && st[i].wilt <= 0 && st[i].life > due) st[i].life = due;
+    }
+    regrow = 0;
     bomb_new_palette();
   }
   /* a beat: every flower punches outward at once, the plant swings, one way
@@ -419,7 +497,7 @@ static void grow(double dt) {
     s->sy += s->vy * dt;
     if ((s->wait -= dt) > 0) continue;
     if (!s->drawn) draw_petals(s);
-    if (s->up < 0 || st[s->up].grown > 0.8) s->grown += dt * (0.8 + in_int) * (small ? 5 : 1);
+    if (s->wilt <= 0 && (s->up < 0 || st[s->up].grown >= 1)) s->grown += dt * (0.8 + in_int) * (small ? 5 : 1);
     if (s->grown > 1) s->grown = 1;
     /* the stem first, then the bloom */
     to = s->grown < 0.8 ? 0 : s->grown < 1 ? 0.1 :
@@ -436,9 +514,11 @@ static void grow(double dt) {
     s->y = s->hy + (small ? 2 : 6) * cos(wander * 0.8 + 2 * s->g.hue) + s->sy;
   }
 
+  if (!small) live(dt);
+
   for (i = 0; i < ns; i++) {             /* the room it has all round */
     site_t *s = st + i;
-    double room = 60;
+    double room = 75;
     for (k = 0; k < ns; k++) if (k != i) {
       double d = hypot(st[k].x - s->x, st[k].y - s->y) + 0.01;
       double e = (d * d + s->w - st[k].w) / (2 * d);
@@ -455,7 +535,9 @@ static void grow(double dt) {
       if (room > d) room = d;
     }
     s->room += (room - s->room) * 0.2;
-    s->size = s->room * s->open * (0.86 + 0.24 * punch + 0.2 * s->pop + 0.2 * (thump - 0.5));
+    s->size = s->room * s->open * (0.86 + 0.24 * punch + 0.2 * s->pop + 0.2 * (thump - 0.5)) *
+              (1 - s->wilt * s->wilt);
+    s->y += 9 * s->wilt * s->wilt;       /* it droops */
   }
   for (i = 0; i < ns; i++) if (st[i].up >= 0) hang(st + i, i, dt);
 }
@@ -535,17 +617,56 @@ static float layer_size[4];     /* the outer petals move with the bass, the
 static int petal_at(const site_t *s, float a, float b, float r) {
   const flower_t *g = &s->g;
   float at = 9, th = angle(b, a) + (float) s->rot + (float) g->curl * r;
+  int deep = 0;                          /* how many copies down */
+  float hue = (float) g->hue, cr = r, cth = th, chue = hue;
   double c;
   int layer = 0, k;
   switch (g->kind) {
-  case K_PETALS:                         /* the topmost layer it is in */
-    if (r < g->heart)
-      return wave(g->hue + 255 - 2 * flow + 400 * r / g->heart);
-    for (k = g->layers - 1; k >= 0; k--) {
-      float f = s->edge[k][(int) (th * 40.743665f + 2560) & 255] * layer_size[k];
-      if (f > 0.03f && r < 1.1f * f) { at = r / f; layer = k; if (at < 1) break; }
+  case K_PETALS: {
+    /* a fractal: each petal carries a small copy of the whole flower, and
+       the heart is a tunnel of the same petals without end */
+    float size = (float) s->size, heart = (float) g->heart, n = (float) g->n;
+    int d, tunnel = 0;
+    deep = 0;
+    for (d = 0; d < 4; d++) {
+      float hit = 9, p, c0, m, u, v;
+      int on = 0;
+      if (r < heart) {
+        float l = logf(r / heart + 1e-4f) / logf(heart) + (float) flow / 128;
+        k = (int) floorf(l);
+        r = powf(heart, l - k);
+        th += 0.4f * (k & 3);
+        hue += (k & 3) * (float) g->step + 90;
+        tunnel = 1;
+        if (size * heart < 5) return wave(hue + 200 * r - 2 * flow);
+      }
+      for (k = g->layers - 1; k >= 0; k--) {         /* the topmost layer it is in */
+        float f = s->edge[k][(int) (th * 40.743665f + 10240) & 255] * layer_size[k];
+        if (f > 0.03f && r < 1.1f * f) { hit = r / f; on = k; if (hit < 1) break; }
+      }
+      if (hit >= 1.1f) {
+        if (tunnel) return wave(hue + 200 * r - 2 * flow) / 3;
+        break;                           /* a miss: the petal under it shows */
+      }
+      at = hit; layer = on; cr = r; cth = th; chue = hue; deep = d + tunnel;
+      if (at > 0.9f) break;
+      p = th + on * 3.1415927f / n;
+      p -= floorf(p * n / 6.2831853f + 0.5f) * 6.2831853f / n;
+      c0 = 0.6f * (1 - on * 0.8f / g->layers);
+      m = c0 * sn(3.1415927f / n) * 0.95f;
+      if (m > 0.36f) m = 0.36f;
+      m *= 0.75f + 0.5f * (float) lift[2] + 0.25f * (float) s->pop;
+      if (size * m < 4.5f) break;
+      u = r * cs(p) - c0; v = r * sn(p);
+      if (u * u + v * v > m * m) break;
+      size *= m;
+      r = sqrtf(u * u + v * v) / m;
+      th = angle(v, u) - 2 * (float) s->rot * (d & 1 ? -1 : 1);
+      hue += 1.6f * (float) g->step;
     }
+    r = cr; th = cth;
     break;
+  }
   case K_SPIRAL: {                       /* petals wound round and round */
     float turn = 4.5f * sqrtf(r) + th / 6.2831853f;
     at = r / (0.85f + 0.12f * cs(th * g->n));
@@ -564,18 +685,34 @@ static int petal_at(const site_t *s, float a, float b, float r) {
     at = 1.05f * sqrtf(best * m);
     break;
   }
-  default: {                             /* a frond, from its foot to its tip */
-    float u = (a + 1) / 2, h = fabsf(b), teeth = (u - 0.5f * h) * (6 + g->n);
-    if (u <= 0 || u >= 1) return -1;
-    if (h < 0.035f) return 0;
-    at = h / (1.44f * sqrtf(u) * (1 - u) * (0.35f + 0.65f * fabsf(sn(teeth))) + 0.02f);
-    layer = (int) (teeth / 3.1415927f) & 1;
+  default: {                             /* a fern: each leaflet is a fern */
+    float u = (a + 1) / 2, v = b / 2, size = 2 * (float) s->size;
+    int d;
+    for (d = 0; d < 3; d++) {
+      float h = fabsf(v), base, len, du, m = 8;
+      if (u <= 0 || u >= 1) break;
+      if (h * size < 0.7f) { at = 0.4f; break; }     /* its rib */
+      base = (floorf((u - 0.75f * h) * m) + 0.5f) / m;
+      if (base < 0) break;
+      len = 0.62f * (1 - base) * (base < 0.2f ? 0.4f + 3 * base : 1);
+      du = u - base;
+      u = (0.6f * du + 0.8f * h) / len;
+      v = (-0.8f * du + 0.6f * h) / len;
+      size *= len;
+      layer = d + 1;
+      if (size < 7 || d == 2) {          /* small enough to be a plain leaf */
+        if (u > 0 && u < 1) at = fabsf(v) / (0.62f * sqrtf(u) * (1 - u) + 0.03f);
+        break;
+      }
+    }
+    th = u; 
   }
   }
   if (at >= 1.1f) return -1;
   if (at > 0.9f) return 0;               /* an outline, always dark */
-  c = g->hue + layer * g->step - flow + 130 * s->glow + 70 * s->pop;
-  switch (g->deco) {
+  c = chue + layer * g->step - flow + 130 * s->glow + 70 * s->pop;
+  if (deep) c += 110 * r;                /* small: plain bands */
+  else switch (g->deco) {
   case D_RADIAL: c += 330 * r; break;
   case D_VEINS:  c += 90 * r + 70 * cs(th * g->n * 3); break;
   case D_SPOTS:  c += 60 * r + (sn(r * 26) * cs(th * g->n * 1.5f) > 0.45f ? 160 : 0); break;
@@ -583,6 +720,37 @@ static int petal_at(const site_t *s, float a, float b, float r) {
   }
   k = wave(c);
   return k < 45 ? 45 : k;
+}
+
+/* the ground: a Julia set that keeps turning into others.  worked out at half
+   size and smoothed */
+static float ju[GH / 2 + 2][GW / 2 + 2];
+static void draw_ground(void) {
+  float way = (float) (0.5 * wander), size = (float) (0.0145 * (1 - 0.13 * punch));
+  float rad = 0.76f + 0.05f * (float) (thump - 0.5);
+  float cr = rad * cosf(way), ci = rad * sinf(way);
+  float co = size * cosf((float) (0.2 * wander)), si = size * sinf((float) (0.2 * wander));
+  int x, y, i;
+  for (y = 0; y < GH / 2 + 2; y++)
+    for (x = 0; x < GW / 2 + 2; x++) {
+      float px = x - GW / 4.0f, py = y - GH / 4.0f;
+      float a = px * co - py * si, b = px * si + py * co, a2 = a * a, b2 = b * b, trap = 9;
+      for (i = 0; i < 20 && a2 + b2 < 30; i++) {
+        b = 2 * a * b + ci; a = a2 - b2 + cr;
+        a2 = a * a; b2 = b * b;
+        if (a2 + b2 < trap) trap = a2 + b2;
+      }
+      ju[y][x] = (i < 20 ? i + 1 - log2f(0.5f * log2f(a2 + b2)) : 20) * 22 + 160 * sqrtf(trap);
+    }
+}
+static float ground_at(float x, float y) {
+  int ix, iy;
+  float fx, fy;
+  x = x < 0 ? 0 : x > GW - 1 ? GW / 2 - 0.5f : x / 2;
+  y = y < 0 ? 0 : y > GH - 1 ? GH / 2 - 0.5f : y / 2;
+  ix = (int) x; iy = (int) y; fx = x - ix; fy = y - iy;
+  return (ju[iy][ix] * (1 - fx) + ju[iy][ix + 1] * fx) * (1 - fy) +
+         (ju[iy + 1][ix] * (1 - fx) + ju[iy + 1][ix + 1] * fx) * fy;
 }
 
 /* one bin of pixels.  only the few nearest sites can matter in it */
@@ -645,11 +813,12 @@ static void draw_bin(int bx, int by, image8_t *fb, const float ca[], const float
           v = (int) (vv[y][x] * (1 - 0.75f * vq[y][x]) * (shape == SH_CAMERA && ix < 0 ? 0.35f : 1));
         else if (small && ix > 0)        /* the shape's own ground glows */
           v = ix < 1.5f ? 0 : 62 + wave(7 * ix - 1.5 * flow) / 5;
-        else                             /* slow soft clouds */
-          v = (int) ((28 + 22 * (float) punch + 14 * (sn((x + 2 * wx[y]) * 0.03f + (float) wander) +
-                                 sn((y + 2 * wy[x]) * 0.041f - 0.7f * (float) wander +
-                                    2 * sn(x * 0.017f)))) * (small ? 0.5f : 1));
+        else
+          v = (int) (wave(ground_at(px, py) - 1.5 * flow) * (0.4f + 0.2f * (float) punch) *
+                     (small ? 0.5f : 1));
       }
+      if (s->wilt > 0 && v > 0 && r2 < 1.5f * size * size)
+        v = (int) (v * (1 - 0.75f * (float) s->wilt));
       out[x] = (unsigned char) (v < 0 ? 0 : v > 255 ? 255 : v);
     }
   }
@@ -671,6 +840,7 @@ static void draw_garden(image8_t *fb) {
     ca[i] = (float) cos(turn); sa[i] = (float) sin(turn);
     if (st[i].up >= 0 && st[i].wait <= 0 && st[i].grown > 0.03) draw_stem(st + i, i);
   }
+  draw_ground();
   for (y = 0; y < GH; y += BIN)
     for (x = 0; x < GW; x += BIN) draw_bin(x, y, fb, ca, sa);
 }
