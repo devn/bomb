@@ -77,6 +77,7 @@ static double lift[3] = { 0.5, 0.5, 0.5 };     /* bass, mid, treble, quick */
 #define PULSES 6
 #define PULSE_SPEED 520.0       /* pixels a second, out from the root */
 static double pulse[PULSES];    /* how far each has run; negative = none */
+static double pulse_hit[PULSES];         /* and how strong it is */
 static int next_pulse = 0, swing = 1;
 static float wx[GH], wy[GW];    /* how far the picture is bent, by row, column */
 static float vq[GH][GW];        /* the stems: 0 middle .. 1 edge, 9 = none */
@@ -84,7 +85,7 @@ static unsigned char vv[GH][GW];
 
 /* what is heard until the next step */
 static double in_int = 0, in_bass = 0.5, in_mid = 0.5, in_high = 0.5, q[16];
-static int nq = 0, q_beats = 0, q_hits = 0, q_section = 0, q_accent = 0, unstepped = 0;
+static int nq = 0, q_beats = 0, q_section = 0, q_accent = 0, unstepped = 0;
 extern double sound_travel_way;                       /* sound_dest.c */
 void bomb_new_palette(void);
 
@@ -96,13 +97,12 @@ void garden_listen(const analysis_t *a, int beats) {
   in_high = a->high_rel;
   if (++unstepped > HIDDEN) {
     unstepped = HIDDEN;
-    nq = q_beats = q_hits = q_section = q_accent = 0;
+    nq = q_beats = q_section = q_accent = 0;
     return;
   }
   q_beats += beats;
   q_section |= a->section;
   q_accent |= a->bass_accent;
-  q_hits |= a->bass_hit;
   for (i = 0; i < a->n_notes && nq < 16; i++) q[nq++] = a->notes[i].pitch;
   if (a->onset && nq < 16) q[nq++] = a->pitch;
 }
@@ -470,27 +470,30 @@ static void grow(double dt) {
     regrow = 0;
     bomb_new_palette();
   }
-  /* a beat: every flower punches outward at once, the plant swings, one way
-     and then the other, and a pulse sets off along the stems */
-  punch *= exp(-dt / 0.15);
-  if (q_beats || q_hits) {
-    double hit = (q_beats ? 0.75 : 0.5) + 0.35 * in_bass;
-    if (hit > 1) hit = 1;
-    if (punch < 0.45) {                  /* not twice for one */
+  /* a beat is a breath: the flowers swell a little, at once, and a faint
+     pulse sets off along the stems.  a bass hit that stands out is a punch:
+     the plant swings, one way and then the other, and the pulse is bright */
+  punch *= exp(-dt / 0.18);
+  if (q_beats || q_accent) {
+    double hit = q_accent ? 1 : 0.16 + 0.24 * in_int;
+    if (q_accent || punch < 0.1) {       /* not twice for one */
+      double kick = (q_accent ? 1 : 0.18) * (small ? 35 : 110);
       swing = -swing;
       for (i = 0; i < ns; i++) {
-        double kick = hit * swing * (small ? 35 : 120) * (0.7 + 0.3 * sin(3 * i));
-        st[i].vx += kick;
-        st[i].vy += 0.45 * kick * sin(st[i].hx * 0.03 + i);
+        double d = kick * swing * (0.7 + 0.3 * sin(3 * i));
+        st[i].vx += d;
+        st[i].vy += 0.45 * d * sin(st[i].hx * 0.03 + i);
       }
       pulse[next_pulse] = 0;
+      pulse_hit[next_pulse] = hit;
       next_pulse = (next_pulse + 1) % PULSES;
     }
     if (hit > punch) punch = hit;
   }
   for (k = 0; k < PULSES; k++) if (pulse[k] >= 0) {
     double was = pulse[k], now = was + PULSE_SPEED * dt;
-    for (i = 0; i < ns; i++) if (st[i].far >= was && st[i].far < now) st[i].pop = 1;
+    for (i = 0; i < ns; i++) if (st[i].far >= was && st[i].far < now &&
+                                 st[i].pop < pulse_hit[k]) st[i].pop = pulse_hit[k];
     pulse[k] = now > 500 ? -1 : now;
   }
   {
@@ -501,7 +504,7 @@ static void grow(double dt) {
   }
   /* a beat also opens a few; a big bass hit opens all the big ones; notes light
      flowers, the higher the note the higher up */
-  if (q_beats) for (k = 0; k < 3 + ns / 12; k++) st[rand() % ns].want = 1;
+  if (q_beats) for (k = 0; k < 1 + ns / 16; k++) st[rand() % ns].want = 1;
   if (q_accent)
     for (i = 0; i < ns; i++) if (st[i].heavy > 1) st[i].want = 1.1, st[i].glow = 1;
   while (nq > 0) {
@@ -511,9 +514,9 @@ static void grow(double dt) {
       i = rand() % ns;
       if (fabs(st[i].y - y) < best) best = fabs(st[i].y - y), at = i;
     }
-    st[at].glow = 1;
+    st[at].glow = 0.7;
   }
-  q_beats = q_hits = q_section = q_accent = 0;
+  q_beats = q_section = q_accent = 0;
 
   for (i = 0; i < ns; i++) {
     site_t *s = st + i;
@@ -610,7 +613,7 @@ static void draw_stem(const site_t *s, int i) {
     int m;
     for (m = 0; m < PULSES; m++) if (pulse[m] >= 0) {     /* a bright bulge */
       double off = (u->far * a + s->far * t - pulse[m]) / 16;
-      if (off * off < 4) lit += 1 - off * off / 4;
+      if (off * off < 4) lit += pulse_hit[m] * (1 - off * off / 4);
     }
     if (lit > 1) lit = 1;
     dab(x, y, fat * (u->thick * a + s->thick * t * 0.8) * (1 + 0.9 * lit),

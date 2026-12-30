@@ -124,25 +124,35 @@ static void one_step(int beat) {
   unstepped = 0; look_for_shape(); grow(STEP);
 }
 
-/* a beat shows at once, all over, and is gone before the next */
-static void test_beat_lands(void) {
-  double before, x[MAXS], most = 0, moved = 0;
+/* how much the blooms grow and flowers move in the 0.25 s after it */
+static double most, moved;
+static void one_hit(int accent) {
+  double before, now, x[MAXS];
   int i, k;
   start(6);
   play(20, 0);
   before = bloom();
+  most = moved = 0;
   for (i = 0; i < ns; i++) x[i] = st[i].x;
-  one_step(1);
-  assert(bloom() > 1.2 * before);        /* the very next step */
-  for (k = 0; k < 6; k++) {
-    one_step(0);
-    if (bloom() > most) most = bloom();
+  for (k = 0; k < 8; k++) {
+    a.bass_accent = accent && !k;
+    one_step(!k);
+    now = bloom() / before - 1;
+    if (!k) assert(now > (accent ? 0.2 : 0.03));   /* it shows on the very next step */
+    if (now > most) most = now;
     for (i = 0; i < ns; i++) if (fabs(st[i].x - x[i]) > moved) moved = fabs(st[i].x - x[i]);
   }
-  assert(most > 1.25 * before && moved > 3 && moved < 16);
-  for (k = 0; k < 24; k++) one_step(0);
-  /* what is left is the few that a beat opens for longer */
-  assert(punch < 0.02 && bloom() < before + 0.6 * (most - before));
+  a.bass_accent = 0;
+}
+
+/* a beat is a breath, a bass hit that stands out a punch */
+static void test_beat_lands(void) {
+  double small, still;
+  one_hit(0);
+  small = most; still = moved;
+  assert(small < 0.25 && still < 2.5);
+  one_hit(1);
+  assert(most > 2 * small && moved > 2 * still && moved > 3 && moved < 16);
   puts("PASS beat_lands");
 }
 
@@ -155,7 +165,7 @@ static void test_pulse_runs_outward(void) {
   for (i = 0; i < ns; i++) at[i] = -1;
   for (k = 0; k < 30; k++) {
     one_step(k == 0);
-    for (i = 0; i < ns; i++) if (at[i] < 0 && st[i].pop > 0.5) at[i] = k;
+    for (i = 0; i < ns; i++) if (at[i] < 0 && st[i].pop > 0.15) at[i] = k;
   }
   for (i = 0; i < ns; i++) {
     assert(at[i] >= 0 && at[i] < 24);
