@@ -450,6 +450,7 @@ static void draw_status(void) {
   extern const char *warp_style_name(void);
   extern const char *scope_name(void);
   extern int motion_get(void), vivid_get(void);
+  extern const char *glyph_moving_name(void);
   extern int sdl_note_glow, look_bred, symbiote_on;
   extern double symbiote_ms;
   int breed_likes(void); void breed_load(void);
@@ -468,6 +469,7 @@ static void draw_status(void) {
            : vivid_get() ? "vivid" : "soft";
   s.camera = camera_active;
   s.word = word_active;
+  s.moving = glyph_moving_name();
   /* the tempo listen mode uses: tapped, else BTrack's, else aubio's,
      else bomb's own kick timing */
   s.tapped = tempo_from_taps;

@@ -321,6 +321,7 @@ static void restore_live_slot(void) {
 /* auto mode's own camera and words (see glyph_auto below); cleared when
    the performer takes over, so auto mode never ends what they started */
 static int auto_cam_on = 0, auto_word_on = 0;
+static mover_auto_t moving_auto;         /* .on: the moving picture is auto mode's */
 
 /* auto mode's own camera or word is on: auto mode keeps its view */
 int glyph_auto_showing(void) { return auto_cam_on || auto_word_on; }
@@ -400,6 +401,8 @@ void glyph_toggle_camera(void) {
   camera_start(0);
 }
 
+int bomb_black(void);
+
 /* ---- moving pictures -------------------------------------------------- */
 
 #define MOVING_PRESS 0.25         /* into the image rug, each time it is drawn */
@@ -413,23 +416,44 @@ static void moving_draw(Uint32 now) {
   live_changed = 1;
 }
 
+static void moving_stop(void) {
+  moving_active = 0;
+  restore_live_slot();
+}
+
+static void moving_start(int kind) {
+  live_slot = iclamp(current_image, N_RAM_IMAGES);
+  mover_start(kind);
+  moving_active = 1;
+  moving_draw(SDL_GetTicks());
+  if (rule.rule == rule_rug_image) show_live();   /* else the view stays */
+}
+
+/* its name, "" = none is on */
+const char *glyph_moving_name(void) {
+  return moving_active ? mover_name[mover_kind()] : "";
+}
+
+/* views in which it hardly shows */
+static int moving_lost(void) {
+  int r = rule.rule;
+  return r == rule_acidlife1 || r == rule_acidlife2 || r == rule_rug_brain ||
+         r == rule_iris;
+}
+
 /* ^P: the first, the next ..., and after the last, off */
 void glyph_next_moving(void) {
-  auto_cam_on = auto_word_on = 0;
+  auto_cam_on = auto_word_on = moving_auto.on = 0;   /* the performer's now */
+  moving_auto.wait = 0;                 /* the next one is a full wait away */
   if (moving_active && mover_kind() == MOVER_N - 1) {
-    moving_active = 0;
-    restore_live_slot();
+    moving_stop();
     sdl_message("moving picture off");
     return;
   }
   if (!moving_active) {
     if (camera_active) { camera_close(); camera_active = 0; }
     word_active = 0;
-    live_slot = iclamp(current_image, N_RAM_IMAGES);
-    mover_start(0);
-    moving_active = 1;
-    moving_draw(SDL_GetTicks());
-    if (rule.rule == rule_rug_image) show_live();   /* else the view stays */
+    moving_start(0);
   } else
     mover_show(mover_kind() + 1);
   sdl_message("moving picture: %s", mover_name[mover_kind()]);
@@ -482,6 +506,7 @@ extern int bomb_section_count;              /* bomb.c: sections so far */
 int pace_glyph_turn(int what);              /* bomb.c: may it start now? */
 void pace_glyph_shown(int what);
 int glyph_auto_camera = 1, glyph_auto_words = 1;   /* -noautocam, -noautowords */
+int glyph_auto_moving = 1;                         /* -noautopictures */
 const char *glyph_words_path = 0;           /* -words FILE; 0 = the dictionary */
 double glyph_auto_scale = 1.0;              /* tests shorten the waits */
 static int auto_cam_dead = 0;               /* the camera failed: stop trying */
@@ -527,9 +552,11 @@ static void glyph_auto(Uint32 now) {
   static Uint32 cam_due = 0, cam_off_at = 0, word_due = 0, word_off_at = 0;
   static Uint32 word_held = 0;          /* when the view last had to stay */
   static int started = 0, last_section = 0, last_auto_beat = 0;
+  static Uint32 last_now = 0;
   int section, beat;
   if (!started) {
     started = 1;
+    last_now = now;
     cam_due = now + between(120000, 240000);
     word_due = now + between(30000, 90000);
     last_section = bomb_section_count;
@@ -555,6 +582,20 @@ static void glyph_auto(Uint32 now) {
     auto_word_on = 0;
     word_due = now + between(30000, 90000);
   }
+  if (moving_auto.on && !moving_active)      /* a word or camera replaced it */
+    moving_auto.on = moving_auto.wait = 0;
+  if (glyph_auto_moving) {
+    int was = moving_auto.on;
+    int on = mover_auto(&moving_auto,
+                        auto_mode && !camera_active && !word_active &&
+                        !moving_active && !rot_active && !bomb_black() &&
+                        !moving_lost(),
+                        section || beat,
+                        (now - last_now) / 1000.0 / glyph_auto_scale, rand);
+    if (on && !was) moving_start(rand() % MOVER_N);
+    if (was && !on) moving_stop();
+  }
+  last_now = now;
   if (rot_active) {                     /* after a rotation, a while yet */
     if ((Sint32) (cam_due - (now + 10000)) < 0) cam_due = now + 10000;
     if ((Sint32) (word_due - (now + 10000)) < 0) word_due = now + 10000;

@@ -52,6 +52,9 @@ New in this version:
   Linux). When bomb plays by itself it also turns the camera on now and then,
   for 10 to 20 seconds, and shows a random word more often; `-noautocam` and
   `-noautowords` stop that.
+- **Ctrl-P:** seven pictures that move with the music (a mandala, moiré rings,
+  eyes within eyes and more), melting into the patterns. Auto mode shows them
+  now and then; `-noautopictures` stops that.
 - **Cut rotation:** in intense music, when bomb plays by itself, it cuts
   between a few views on the beat. F10 turns this off and on.
 

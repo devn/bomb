@@ -10,6 +10,7 @@ typedef struct {
   double fps;
   const char *warp, *shape;      /* names; shape "off" isn't shown */
   const char *colors;           /* "soft", "vivid"; "" or 0 = neither */
+  const char *moving;           /* the moving picture's name; "" or 0 = none */
   int motion, camera, word;
   double bpm;                    /* 0 = not known */
   int tapped;

@@ -10,9 +10,10 @@ int status_rows(const status_t *s, status_row_t *rows) {
   char a[24] = "";
 #define ROW(name, ...) (rows[n].label = name, \
                         snprintf(rows[n++].text, STATUS_WIDTH + 1, __VA_ARGS__))
-  ROW("screen", "%.0f fps  %s%s%s%s%s%s", s->fps, s->warp,
+  ROW("screen", "%.0f fps  %s%s%s%s%s%s%s%s", s->fps, s->warp,
       strcmp(s->shape, "off") ? "  " : "", strcmp(s->shape, "off") ? s->shape : "",
-      s->motion ? "  motion" : "", s->camera ? "  camera" : "", s->word ? "  word" : "");
+      s->motion ? "  motion" : "", s->camera ? "  camera" : "", s->word ? "  word" : "",
+      s->moving && *s->moving ? "  " : "", s->moving ? s->moving : "");
   if (s->bpm > 0) snprintf(a, sizeof(a), "%.0f bpm%s", s->bpm, s->tapped ? " tapped" : "");
   ROW("music", "%s  %s  sens %+d", a[0] ? a : "no tempo yet", s->patch, s->sens);
   ROW("hears", "bass %-2d  mid %-2d  high %-2d%s", s->bass, s->mid, s->high,

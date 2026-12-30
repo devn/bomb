@@ -49,6 +49,14 @@ static void test_all_on(void) {
   printf("PASS all_on\n");
 }
 
+static void test_moving(void) {
+  status_t s = usual();
+  s.moving = "mandala"; s.motion = 1; s.fps = 100; s.shape = "spectrum";
+  assert(!strcmp(row(status_rows(&s, r), "screen"),
+                 "100 fps  liquid  spectrum  motion  mandala"));
+  printf("PASS moving\n");
+}
+
 /* the widest it gets still ends in whole words, not cut off */
 static void test_widest_fits(void) {
   status_t s = usual();
@@ -71,6 +79,7 @@ static void test_widest_fits(void) {
 int main(void) {
   test_usual();
   test_all_on();
+  test_moving();
   test_widest_fits();
   return 0;
 }

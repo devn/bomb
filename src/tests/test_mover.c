@@ -92,10 +92,34 @@ static void test_silence(void) {
   puts("PASS silence");
 }
 
+/* auto mode brings one now and then, at a moment, and never when it may not */
+static void test_auto(void) {
+  mover_auto_t s;
+  int i, was = 0, starts = 0, on = 0, off_moment = 0;
+  memset(&s, 0, sizeof s);
+  srand(5);
+  for (i = 0; i < 30 * 3600; i++) {
+    int now = mover_auto(&s, 1, i % 15 == 0, 1 / 30.0, rand);
+    if (now && !was) { starts++; off_moment += i % 15 != 0; }
+    on += now;
+    was = now;
+  }
+  assert(starts > 28 && starts < 46 && !off_moment);       /* in an hour */
+  assert(on > 30 * 3600 / 5 && on < 30 * 3600 * 2 / 5);
+  memset(&s, 0, sizeof s);
+  for (i = 0; i < 30 * 600; i++) assert(!mover_auto(&s, 0, 1, 1 / 30.0, rand));
+  assert(mover_auto(&s, 1, 1, 1 / 30.0, rand));            /* it was due */
+  memset(&s, 0, sizeof s);
+  for (i = 0; i < 30 * 110 && !s.on; i++) mover_auto(&s, 1, 0, 1 / 30.0, rand);
+  assert(s.on);                                            /* no beats at all */
+  puts("PASS auto");
+}
+
 int main(void) {
   test_each();
   test_changes();
   test_start();
   test_silence();
+  test_auto();
   return 0;
 }

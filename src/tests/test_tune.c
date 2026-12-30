@@ -38,6 +38,7 @@ const char *warp_style_name(void) { return ""; }
 const char *scope_name(void) { return ""; }
 int motion_get(void) { return 0; }
 int vivid_get(void) { return 0; }
+const char *glyph_moving_name(void) { return "eyes"; }
 void bomb_current_look(look_t *l) {}
 void bomb_look_ago(double secs, look_t *l) {}
 int bomb_symbiote_view(void) { return -1; }

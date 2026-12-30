@@ -228,3 +228,24 @@ void mover_frame(double dt, unsigned char *g) {
     g[i] = v < 0 ? 0 : v > 255 ? 255 : (unsigned char) v;
   }
 }
+
+static double between(double lo, double hi, int (*rnd)(void)) {
+  return lo + (hi - lo) * (rnd() % 1000) / 999;
+}
+
+int mover_auto(mover_auto_t *s, int can, int moment, double dt,
+               int (*rnd)(void)) {
+  if (s->on) {
+    if ((s->left -= dt) > 0) return 1;
+    s->on = 0;
+    s->wait = 0;
+  }
+  if (s->wait == 0) s->wait = between(45, 100, rnd);
+  s->wait -= dt;
+  if (s->wait > 0) return 0;
+  if (!can) { s->wait = 1e-6; return 0; }        /* due, as soon as it may */
+  if (!moment && s->wait > -5) return 0;         /* 5 s for one to come */
+  s->on = 1;
+  s->left = between(20, 40, rnd);
+  return 1;
+}

@@ -4503,6 +4503,10 @@ int tune = 0;
        extern int glyph_auto_camera;
        glyph_auto_camera = 0;
      }
+     else if (strcmp(*argv, "-noautopictures") == 0) {
+       extern int glyph_auto_moving;
+       glyph_auto_moving = 0;
+     }
      else if (strcmp(*argv, "-noautowords") == 0) {
        extern int glyph_auto_words;
        glyph_auto_words = 0;
@@ -4660,6 +4664,7 @@ int tune = 0;
 	       "  -perform         performance mode: messages go to the terminal; F9 toggles\n"
 	       "  -words FILE      words auto mode shows now and then (default: the dictionary)\n"
 	       "  -noautowords     auto mode shows no words\n"
+	       "  -noautopictures  auto mode shows no moving pictures\n"
 	       "  -noautocam       auto mode never turns the camera on\n"
 	       "  -noautogain      no slow auto-gain on the sound input\n"
 	       "  -nocut           start with cut rotation off; F10 toggles\n"
