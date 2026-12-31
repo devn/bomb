@@ -12,6 +12,7 @@ typedef struct {
   const char *colors;           /* "soft", "vivid"; "" or 0 = neither */
   const char *moving;           /* the moving picture's name; "" or 0 = none */
   int motion, camera, word;
+  int paint;                   /* 1 the pen, 2 blooms, 3 both */
   int mirrors, tunnel;           /* folds; 1 = outward, -1 = inward; 0 = off */
   double bpm;                    /* 0 = not known */
   int tapped;

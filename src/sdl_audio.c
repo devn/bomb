@@ -22,6 +22,7 @@
 #include "liquid.h"
 #include "garden.h"
 #include "ribbons.h"
+#include "brush.h"
 #include "mover.h"
 #include "iris.h"
 #include "tune.h"
@@ -978,6 +979,19 @@ void tunnel_next(void) {
   sdl_message("tunnel %s", t == 0 ? "outward" : t == 1 ? "inward" : "off");
 }
 
+/* ---- the sound paints on any view (^D): the pen, blooms, or both --------- */
+int paint_pen = 0, paint_hits = 0, paint_burst = 0;
+static fx_auto_t paint_auto;
+int paint_get(void) { return paint_pen + 2 * paint_hits; }
+
+void paint_next(void) {
+  static const char *names[] = { "off", "the pen", "blooms", "the pen and blooms" };
+  int p = (paint_get() + 1) % 4;
+  paint_pen = p & 1; paint_hits = p >> 1;
+  if (p) fx_by_hand(&paint_auto); else { paint_auto.on = 0; paint_auto.hand = 0; }
+  sdl_message("the sound paints: %s", names[p]);
+}
+
 static void picture_effects(double dt) {
   extern int rot_active, camera_active, word_active;
   const analysis_t *a = analysis_get();
@@ -995,6 +1009,18 @@ static void picture_effects(double dt) {
     if (on && !m) picture_fx.folds = fx_pick_folds(a, rand);
     if (m && !on) picture_fx.folds = 0;
   }
+  if (auto_mode || !paint_auto.hand) {
+    int was = paint_auto.on, on;
+    /* a symbiote or chimera has two pictures already */
+    on = fx_auto(&paint_auto, can && rule.rule != rule_ribbons, a->section || phrase, dt, rand);
+    if (on && !was) {
+      int r = rand() % 4;
+      paint_pen = r != 0;                /* mostly the pen, sometimes blooms too */
+      paint_hits = r < 2;
+    }
+    if (was && !on) paint_pen = paint_hits = 0;
+  }
+  if (brush_step(a, paint_hits, dt) || (paint_pen && a->bass_accent)) paint_burst = 1;
   if (auto_mode || !tunnel_auto.hand) {
     int on = fx_auto(&tunnel_auto, can, a->section || phrase, dt, rand);
     if (on && !t) {

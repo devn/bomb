@@ -21,7 +21,9 @@ static double unit;                      /* pixels in half the height */
 
 /* what was heard since the last step */
 static double heard_dt = 0, kick = 0, hat = 0;
-static int q_beats = 0, q_section = 0, idle = 0;
+static int q_beats = 0, q_section = 0, idle = 160, since_view = 1000;
+static int over = 0;                     /* over another view, not one itself */
+static double present = 0, gone = 0;
 static analysis_t an;
 static double note = 60, tune_on = 0;
 
@@ -33,6 +35,7 @@ static double thrown = 0, spin = 0, clock_ = 0;
 /* the pen */
 enum { PEN_RING, PEN_SPIRAL, PEN_FLOWER, PEN_LINE, PEN_KNOT, PEN_N };
 static int curve = PEN_RING, curve_was = PEN_RING, copies = 1, petals = 5;
+static double inward = 0;                /* 0..1: the border is drawn too, to pour in */
 static double morph = 1, size = 0.32, size_to = 0.32, pen_hue = 0, drift = 0;
 static double peak = 0.05, loud = 0;
 static int beats_in_scene = 0;
@@ -42,17 +45,17 @@ static double way(void) { return rand() & 1 ? 1 : -1; }
 
 static void new_scene(void) {
   int p;
-  to.zoom = 0.45 + 0.5 * rnd();
+  to.zoom = 0.7 + 0.45 * rnd();
   size_to = 0.2 + 0.2 * rnd();
   if (rand() % 4 == 0) {                 /* falls inward, from a wide pen */
-    to.zoom = -0.45 - 0.25 * rnd();
-    size_to = 0.75;
+    to.zoom = -0.4 - 0.25 * rnd();
+    size_to = 0.55;
   }
   to.turn = way() * (0.1 + 0.5 * rnd());
   to.swirl = rand() % 2 ? way() * (0.5 + 1.2 * rnd()) : 0;
   to.bend = 0.04 + 0.16 * rnd();
   to.wave = 2 + 3 * rnd();
-  to.star = rand() % 3 ? 0.35 + 0.4 * rnd() : 0;
+  to.star = rand() % 3 ? 0.25 + 0.25 * rnd() : 0;
   now.points = to.points = 3 + rand() % 4;
   now.star = 0;                          /* a new star grows from none */
   do p = rand() % PEN_N; while (p == curve);
@@ -91,6 +94,7 @@ static int ensure(void) {
 void ribbons_listen(const analysis_t *a, const voices_t *v, int beats, double dt) {
   an = *a;
   if (dt > 0.1) dt = 0.1;
+  if (since_view < 1000) since_view++;
   if (++idle > 160) {                    /* another view is up */
     idle = 160;
     heard_dt = kick = hat = 0; q_beats = q_section = 0;
@@ -184,7 +188,13 @@ static void flow_rows(int from, int upto) {
         const ink_t *i;
         float u, w, uw;
         ink_t t;
-        if (ix < 0 || iy < 0 || ix >= W - 1 || iy >= H - 1) { o[x] = none; continue; }
+        /* past an edge the picture goes on, mirrored: flowing inward, that
+           is what comes in */
+        if (ix < 0) ix = -1 - ix;
+        if (iy < 0) iy = -1 - iy;
+        if (ix > W - 2) ix = 2 * W - 3 - ix;
+        if (iy > H - 2) iy = 2 * H - 3 - iy;
+        if (ix < 0 || iy < 0 || ix > W - 2 || iy > H - 2) { o[x] = none; continue; }
         i = ink + iy * W + ix;
         u = (sx & 65535) * (1 / 65536.0f); w = (sy & 65535) * (1 / 65536.0f); uw = u * w;
         t = i[0] * (1 - u - w + uw) + i[1] * (u - uw) + i[W] * (w - uw) + i[W + 1] * uw;
@@ -198,9 +208,9 @@ static void flow_rows(int from, int upto) {
 static void flow(double dt) {
   int bx, by;
   /* ink dries slowly to nothing; the pen's heat goes at once */
-  dries[0] = dries[1] = dries[2] = (float) exp(-dt / 2.2);
+  dries[0] = dries[1] = dries[2] = (float) exp(-dt / (over ? 1.1 : 4.5));
   dries[3] = (float) exp(-dt / 0.07);
-  less[0] = less[1] = less[2] = less[3] = (float) (dt * 0.03);
+  less[0] = less[1] = less[2] = less[3] = (float) (dt * (over ? 0.03 : 0.015));
   for (by = 0; by <= H / CELL + 1; by++)
     for (bx = 0; bx <= W / CELL + 1; bx++) {
       double fx, fy;
@@ -300,7 +310,8 @@ static void place(int kind, int i, double w, double *x, double *y) {
   case PEN_SPIRAL: t = 2 * M_PI * 2.2 * s; r = big * (0.15 + 1.25 * s) + high * 0.8 * w; break;
   case PEN_FLOWER: r = big * (0.8 + 0.4 * cos(petals * t)) + high * 0.8 * w; break;
   case PEN_LINE:
-    *x = (2 * s - 1) * (1.25 + thrown * 0.5); *y = (0.3 + 0.3 * thrown) * w;
+    *x = (2 * s - 1) * 1.95;              /* from edge to edge, at any angle */
+    *y = (0.3 + 0.3 * thrown) * w;
     return;
   default:                               /* the sound against itself */
     *x = big * 1.5 * w; *y = big * 1.5 * wav[(i + NP / 4) % (NP + NP / 4)];
@@ -314,7 +325,8 @@ static void draw(void) {
   int i, c;
   double m = morph * morph * (3 - 2 * morph), v = 0.25 + 0.75 * loud;
   double half = H / 600.0 * (0.8 + 0.9 * loud + 1.2 * thrown);
-  if (loud < 0.02) return;
+  if (over) { v *= 0.9 * present; half *= 0.85; }
+  if (loud < 0.02 || v < 0.01) return;
   v *= loud < 0.1 ? loud * 10 : 1;
   for (i = 0; i <= NP; i++) {
     double x, y, x2, y2, w = wav[i % NP];
@@ -346,11 +358,30 @@ static void draw(void) {
   }
 }
 
-void step_rule_ribbons(int frame, rule_t *p, image8_t *fb) {
+/* the sound round the picture's border, for flows that run inward */
+static void draw_border(void) {
+  double round = 2.0 * (W + H), ox = 0, oy = 0, v = (0.25 + 0.75 * loud) * inward;
+  int i;
+  if (over || loud < 0.02 || v < 0.02) return;       /* no frame round other views */
+  for (i = 0; i <= NP; i++) {
+    double w = wav[i % NP], at = round * i / NP, in, x, y;
+    if (i % NP < NX) { double k = (double) (i % NP) / NX; w = w * k + wav[NP + i % NP] * (1 - k); }
+    in = 2 + unit * (0.05 + 0.05 * w + 0.12 * thrown);
+    if (at < W) { x = at; y = in; }
+    else if (at < W + H) { x = W - in; y = at - W; }
+    else if (at < 2 * W + H) { x = 2 * W + H - at; y = H - in; }
+    else { x = in; y = round - at; }
+    if (i) stroke(ox, oy, x, y, H / 600.0 * (1.2 + loud), v,
+                  color(pen_hue + drift + 60 + 34 * sin(4 * M_PI * i / NP)));
+    ox = x; oy = y;
+  }
+}
+
+static int advance(void) {
   double dt = heard_dt > 0 ? heard_dt : 1.0 / 60, k, d;
-  int x, y;
+  if (!ensure()) return 0;
+  if (idle >= 160) memset(ink, 0, (size_t) W * H * sizeof(ink_t));   /* long ago */
   idle = 0;
-  if (!ensure()) return;
   if (dt > 0.1) dt = 0.1;
   beats_in_scene += q_beats;
   if (beats_in_scene >= 32 || (q_section && beats_in_scene >= 4)) new_scene();
@@ -359,6 +390,7 @@ void step_rule_ribbons(int frame, rule_t *p, image8_t *fb) {
   now.swirl += (to.swirl - now.swirl) * k; now.bend += (to.bend - now.bend) * k;
   now.wave += (to.wave - now.wave) * k; now.star += (to.star - now.star) * k;
   size += (size_to - size) * k;
+  inward += ((to.zoom < 0) - inward) * k;
   morph += dt / 1.5; if (morph > 1) morph = 1;
   if (kick * kick > thrown) thrown = kick * kick;
   clock_ += dt;
@@ -372,8 +404,17 @@ void step_rule_ribbons(int frame, rule_t *p, image8_t *fb) {
   hear(dt);
   flow(dt);
   draw();
+  draw_border();
   thrown *= exp(-dt / 0.16);
   heard_dt = kick = hat = 0; q_beats = q_section = 0;
+  return 1;
+}
+
+void step_rule_ribbons(int frame, rule_t *p, image8_t *fb) {
+  int x, y;
+  since_view = 0;
+  over = 0;
+  if (!advance()) return;
 
   /* a small copy for the rest of bomb, light and dark as palette indices */
   for (y = 0; y < fb->height; y++) {
@@ -401,9 +442,8 @@ static void show_rows(int from, int upto) {
   }
 }
 
-int ribbons_show(const unsigned *lut, unsigned *out) {
+static int take_palette(const unsigned *lut) {
   int i, s, top = 0;
-  if (!ink) return 0;
   for (i = 0; i < 256; i++) {
     pal[i] = lut[i];
     for (s = 0; s < 24; s += 8) { int v = (lut[i] >> s) & 255; if (v > top) top = v; }
@@ -411,9 +451,78 @@ int ribbons_show(const unsigned *lut, unsigned *out) {
   /* a palette fading to black takes the ink on screen with it */
   show_k = top < 100 ? top * 2.55f : 255;
   pal_top = top < 100 ? 100 : top;
+  return top;
+}
+
+int ribbons_show(const unsigned *lut, unsigned *out) {
+  if (!ink) return 0;
+  take_palette(lut);
   shown = out;
   rows(show_rows, H);
   return 1;
+}
+
+/* ---- over another view --------------------------------------------------- */
+
+static float poured;
+
+static void over_rows(int from, int upto) {
+  int i;
+  for (i = from * W; i < upto * W; i++) {
+    unsigned p = shown[i];
+    ink_t v = ink[i], b;
+    float m, k;
+    if (poured > 0) {
+      ink_t was = { (float) (p >> 16 & 255), (float) (p >> 8 & 255), (float) (p & 255), 0 };
+      v += (was * (1 / 255.0f) - v) * poured;
+      ink[i] = v;
+    }
+    m = v[0] > v[1] ? v[0] : v[1];
+    if (v[2] > m) m = v[2];
+    if (m < 0.004f) continue;
+    if (m > 1) m = 1;
+    b = (ink_t) { (float) (p >> 16 & 255), (float) (p >> 8 & 255), (float) (p & 255), 0 };
+    k = v[3] * 0.35f;
+    v = (v + (1 - v) * k) * show_k + b * ((1 - m) * (1 - k));
+    shown[i] = 0xff000000u | (unsigned) (v[0] > 255 ? 255 : v[0]) << 16
+             | (unsigned) (v[1] > 255 ? 255 : v[1]) << 8 | (unsigned) (v[2] > 255 ? 255 : v[2]);
+  }
+}
+
+int ribbons_over(const unsigned *lut, unsigned *picture, int on, int burst) {
+  double dt = heard_dt > 0 ? heard_dt : 1.0 / 60;
+  if (since_view < 8) return 0;          /* it is running as a view just now */
+  gone = on ? 0 : gone + dt;
+  if (gone > 5) { present = 0; return 0; }       /* and all of it has dried */
+  present += ((on ? 1 : 0) - present) * (1 - exp(-dt / 0.7));
+  if (!on && present < 0.01) present = 0;
+  over = 1;
+  take_palette(lut);
+  if (!advance()) return 0;
+  poured = burst ? (float) (0.7 * present) : 0;
+  shown = picture;
+  rows(over_rows, H);
+  return 1;
+}
+
+int ribbons_marks(unsigned char *index, unsigned char *solid) {
+  int x, y, any = 0;
+  double c = pen_hue + drift;
+  int v = (int) (c - 256 * floor(c / 256));
+  if (!ink || !over || present < 0.05 || idle > 4) return 0;
+  for (y = 0; y < 200; y++)
+    for (x = 0; x < 320; x++) {
+      int sx = x * W / 320, sy = y * H / 200, i = sy * W + sx, s;
+      float h = ink[i][3];
+      if (sx + 1 < W && ink[i + 1][3] > h) h = ink[i + 1][3];
+      if (sy + 1 < H && ink[i + W][3] > h) h = ink[i + W][3];
+      s = (int) (h * 90 * present);
+      if (s < 12 || s <= solid[y * 320 + x]) continue;
+      solid[y * 320 + x] = (unsigned char) (s > 255 ? 255 : s);
+      index[y * 320 + x] = (unsigned char) (v ? v : 1);
+      any = 1;
+    }
+  return any;
 }
 
 void ribbons_imprint(const unsigned char *img, int w, int h, double strength) {

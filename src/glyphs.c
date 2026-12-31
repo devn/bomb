@@ -27,6 +27,7 @@
 #include "pace.h"
 #include "garden.h"
 #include "ribbons.h"
+#include "brush.h"
 #include "mover.h"
 
 int camera_active = 0;
@@ -295,6 +296,35 @@ void glyph_imprint_from(const unsigned char *src, int sw, int sh,
         int target = (v * m) >> 8;
         (*b)[x + 1][y + 1] = old + (int) ((target - old) * a);
       }
+    }
+}
+
+/* the pen's line and the blooms, pressed into the board a view grows from,
+   about as often as the views step, so that it melts them.  the other views
+   only show them */
+static void press_marks(void) {
+  static unsigned char index[BRUSH_W * BRUSH_H_], solid[BRUSH_W * BRUSH_H_];
+  static Uint32 last = 0;
+  Uint32 now = SDL_GetTicks();
+  int x, y, any, m = rule.mask > 0 ? rule.mask : 255, half = m / 2;
+  int sym = rule_symmetry(rule.rule), d = sym == sym_tile4 ? 2 : 1;   /* a small board */
+  board_t *b = &board[dbuf];
+  if (now - last < 30 || rule.rule == rule_static || rule.rule == rule_quad ||
+      (sym != sym_one && sym != sym_tile4))
+    return;
+  last = now;
+  any = brush_paint(index, solid, 1);
+  if (!any) memset(solid, 0, sizeof solid);
+  if (!(ribbons_marks(index, solid) | any)) return;
+  for (y = 0; y < YSIZE / d; y++)
+    for (x = 0; x < XSIZE / d; x++) {
+      int i = y * d * BRUSH_W + x * d, old, v;
+      if (!solid[i]) continue;
+      old = (*b)[x + 1][y + 1];
+      v = ((index[i] * m) >> 8) - old;             /* the short way round */
+      if (v > half) v -= m + 1; else if (v < -half) v += m + 1;
+      v = old + v * solid[i] / 320;
+      (*b)[x + 1][y + 1] = v < 0 ? v + m + 1 : v > m ? v - m - 1 : v;
     }
 }
 
@@ -661,6 +691,7 @@ void glyph_frame(int frame) {
     fprintf(stderr, "camera: %s\n", err);
   }
   glyph_auto(SDL_GetTicks());
+  press_marks();
   if (camera_active && camera_grab(g, GW, GH)) {
     camera_process(g);
     glyph_from_gray(live_slot, live, GW, GH);   /* for 'v', fuse, ... */

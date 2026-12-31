@@ -116,7 +116,54 @@ static void test_long_run(void) {
   }
   puts("PASS long_run");
 }
+/* it fills the picture out to its border, in most scenes most of the time */
+static void test_edge_to_edge(void) {
+  int i, k, scene, lit = 0, all = 0, was;
+  start(8); volume = 0.3;
+  for (scene = 0; scene < 12; scene++) {
+    new_scene(); run(5);
+    assert(ribbons_show(lut8, out));
+    was = lit;
+    for (i = 0; i < W; i++) for (k = 0; k < 2; k++) {
+      unsigned p = out[(k ? H - 4 : 3) * W + i];
+      lit += (p >> 16 & 255) > 40 || (p >> 8 & 255) > 40; all++;
+    }
+    for (i = 0; i < H; i++) for (k = 0; k < 2; k++) {
+      unsigned p = out[i * W + (k ? W - 4 : 3)];
+      lit += (p >> 16 & 255) > 40 || (p >> 8 & 255) > 40; all++;
+    }
+    printf("%s%d%%", to.zoom < 0 ? " in:" : " ", (lit - was) * 100 / (2 * W + 2 * H));
+  }
+  printf("  border lit: %d%%\n", lit * 100 / all);
+  assert(lit > 0.9 * all);
+  puts("PASS edge_to_edge");
+}
+/* over another view: the pen shows, the rest of the picture stays, and once
+   it is off the picture is untouched */
+static void test_over_a_view(void) {
+  int i, k, same = 0, n = iris_w * iris_h;
+  static unsigned char ix[320 * 200], so[320 * 200];
+  start(7); volume = 0.3; since_view = 1000;
+  for (k = 0; k < 120; k++) {
+    ribbons_listen(&a, &v, 0, 1 / 60.0);
+    for (i = 0; i < n; i++) out[i] = 0xff204060u;
+    assert(ribbons_over(lut8, out, 1, k == 60));
+  }
+  for (i = 0; i < n; i++) same += out[i] == 0xff204060u;
+  printf("untouched by the pen: %d%%\n", (int) (100.0 * same / n));
+  assert(same < n * 0.98);
+  memset(so, 0, sizeof so);
+  assert(ribbons_marks(ix, so));
+  for (k = 0; k < 500; k++) {
+    ribbons_listen(&a, &v, 0, 1 / 60.0);
+    for (i = 0; i < n; i++) out[i] = 0xff204060u;
+    ribbons_over(lut8, out, 0, 0);
+  }
+  for (i = 0; i < n; i++) assert(out[i] == 0xff204060u);
+  puts("PASS over_a_view");
+}
 int main(void) {
+  test_over_a_view(); test_edge_to_edge();
   test_sound_draws(); test_even_across_volume(); test_kick_throws();
   test_blackout(); test_picture_is_ink(); test_long_run();
   return 0;

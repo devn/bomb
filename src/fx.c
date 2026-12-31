@@ -44,8 +44,8 @@ void fx_step(fx_t *f, const analysis_t *a, double way, int dark, double dt) {
   }
   want = f->tunnel ? f->tunnel * way : f->out > 0.5 ? 1 : -1;
   f->out = toward(f->out, want > 0, dt / 0.6);
-  f->speed += ((0.05 + heard * (0.18 + 0.5 * a->bass_att)) - f->speed) * k;
-  f->twist = 0.45 * heard * sin(f->drift);
+  f->speed += ((0.04 + heard * (0.12 + 0.2 * a->bass_att)) - f->speed) * k;
+  f->twist = 0.2 * heard * sin(f->drift);
   if (!fx_keep(f)) {
     double d = want * f->speed * beats;
     f->depth += d;

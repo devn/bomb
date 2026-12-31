@@ -64,10 +64,14 @@ static void test_effects(void) {
   s.mirrors = 6;
   assert(!strcmp(row(status_rows(&s, r), "over"), "mirrors 6"));
   s.tunnel = -1;
-  assert(!strcmp(row(status_rows(&s, r), "over"), "mirrors 6  tunnel inward"));
+  assert(!strcmp(row(status_rows(&s, r), "over"), "mirrors 6  tunnel in"));
   s.mirrors = 0; s.tunnel = 1;
   n = status_rows(&s, r);
-  assert(!strcmp(row(n, "over"), "tunnel outward"));
+  assert(!strcmp(row(n, "over"), "tunnel out"));
+  s.paint = 1;
+  assert(!strcmp(row(status_rows(&s, r), "over"), "pen  tunnel out"));
+  s.tunnel = 0; s.paint = 3;
+  assert(!strcmp(row(status_rows(&s, r), "over"), "pen blooms"));
   assert(row(n, "music") && row(n, "screen"));
   printf("PASS effects\n");
 }
@@ -77,7 +81,7 @@ static void test_widest_fits(void) {
   status_t s = usual();
   int i, n;
   s.fps = 999; s.warp = "liquid"; s.shape = "spectrum"; s.motion = s.word = 1;
-  s.colors = "vivid"; s.mirrors = 8; s.tunnel = -1;
+  s.colors = "vivid"; s.mirrors = 8; s.tunnel = -1; s.paint = 3;
   s.bpm = 188; s.tapped = 1; s.patch = "tuning.patch"; s.sens = -10;
   s.bass = s.mid = s.high = 99; s.note = 1;
   s.energy = s.busy = s.bright = s.pitch = 1;

@@ -15,6 +15,7 @@ typedef struct { float x, y, u, v, alpha, shade; } fx_vertex_t;
 #define FX_NY 30
 #define FX_GRID_VERTS ((FX_NX + 1) * (FX_NY + 1))
 #define FX_GRID_INDICES (FX_NX * FX_NY * 6)
+#define FX_FAINT 0.3           /* how solid the tunnel is over the picture */
 #define FX_STEP 0.4054651      /* ln 1.5: each copy is half as big again */
 
 typedef struct {
