@@ -406,11 +406,26 @@ static void field(float y, float wx, const float *wy, const float *hx,
   }
 }
 
+/* petals have soft edges: a shadow on the one beneath, a light rim, and a
+   melt from one into the other.  widths are in rows */
+#define SHADOW 0.7f
+#define DARK 0.62f
+#define RIM 0.4f
+#define MELT 0.24f
+
+static float petal(int row, float below, float m, float deep, float color) {
+  return (float) wave(61 * (row & 511) + deep * below + 22 * m - color + 32768);
+}
+static float ease(float t) {
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return t * t * (3 - 2 * t);
+}
+
 static void draw_garden(image8_t *fb) {
   static float wx[GH], wy[GW];
   float bend = (float) wander, slide = (float) (flow + surge), wind = (float) twist;
-  float len = (float) (1.2 + 0.35 * lift[0]), rim = (float) (0.15 + 0.5 * lift[2]);
-  float deep = (float) (95 + 80 * lift[1]), blaze = (float) (0.85 * pop), color = (float) tint, full = (float) fill;
+  float len = (float) (1.2 + 0.35 * lift[0]), rim = (float) (0.1 + 0.4 * lift[2]);
+  float deep = (float) (95 + 80 * lift[1]), blaze = (float) (pop > 0 ? 0.85 * pop : -MELT), color = (float) tint, full = (float) fill;
   float hx[MAXF], hy[MAXF], hm[MAXF], ra[RINGS], rl[RINGS];
   int x, y, i, k, nr = 0, whole = (int) floor(slide);
   if (!sines[1]) for (i = 0; i < 1024; i++) sines[i] = (float) sin(i * M_PI / 512);
@@ -450,11 +465,15 @@ static void draw_garden(image8_t *fb) {
         if (below > 0 || j > v + 1) break;
       }
       shade = v - (j - 1 + len * tip[at == a ? b : a]);     /* out from the one above */
-      c = 61 * ((j - whole) & 511) + deep * below + 22 * mid[at] - color;
-      c = (float) wave(c + 32768);
-      if (shade < 0.3f) c *= 0.35f + 2.1666f * (shade > 0 ? shade : 0);
-      if (below < 0.09f) c += (255 - c) * rim;
-      if (below < blaze) c = WHITE;
+      c = petal(j - whole, below, mid[at], deep, color);
+      if (shade < SHADOW) c *= DARK + (1 - DARK) * ease(shade / SHADOW);
+      if (below < RIM) { t = 1 - below / RIM; c += (255 - c) * rim * t * t; }
+      if (below < blaze + MELT) c = WHITE + (c - WHITE) * ease((below - blaze) / MELT);
+      if (below < MELT) {                /* its edge melts into the one beneath */
+        int o = at == a ? b : a;
+        t = DARK * petal(j + 1 - whole, j + 1 + len * tip[o] - v, mid[o], deep, color);
+        c = t + (c - t) * ease(below / MELT);
+      }
       for (k = 0; k < nr; k++) {
         t = v - 64 + slide - ra[k] * many;
         if (t > -1 && t < 1) {
