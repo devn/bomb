@@ -104,7 +104,7 @@ double btrack_tempo(void) { return 120; }
 #endif
 
 /* ---- the music ---- */
-enum { QUIET, MUSIC };
+enum { QUIET, MUSIC, PIANO };
 static int playing = MUSIC;
 static long sample = 0;
 static unsigned seed = 1;
@@ -118,6 +118,7 @@ static void music(short *b, int n) {
       v = 12000 * exp(-p * 14) * sin(2 * M_PI * 60 * p) +
           3000 * exp(-fmod(t + 0.25, 0.5) * 50) * sg_rand(&seed) +
           1500 * sin(2 * M_PI * 220 * t);
+    if (playing == PIANO) v = 400 * gen_piano(sample, 0);   /* soft */
     b[i] = sg_clip(floor(v + 0.5));
   }
 }
@@ -422,6 +423,57 @@ static void test_vivid_colors(void) {
   puts("PASS test_vivid_colors");
 }
 
+/* a soft piano, with no beat: its notes move the picture, no made-up beats
+   flash, and auto mode doesn't leave a view bare */
+/* over secs: how far the zoom goes, and the most it changes in a second */
+static void zoom_over(double secs, double *lo, double *hi, double *fastest) {
+  double was[8] = { 0 };
+  int i;
+  *lo = 9; *hi = -9; *fastest = 0;
+  for (i = 0; i < 80 * secs; i++) {
+    run(1 / 80.0);
+    if (fabs(warp_zoom) < *lo) *lo = fabs(warp_zoom);   /* either way */
+    if (fabs(warp_zoom) > *hi) *hi = fabs(warp_zoom);
+    if (i >= 8 && 10 * fabs(warp_zoom - was[i % 8]) > *fastest)
+      *fastest = 10 * fabs(warp_zoom - was[i % 8]);     /* in 0.1 s */
+    was[i % 8] = warp_zoom;
+  }
+}
+
+static void test_piano(void) {
+  double lo, hi, fast, lo2, hi2, fast2;
+  start(1);
+  set_patch(&p_listen);
+  warp_style_set(WS_FLOW);
+  motion_set(0);
+  playing = PIANO;
+  gen_piano(sample, 1);
+  run(20);
+  flashes = 0;
+  zoom_over(10, &lo, &hi, &fast);
+  printf("  piano: zoom %.2f..%.2f, %.2f a second, %d flashes\n", lo, hi, fast, flashes);
+  assert(lo > 0.1 && hi - lo > 0.05);
+  assert(flashes == 0);
+  auto_mode = self_play_enabled = 1;
+  warp_style_set(WS_NONE);
+  motion_set(0);
+  run(15);
+  assert(motion_get() && warp_style_get() != WS_NONE);
+  auto_mode = self_play_enabled = 0;
+  motion_set(0);
+  playing = MUSIC;
+  warp_style_set(WS_FLOW);
+  run(15);
+  flashes = 0;
+  zoom_over(5, &lo2, &hi2, &fast2);
+  printf("  drums: zoom %.2f..%.2f, %.2f a second\n", lo2, hi2, fast2);
+  assert(hi < hi2 && fast < 0.5 * fast2);        /* calm music, calm picture */
+#ifdef FAKE_BTRACK
+  assert(flashes >= 8);                  /* a real beat flashes again */
+#endif
+  puts("PASS test_piano");
+}
+
 /* auto mode turns motion on and off; with it off, only the key does */
 static void test_motion_in_auto(void) {
   int i, on = 0;
@@ -692,6 +744,7 @@ static void test_effects(void) {
 
 int main(void) {
 #ifdef FAKE_BTRACK
+  test_piano();
   test_tap_expires();
   test_beats_counted_once();
   test_start_mode();
@@ -702,6 +755,7 @@ int main(void) {
   test_tap_without_input();
   test_tap_with_input_lost();
   test_warp_moves();
+  test_piano();
   test_bass_flips();
   test_liquid_looks();
   test_motion_in_auto();

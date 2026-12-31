@@ -60,9 +60,9 @@ static void test_silence_holds(void) {
   for (i = 0; i < 100 * RATE / BLK; i++) {     /* 100 s below -60 */
     sine_block(in, -75.0);
     autogain_block(&g, in, BLK, out);
-    /* silence stays silence: once the gain has eased off (0.5 s at the
-       slew limit) it is never boosted above its raw level */
-    if (i > RATE / BLK) assert(rms_db(out, BLK) < -70.0);
+    /* silence stays silence: once the gain has eased off (3 s, then 0.5
+       at the slew limit) it is never boosted above its raw level */
+    if (i > 4.5 * RATE / BLK) assert(rms_db(out, BLK) < -70.0);
   }
   assert(fabs(g.gain_db - gain0) < 1e-9);      /* held */
   /* true digital silence */
@@ -147,7 +147,7 @@ static void test_noise_floor_not_boosted(void) {
   for (i = 0; i < 20 * RATE / BLK; i++) {
     sine_block(in, -65.0);
     autogain_block(&g, in, BLK, out);
-    if (i > RATE / BLK) assert(rms_db(out, BLK) < -60.0);
+    if (i > 4.5 * RATE / BLK) assert(rms_db(out, BLK) < -60.0);
   }
   /* hysteresis: -58 does not release a hold, -56 does */
   for (i = 0; i < 2 * RATE / BLK; i++) {
@@ -209,6 +209,23 @@ static void test_loud_after_silence(void) {
   printf("PASS test_loud_after_silence\n");
 }
 
+/* soft playing dips below the silence line between its notes: the boost
+   stays for it, or each note would start from nothing */
+static void test_kept_between_notes(void) {
+  autogain_t g;
+  int i;
+  autogain_init(&g);
+  run(&g, -50.0, 60.0);
+  for (i = 0; i < 20; i++) {
+    run(&g, -66.0, 2.0);
+    assert(autogain_db(&g) > 15.0);
+    run(&g, -50.0, 0.5);
+  }
+  run(&g, -66.0, 6.0);                         /* it has stopped */
+  assert(autogain_db(&g) < 1e-9);
+  printf("PASS test_kept_between_notes\n");
+}
+
 static void test_off(void) {
   autogain_t g;
   short in[BLK], out[BLK];
@@ -231,6 +248,7 @@ int main(void) {
   test_noise_floor_not_boosted();
   test_slew();
   test_loud_after_silence();
+  test_kept_between_notes();
   test_off();
   return 0;
 }

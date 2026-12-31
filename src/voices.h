@@ -5,6 +5,7 @@
 
 typedef struct {
   double kick, hat;          /* a hit just now, 0..1 how strong; 0 = none */
+  int hits;                  /* counts up with each kick and hat */
   int on;                    /* the tune is there */
   double note;               /* its pitch in semitones (60 = middle C), gliding */
   double level;              /* its loudness against its recent loudest, 0..1 */

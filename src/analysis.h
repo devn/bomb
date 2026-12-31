@@ -13,10 +13,14 @@ typedef struct {
   double bass_rel, mid_rel, high_rel;
   /* the same, eased: 0.05 s rising, 0.3 s falling */
   double bass_att, mid_att, high_att;
+  /* playing without a beat (a solo piano, a held pad): 0 = drums .. 1 */
+  double beatless;
+  double swell;              /* rises with each note, and dies away in a second or so */
   /* events since analysis_clear_events() */
   int n_notes;
   struct { double pitch, vel; } notes[AN_MAX_NOTES];
   int onset, beat, section;
+  int touch;                 /* a note, by its rise in loudness alone */
   int bass_hit;              /* bass at least 1.8 x its usual, on the rise */
   int bass_accent;           /* a bass hit that stands out from the recent ones */
   int jump;                  /* the last 1 s is 6 dB over the 6 s before */

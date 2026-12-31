@@ -663,6 +663,24 @@ void sound_adjust_sens(int delta) {
 static void vivid_fade(double dt);
 int sdl_note_glow = 0;   /* frames left to show a note on the ^F line */
 
+/* a beat for the pictures: without drums the tracker makes one up, so
+   a note now and then takes its place.  seldom: such music is calm, and so
+   is its picture */
+#define NOTE_GAP 1.8                     /* s, at least */
+#define NO_BEAT 0.6                      /* analysis_t's beatless, above this */
+static int without_beat(void) {
+  return sound_patch && sound_patch != &p_bands && !tempo_from_taps &&
+         analysis_get()->beatless > NO_BEAT;
+}
+static int heard = 0;                     /* this frame */
+static void hear_beat(double dt) {
+  static double since = 0;
+  const analysis_t *a = analysis_get();
+  since += dt;
+  heard = without_beat() ? a->touch && since > NOTE_GAP : a->beat;
+  if (heard) since = 0;
+}
+
 void sdl_sound_frame(int frame) {
   Uint32 now = SDL_GetTicks();
   if (analysis_get()->n_notes > 0) sdl_note_glow = 6;
@@ -690,6 +708,7 @@ void sdl_sound_frame(int frame) {
     }
   }
 
+  hear_beat(fps > 1 ? 1.0 / fps : 1.0 / 60);
   if (sound_patch) {
     patch_out_t out;
     double dt = fps > 1 ? 1.0 / fps : 1.0 / 60;
@@ -702,7 +721,7 @@ void sdl_sound_frame(int frame) {
       else {
         /* only the beat (not every drum hit), a gentle lift that eases
            off over a quarter second */
-        if (a->beat) kick = 0.25;
+        if (a->beat && !without_beat()) kick = 0.25;
         kick *= 1.0 - dt / 0.25 > 0 ? 1.0 - dt / 0.25 : 0;
         static_energy = 0.1 + 0.4 * a->intensity + kick;
         if (static_energy > 0.999) static_energy = 0.999;
@@ -712,8 +731,14 @@ void sdl_sound_frame(int frame) {
     /* listening patches react two notches gentler than the dial says:
        0 is a calm default, +5 still reaches strong.  bands stays as it was */
     vivid_fade(dt);
-    patch_eval(sound_patch, analysis_get(),
-               sound_patch == &p_bands ? sound_sens : sound_sens - 2, dt, &out);
+    {
+      analysis_t a = *analysis_get();
+      if (without_beat()) a.beat = 0;       /* it would flash at random */
+      patch_eval(sound_patch, &a,
+                 sound_patch == &p_bands ? sound_sens : sound_sens - 2, dt, &out);
+      if (out.has[D_SPEED] && sound_patch != &p_bands)
+        out.cont[D_SPEED] += 0.08 * a.beatless * a.swell * (1 - out.cont[D_SPEED]);
+    }
     bass_flips(out.has[D_CYCLE] ? out.cont[D_CYCLE] : 0, dt);
     sound_dest_apply(&out, dt);
     warp_styles(dt);
@@ -728,7 +753,7 @@ void sdl_sound_frame(int frame) {
     static int last_beat_count = 0;
     /* iris rings on the tracked beat grid when there is a tracker: bomb's
        own kick timing fires on every syncopated kick */
-    int beats = analysis_has_tracker() ? analysis_get()->beat
+    int beats = analysis_has_tracker() ? heard
                                        : sdl_beat_count != last_beat_count;
     iris_listen(analysis_get(), beats);
     garden_listen(analysis_get(), beats);
@@ -823,7 +848,8 @@ void warp_style_next(void) {
 static int ws_pick(const analysis_t *a) {
   double w[WS_N], sum = 0, r;
   int i;
-  w[WS_NONE]   = 0.3 + 1.5 * (1 - a->intensity) * (1 - a->intensity);
+  w[WS_NONE]   = (0.3 + 1.5 * (1 - a->intensity) * (1 - a->intensity)) *
+                 (1 - a->beatless);      /* it would leave the view bare */
   w[WS_SMEAR]  = 0.6 + 0.8 * (1 - a->density);
   w[WS_FLOW]   = 0.5 + 2.0 * ws_bass;
   w[WS_LIQUID] = 0.4 + 2.0 * a->density;
@@ -848,7 +874,8 @@ static void bass_flips(double cycling, double dt) {
                      warp_style == WS_FLOW || warp_style == WS_SPIRAL ? 0.7 :
                      /* turned round, crossed waves look much the same */
                      warp_style == WS_LIQUID ? 0.7 * (1 - liquid_now.is.w[LIQ_WAVES]) : 0;
-  flips_step(&ws_flips, listening && a->bass_accent, 1 - a->stretch, can, dt, rand);
+  /* a low note on its own isn't a big bass hit */
+  flips_step(&ws_flips, listening && a->bass_accent && !without_beat(), 1 - a->stretch, can, dt, rand);
   ws_motion.back = 1 - ws_flips.way[FLIP_SWAY];
   sound_cycle_way = listening ? ws_flips.way[FLIP_COLOR] : 1;
   sound_travel_way = listening ? ws_flips.way[FLIP_TRAVEL] : 1;
@@ -864,8 +891,13 @@ static void warp_styles(double dt) {
     return;
   }
   ws_since += dt;
-  ws_bass += (a->bass_rel - ws_bass) * k;
-  ws_mid += (a->mid_rel - ws_mid) * k;
+  {
+    /* without a beat each low note would jerk it: slower, and half as far */
+    double kn = k + (1 - exp(-dt / 1.0) - k) * a->beatless;
+    double far = 1 - 0.5 * a->beatless;
+    ws_bass += (0.5 + (a->bass_rel - 0.5) * far - ws_bass) * kn;
+    ws_mid += (0.5 + (a->mid_rel - 0.5) * far - ws_mid) * kn;
+  }
   /* a drop: the bass surges well above the last few seconds' loudness */
   drop = a->bass_rel > 0.9 && a->intensity > ws_avg_int + 0.25;
   ws_avg_int += (a->intensity - ws_avg_int) * (1 - exp(-dt / 4.0));
@@ -880,6 +912,14 @@ static void warp_styles(double dt) {
     }
     ws_since = 0;
   }
+  if (self_play_enabled && auto_mode && without_beat() && a->intensity > 0.1) {
+    /* little else moves without a beat, so something always does */
+    if (warp_style == WS_NONE && ws_since > 4) {
+      warp_style = ws_pick(a);
+      ws_since = 0;
+    }
+    if (!motion_on && ws_motion_auto.t > 6) motion_on = 1;
+  }
   if (self_play_enabled && auto_mode)
     motion_on = motion_auto(&ws_motion_auto, motion_on, 1 - a->stretch,
                             a->section || drop, chance, dt, rand);
@@ -890,6 +930,9 @@ static void warp_styles(double dt) {
        pause shows the plain view */
     double g = a->intensity * 3 > 1 ? 1 : a->intensity * 3;
     double e0 = warp_echo, z0 = warp_zoom, w0 = warp_amt, r0 = warp_rot;
+    /* without a beat it all drifts slower, and the notes push a little:
+       calm music, calm picture */
+    double slow = 1 - 0.35 * a->beatless, note = 0.11 * a->beatless * a->swell;
     motion_step(&ws_motion, a, 1 - ws_motion.depth, dt);
     warp_zoom += ws_motion.zoom;
     warp_rot += ws_motion.rot;
@@ -903,19 +946,20 @@ static void warp_styles(double dt) {
   case WS_NONE: break;
   case WS_SMEAR:
     warp_echo += 0.6;
+    warp_zoom += note;
     break;
   case WS_FLOW:
     warp_echo += 0.6;
-    warp_zoom += sound_travel_way * (0.24 + 0.35 * sc * ws_bass);
+    warp_zoom += sound_travel_way * ((0.24 + 0.35 * sc * ws_bass) * slow + note);
     break;
   case WS_LIQUID:
     warp_echo += 0.6;
-    warp_amt += 0.47 + 0.47 * sc * ws_mid;
+    warp_amt += (0.47 + 0.47 * sc * ws_mid) * slow + note;
     break;
   case WS_SPIRAL:
     warp_echo += 0.6;
     warp_zoom += 0.3;
-    warp_rot += sound_travel_way * (0.47 + 0.94 * sc * (a->brightness - 0.5));
+    warp_rot += sound_travel_way * ((0.47 + 0.94 * sc * (a->brightness - 0.5)) * slow + note);
     break;
   }
     warp_echo = e0 + (warp_echo - e0) * g * (view_is(rule.rule, V_THIN_TRAILS) ? 0.6 : 1);

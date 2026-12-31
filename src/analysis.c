@@ -110,6 +110,7 @@ static int long_started = 0;
 static double long60_db = -100; /* the last ~minute's level */
 static double loud60 = 0;
 static void percussive_reset(void);
+static void beatless_reset(void);
 
 void analysis_reset(void) {
 #ifdef HAVE_AUBIO
@@ -126,6 +127,7 @@ void analysis_reset(void) {
   loud60 = 0;
   silent_hops = 0;
   percussive_reset();
+  beatless_reset();
   inited = 0;
 }
 
@@ -463,6 +465,46 @@ static void rest(void) {
   an.tempo *= 1.0 - coef(0.8);
 }
 
+/* beatless: few kicks and hi-hats over the last several seconds (a soft
+   piano makes under one a second by mistake, drums two or more).  BTrack
+   can't tell: it finds a beat in anything.  swell: how far the loudness has
+   just risen, whatever it was, so soft notes count as much as loud ones */
+#define DRUMS_FEW 0.8                /* a second: no beat ... */
+#define DRUMS_MANY 1.6               /* ... and surely one */
+static double drums = 2 * DRUMS_MANY;    /* kicks and hats a second, lately */
+static double sw_fast = 0, sw_slow = 0, sw_to = 0;
+static long hops_since_touch = 1000;
+static void beatless_reset(void) {
+  drums = 2 * DRUMS_MANY;
+  sw_fast = sw_slow = sw_to = 0;
+  hops_since_touch = 1000;
+}
+
+static void update_beatless(double power) {
+  static int counted = 0;
+  double few, up;
+  int hits = voices_get()->hits - counted;
+  counted += hits;
+  if (hits < 0) hits = 0;                /* it was reset */
+  drums += (hits * (double) rate / HOP - drums) * coef(6.0);
+  /* the gaps between soft notes aren't the end of the music */
+  few = silent_hops * HOP > 3.0 * rate ? 0 : clamp01((DRUMS_MANY - drums) / (DRUMS_MANY - DRUMS_FEW));
+  an.beatless += (few - an.beatless) * coef(few > an.beatless ? 2.0 : 0.7);
+  if (few <= 0 && an.beatless < 0.01) an.beatless = 0;
+  sw_fast += (power - sw_fast) * coef(0.02);
+  sw_slow += (power - sw_slow) * coef(0.5);
+  up = resting() ? 0 : clamp01((10 * log10((sw_fast + 1e-12) / (sw_slow + 1e-12)) - 0.5) / 4);
+  hops_since_touch++;
+  if (up > 0.3 && sw_to < 0.7 * up && hops_since_touch * HOP > 0.15 * rate) {
+    an.touch = 1;
+    hops_since_touch = 0;
+  }
+  /* a breath, not a jolt: it takes half a second to come up */
+  sw_to *= 1 - coef(0.6);
+  if (up > sw_to) sw_to = up;
+  an.swell += (sw_to - an.swell) * coef(sw_to > an.swell ? 0.25 : 0.45);
+}
+
 static void hop(void) {
   int i;
   double s2 = 0;
@@ -474,6 +516,7 @@ static void hop(void) {
   update_intensity(sqrt(s2 / HOP));
   update_brightness();
   update_jump(s2 / HOP);
+  update_beatless(s2 / HOP);
   if (resting()) rest();
 #ifdef HAVE_AUBIO
   aubio_hop(h);
@@ -511,7 +554,7 @@ const analysis_t *analysis_get(void) { return &an; }
 void analysis_clear_events(void) {
   an.n_notes = 0;
   an.onset = an.beat = an.section = 0;
-  an.bass_hit = an.bass_accent = an.jump = 0;
+  an.bass_hit = an.bass_accent = an.jump = an.touch = 0;
   voices_clear_events();
 }
 

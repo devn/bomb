@@ -34,6 +34,7 @@ void voices_drums(const float *mag, const float *rise, int n, double hz, double 
   if (db > least + JUMP && db > low_top - NEAR && low_rise > RISE && low_since > 0.13) {
     double v = 1 - (low_top - db) / (NEAR + 4);
     if (v > vo.kick) vo.kick = v;
+    vo.hits++;
     low_since = 0;
   }
   memmove(low_db, low_db + 1, (BACK - 1) * sizeof low_db[0]);
@@ -47,6 +48,7 @@ void voices_drums(const float *mag, const float *rise, int n, double hz, double 
     if (hi > hat_top) hat_top = hi;
     if (hi / hat_top > vo.hat) vo.hat = hi / hat_top;
     hat_since = 0;
+    vo.hits++;
   }
   hat_mean += (hi - hat_mean) * (1 - exp(-dt / 1.0));
 }

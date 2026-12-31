@@ -45,6 +45,7 @@ void motion_view(motion_t *m, const analysis_t *a, double how_far, double dt) {
      bob with each sway */
   cover = cos(sway * M_PI / 180) + 1.6 * sin(sway * M_PI / 180);
   thump = a->bass_att > 0.5 ? 2 * (a->bass_att - 0.5) : 0;
+  thump += (a->swell - thump) * a->beatless;     /* no beat: on the notes */
   m->view_turn = sway * sin(M_PI * m->sway);
   m->view_zoom = cover * (1 + m->depth * (VIEW_BREATH * (1 + sin(2 * M_PI * m->phase)) +
                                           VIEW_THUMP * thump));

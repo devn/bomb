@@ -28,14 +28,19 @@ double autogain_block(autogain_t *g, const short *in, int n, short *out) {
   db = ms > 1e-14 ? 10.0 * log10(ms) : -140.0;
   /* the hold: in below the silence line, out above the resume line */
   if (g->held ? db > AG_RESUME_DB : db < AG_SILENCE_DB) {
-    if (g->held && g->held_secs >= AG_RESEED_SECS)
+    if (g->held && (g->held_secs >= AG_KEEP_SECS ||
+                    (g->held_secs >= AG_RESEED_SECS &&
+                     db - g->follower > AG_RISE_DB)))
       g->started = 0;             /* a new track: follow it afresh */
     g->held = !g->held;
     g->held_secs = 0.0;
   }
   if (g->held) {
     g->held_secs += dt;
-    aim = g->gain_db < 0.0 ? g->gain_db : 0.0;   /* held, never boosts */
+    /* held; a boost stays for a gap between notes, not for silence */
+    aim = g->gain_db < 0.0 ||
+          (g->started && g->held_secs < AG_KEEP_SECS && db > AG_NOTHING_DB)
+        ? g->gain_db : 0.0;
   } else {
     if (!g->started) { g->follower = db; g->started = 1; }
     else {

@@ -53,7 +53,7 @@ void bomb_look_ago(double secs, look_t *l) {
 }
 int bomb_symbiote_view(void) { return -1; }
 double sdl_melt_clear_secs(void) { return 9; }
-void bomb_cut_label(char *buf, int n, int vote) {}
+void bomb_cut_label(char *buf, int n, int vote) { *buf = 0; }
 void bomb_rot_disliked(int v) {}
 void breed_load(void) {}
 void breed_like(const look_t *l) {}

@@ -733,6 +733,48 @@ static void test_analysis_stretch_silence(void) {
   puts("PASS test_analysis_stretch_silence");
 }
 
+/* a soft piano has no beat, drums have, and silence is neither; each note
+   swells, however quiet the playing */
+static void test_analysis_beatless(void) {
+  double db, lo, hi;
+  long at = 0;
+  int i, k, ups, rising = 0;
+  for (db = 0; db >= -24; db -= 24) {
+    double g = 12000 * pow(10, db / 20), was = 0;
+    fresh();
+    gen_piano(at = 0, 1);
+    for (i = 0, lo = 1, hi = 0, ups = 0; i < CHUNKS(40); i++) {
+      const analysis_t *a = analysis_get();
+      for (k = 0; k < HOP; k++) buf[k] = (short) (g * gen_piano(at++, 0));
+      analysis_feed(buf, HOP);
+      assert(finite01(a->beatless) && finite01(a->swell));
+      if (i < CHUNKS(12)) { was = a->swell; continue; }
+      assert(a->beatless > 0.7);
+      if (a->swell < lo) lo = a->swell;
+      if (a->swell > hi) hi = a->swell;
+      /* a swell: up by a tenth from its last low */
+      if (a->swell < was) was = a->swell, rising = 0;
+      else if (!rising && a->swell > was + 0.1) ups++, rising = 1;
+      if (rising && a->swell > was) was = a->swell;
+    }
+    printf("  piano %+.0f dB: swell %.2f..%.2f, %d swells\n", db, lo, hi, ups);
+    assert(lo < 0.3 && hi > 0.5 && ups >= 8 && ups <= 40);
+  }
+  for (i = 0; i < CHUNKS(20); i++) {            /* drums come in */
+    for (k = 0; k < HOP; k++) {
+      double t = (i * (double) HOP + k) / SG_RATE, p = fmod(t, 0.5);
+      buf[k] = (short) (15000 * exp(-p * 14) * sin(2 * M_PI * 60 * p) +
+                        3000 * exp(-fmod(t + 0.25, 0.5) * 50) * (rand() % 201 - 100) / 100.0);
+    }
+    analysis_feed(buf, HOP);
+  }
+  printf("  drums: beatless %.2f\n", analysis_get()->beatless);
+  assert(analysis_get()->beatless < 0.2);
+  for (i = 0; i < CHUNKS(20); i++) { gen_silence(buf, HOP); analysis_feed(buf, HOP); }
+  assert(analysis_get()->beatless < 0.05 && analysis_get()->swell < 0.05);
+  puts("PASS test_analysis_beatless");
+}
+
 int main(int argc, char **argv) {
 #ifdef HAVE_AUBIO
   if (argc > 1 && !strcmp(argv[1], "timing")) { test_analysis_timing(); return 0; }
@@ -757,6 +799,7 @@ int main(int argc, char **argv) {
   test_analysis_stretch_holds();
   test_analysis_stretch_calms();
   test_analysis_stretch_silence();
+  test_analysis_beatless();
 #ifdef HAVE_AUBIO
   test_analysis_density();
   test_analysis_notes_pitch();

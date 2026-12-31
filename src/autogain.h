@@ -16,7 +16,10 @@
                                    (the analysis' own rest line) ... */
 #define AG_RESUME_DB -57.0      /* ... until the level is back above this */
 #define AG_SLEW_DBPS 60.0       /* the applied gain moves this fast at most */
-#define AG_RESEED_SECS 1.0      /* a hold this long: follow the next level afresh */
+#define AG_KEEP_SECS 3.0        /* a boost outlasts the gaps between soft notes */
+#define AG_NOTHING_DB -90.0     /* below this there is nothing to boost */
+#define AG_RESEED_SECS 1.0      /* a hold this long: follow a much louder
+                                   level afresh; after AG_KEEP_SECS, any */
 
 typedef struct {
   int off;                /* 1: pass the input through untouched */
@@ -31,7 +34,8 @@ typedef struct {
 void autogain_init(autogain_t *g);
 /* corrects n samples (in and out may be the same array); returns the gain
    applied in dB.  In a hold (see AG_SILENCE_DB) the state is kept and the
-   gain aimed at is never above 0, so silence is never lifted into view.
+   gain aimed at is never above 0 after AG_KEEP_SECS, so silence is never
+   lifted into view.
    Noise above that level is followed like music: a noisy microphone in a
    quiet room (say -52 dBFS) is lifted enough for bomb to move to it, which
    -noautogain avoids.  The gain applied moves toward its aim at most

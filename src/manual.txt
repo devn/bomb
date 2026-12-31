@@ -367,6 +367,11 @@ quiet room can be lifted until Bomb
 moves to it: -noautogain turns the
 auto-gain off.
 
+Music without a beat, a solo piano say,
+is calm on screen: no beats flash, it
+all drifts slower, and each note swells
+the picture a little.
+
 ^B cycles the sound modes:
 
   classic  overall loudness, as in
