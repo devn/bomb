@@ -27,7 +27,7 @@
 #include "bomb.h"
 #include "iris.h"
 #include "ribbons.h"
-#include "brush.h"
+#include "paint.h"
 #include "liquid.h"
 #include "status.h"
 #include "fx.h"
@@ -385,10 +385,6 @@ static void ghost_keep(void) {
 static SDL_Texture *iris_tex = 0, *overlay_tex = 0;
 static Uint32 *iris_argb = 0;
 static int overlay_only = 0;
-static unsigned char brush_ix[320 * 200], brush_so[320 * 200];   /* blooms */
-static int brush_shown = 0;
-extern int paint_pen, paint_burst;
-int paint_get(void);
 static int ribbons_ready = 0;               /* this frame is the ribbons view's */
 
 #define KB_SIZE 64
@@ -728,8 +724,7 @@ static void pump_events(void) {
           extern void mirrors_next(void);
           mirrors_next();
         } else if (s == SDLK_d) {
-          void paint_next(void);
-          paint_next();
+          sdl_message("the sound paints: %s", paint_next());
         } else if (s == SDLK_l) {
           extern void tunnel_next(void);
           tunnel_next();
@@ -1003,13 +998,13 @@ static SDL_Texture *gpu_warp(SDL_Texture *frame) {
 
 static int flush_smooth(void) {
   int x, y;
-  if ((!sdl_smooth && !paint_pen) || rule.rule == rule_iris || ribbons_ready || !ensure_hi()) return 0;
+  if ((!sdl_smooth && !paint_pen_on()) || rule.rule == rule_iris || ribbons_ready || !ensure_hi()) return 0;
   {
     /* the interpolated indices only change when bomb's frame does (about
        30 times a second); the palette cycles every frame, so keep them */
     static u_char last_fb[320 * 200], *hi_idx = 0;
-    int changed = 0, i, n = iris_w * iris_h;
-    if (!hi_idx) { hi_idx = malloc(n); changed = 1; }
+    int changed = 0;
+    if (!hi_idx) { hi_idx = malloc(iris_w * iris_h); changed = 1; }
     if (!hi_idx) return 0;
     for (y = 0; y < 200; y++)
       if (memcmp(last_fb + y * 320, fb.p + y * fb.stride, 320)) {
@@ -1018,9 +1013,7 @@ static int flush_smooth(void) {
       }
     if (changed && !picture_scale(fb.p, fb.stride, hi_idx, iris_w, iris_h))
       return 0;
-    for (i = 0; i < n; i++) iris_argb[i] = lut[hi_idx[i]];
-    ribbons_over(lut, iris_argb, paint_pen, paint_burst);
-    paint_burst = 0;
+    paint_show(hi_idx, lut, iris_argb);
   }
   /* a 320x200 copy for the transitions */
   {
@@ -1080,20 +1073,20 @@ static int flush_iris(void) {
     /* a symbiote's hidden view revealed into the tunnel, as in other views */
     double a;
     const unsigned char *h = symbiote_reveal(&a);
-    if (a > 0.02) {
-      int x, y, k = (int) (a * 0.85 * 256);
+    static unsigned char *both = 0;
+    if (a > 0.02 && (both || (both = malloc(iris_w * iris_h)))) {
+      int x, y, i, k = (int) (a * 0.85 * 256);
       for (y = 0, i = 0; y < iris_h; y++) {
         const unsigned char *q = h + (y * 200 / iris_h) * 320;
         for (x = 0; x < iris_w; x++, i++) {
           int v = src[i], d = q[x * 320 / iris_w] - v;
           if (d > 128) d -= 256; else if (d < -128) d += 256;
-          iris_argb[i] = lut[(v + ((d * k) >> 8)) & 255];
+          both[i] = (v + ((d * k) >> 8)) & 255;
         }
       }
-    } else
-      for (i = 0; i < n; i++) iris_argb[i] = lut[src[i]];
-    ribbons_over(lut, iris_argb, paint_pen, paint_burst);
-    paint_burst = 0;
+      src = both;
+    }
+    paint_show(src, lut, iris_argb);
   }
   SDL_UpdateTexture(iris_tex, NULL, iris_argb, iris_w * sizeof(Uint32));
   memset(pixels, 0, sizeof(pixels));
@@ -1134,39 +1127,22 @@ void sdl_display_info(int *hz, int *w, int *h) {
   if (window) SDL_GetWindowSize(window, w, h);
 }
 
-/* the blooms over the view, at once */
-static void brush_over(void) {
-  int i, x, y;
-  for (y = 0, i = 0; y < 200; y++) {
-    u_char *p = fb.p + y * fb.stride;
-    for (x = 0; x < 320; x++, i++)
-      if (brush_so[i]) {
-        int d = brush_ix[i] - p[x], v;
-        if (d > 128) d -= 256; else if (d < -128) d += 256;
-        v = (p[x] + d * brush_so[i] / 255) & 255;
-        p[x] = (u_char) (v ? v : 1);
-      }
-  }
-}
-
 static void flush_frame(void);
 
 void sdl_flush(void) {
   static u_char clean[320 * 200];
   extern int symbiote_on;
-  int y, keep = 0;
-  brush_shown = !symbiote_on && brush_paint(brush_ix, brush_so, 0);
-  /* Iris and ribbons are finer than these marks; the pen's burst does there */
-  if (rule.rule == rule_iris || rule.rule == rule_ribbons) brush_shown = 0;
-  if (brush_shown && rule.rule != rule_fuse && rule.rule != rule_slip) {
-    keep = 1;
+  int y, r = rule.rule, stays = 0;
+  /* not on Iris and ribbons, which are finer than these marks */
+  if (r != rule_iris && r != rule_ribbons && !symbiote_on) {
     for (y = 0; y < 200; y++) memcpy(clean + y * 320, fb.p + y * fb.stride, 320);
+    /* fuse and slip grow from the picture itself, and keep them */
+    stays = paint_blooms(fb.p, fb.stride) && r != rule_fuse && r != rule_slip;
   }
-  if (brush_shown) brush_over();
   flush_frame();
   /* the view may not step before the next frame: it gets its picture back,
      so that marks don't pile up */
-  if (keep) for (y = 0; y < 200; y++) memcpy(fb.p + y * fb.stride, clean + y * 320, 320);
+  if (stays) for (y = 0; y < 200; y++) memcpy(fb.p + y * fb.stride, clean + y * 320, 320);
 }
 
 static void flush_frame(void) {

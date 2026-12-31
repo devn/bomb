@@ -591,7 +591,7 @@ it, and it breeds, like any other view.
 
 In ribbons (F2 a third time) the sound
 draws by itself.  The live waveform is a
-bright curve: a ring, a spiral, a
+moving curve: a ring, a spiral, a
 flower, a line or a knot.  All that it
 drew before keeps flowing, turning and
 bending away, so the last few seconds
@@ -603,7 +603,7 @@ fast it flows; a kick throws the curve
 outward and a hi-hat strings beads along
 it.  A new section, or 32 beats, brings
 another curve and another flow.  Words
-and pictures are laid down as ink, and
+and pictures are pressed in as well, and
 the flow carries them off.
 
 F3 cycles the warp styles: none,
@@ -666,12 +666,13 @@ themselves.
 
 ^D lets the sound paint on any view.
 The pen is the curve from ribbons: it
-flows over the picture, the rugs melt
-its line, and a bass hit that stands out
-throws the view's own colors into the
-flow.  Blooms are big soft marks that
-open somewhere on the picture, only on
-hits that stand out, seconds apart.
+brings no colors of its own, but moves
+the view's along its flow, so that their
+bands bend with the sound, and the rugs
+melt its line.  Blooms are big soft
+marks that open somewhere on the
+picture, only on hits that stand out,
+seconds apart.
 
 Auto mode brings mirrors, the tunnel and
 the pen in every 2 to 4 minutes, each

@@ -19,6 +19,7 @@
 #include "defs.h"
 #include "bomb.h"
 #include "analysis.h"
+#include "paint.h"
 #include "tune.h"
 #include "patch.h"
 #include "breed.h"
@@ -408,7 +409,6 @@ int motion_get(void);
 int vivid_get(void);
 int mirrors_get(void);
 int tunnel_get(void);
-int paint_get(void);
 const char *glyph_moving_name(void);
 void sdl_message(const char *fmt, ...);
 
