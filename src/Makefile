@@ -99,7 +99,7 @@ TEST_CFLAGS = -std=gnu89 -fwrapv -O1 -g -Wall -Wno-unused-function \
               -Wno-implicit-int \
               $(STRICT) -I. $(AUBIO_CFLAGS) $(DEPFLAGS)
 SANITIZE = -fsanitize=address,undefined
-TESTS = tests/test_analysis tests/test_voices tests/test_brush tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_views tests/test_cut tests/test_pace tests/test_motion tests/test_liquid tests/test_mover tests/test_fx tests/test_steady tests/test_fade tests/test_chance tests/test_snap tests/test_autogain tests/test_picture tests/test_status tests/test_framelog tests/test_iris tests/test_garden tests/test_ribbons tests/test_paint tests/test_quad tests/test_tune tests/test_sound tests/test_sound_tracker
+TESTS = tests/test_analysis tests/test_voices tests/test_brush tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_views tests/test_cut tests/test_pace tests/test_motion tests/test_liquid tests/test_mover tests/test_fx tests/test_steady tests/test_fade tests/test_fuse tests/test_chance tests/test_snap tests/test_autogain tests/test_picture tests/test_status tests/test_framelog tests/test_iris tests/test_garden tests/test_ribbons tests/test_paint tests/test_quad tests/test_tune tests/test_sound tests/test_sound_tracker
 
 %.san.o: %.c Makefile
 	$(CC) $(TEST_CFLAGS) $(SANITIZE) -c -o $@ $<

@@ -25,6 +25,7 @@ static char *fuse_c_id = "@(#) $Id: fuse.c,v 1.1.1.1 2002/12/08 20:49:48 spotspo
 #include "match.h"
 #include "bomb.h"
 #include "views.h"
+#include "glyphs.h"
 
 #define MAX_ORDER 1000
 
@@ -38,6 +39,77 @@ struct {
 } tiles[nclimbers];
 int tiles_ready = 0;
 int current_climber = 0;
+
+/* ---- the pictures' spots, and new pictures ---- */
+
+static double spots[N_RAM_IMAGES][2];	/* 0..1 of the room there is */
+static int have_spots = 0;
+
+static void new_spot(int i)
+{
+   spots[i][0] = (FR%256) / 255.0;
+   spots[i][1] = (FR%256) / 255.0;
+}
+
+static double *spot(int i)
+{
+   int j;
+   if (!have_spots)
+      for (j = 0; j < N_RAM_IMAGES; j++) new_spot(j);
+   have_spots = 1;
+   return spots[i];
+}
+
+/* all of a picture, or its middle if it is bigger than the screen */
+static void paste(int slot, image8_t *fb, double fx, double fy)
+{
+   Image src = global_images[slot];
+   image8_t dst = *fb;
+   if (dst.width < src.width) {
+      src.pixels += (src.width - dst.width) / 2;
+      src.width = dst.width;
+   } else {
+      dst.p += (int) ((dst.width - src.width) * fx);
+      dst.width = src.width;
+   }
+   if (dst.height < src.height) {
+      src.pixels += src.stride * ((src.height - dst.height) / 2);
+      src.height = dst.height;
+   } else {
+      dst.p += dst.stride * (int) ((dst.height - src.height) * fy);
+      dst.height = src.height;
+   }
+   image8_blit(&src, &dst);
+}
+
+/* a new one comes in at the bottom, and the others move up */
+void fuse_next_picture(rule_t *p)
+{
+   int i;
+   rotate_images();
+   file_to_image(seq_next_image(p->seq), 0);
+   spot(0);
+   for (i = N_RAM_IMAGES - 1; i > 0; i--) {
+      spots[i][0] = spots[i-1][0];
+      spots[i][1] = spots[i-1][1];
+   }
+   new_spot(0);
+}
+
+/* is it time for one, in a look that doesn't set its own pace
+   (fastflip_rate 0)?  on a beat, a second or more after the last, or else
+   after three */
+int fuse_due(double now, int beats)
+{
+   static double last = 0;
+   static int last_beats = 0;
+   int beat = beats != last_beats;
+   last_beats = beats;
+   if (now < last) last = now;
+   if (now - last < (beat ? 0.95 : 3)) return 0;
+   last = now;
+   return 1;
+}
 
 void step_rule_fuse(int frame, rule_t *p, image8_t *fb)
 {
@@ -158,55 +230,19 @@ void step_rule_fuse(int frame, rule_t *p, image8_t *fb)
       }
       break;
       */
-    case 2:
-      for (i = 0; i < 5; i++) {
-	 static int track = 0;
-	 Image src_img =
-	    global_images[iclamp(track++, p->image_window_size)];
-	 image8_t dst = *fb;
-	 if (dst.width < src_img.width) {
-	    src_img.pixels += (src_img.width - dst.width) / 2;
-	    src_img.width = dst.width;
-	 } else {
-	    dst.p += (dst.width - src_img.width) / 2;
-	    dst.width = src_img.width;
-	 }
-	 if (dst.height < src_img.height) {
-	    src_img.pixels += src_img.stride * ((src_img.height - dst.height) / 2);
-	    src_img.height = dst.height;
-	 } else {
-	    dst.p += dst.stride * ((dst.height - src_img.height) / 2);
-	    dst.height = src_img.height;
-	 }
-	 image8_blit(&src_img, &dst);
-	 order = MAX_ORDER;
-      }
-      break;
-    case 3:
-      for (i = 0; i < 5; i++) {
-	 static int track = 0;
-	 Image src_img =
-	    global_images[iclamp(track++, p->image_window_size)];
-	 image8_t dst = *fb;
-	 if (dst.width < src_img.width) {
-	    src_img.pixels += (src_img.width - dst.width) / 2;
-	    src_img.width = dst.width;
-	 } else if (dst.width == src_img.width) {
-	    src_img.width = dst.width;
-	 } else {
-	    dst.p += FR%((dst.width - src_img.width));
-	    dst.width = src_img.width;
-	 }
-	 if (dst.height < src_img.height) {
-	    src_img.pixels += src_img.stride * ((src_img.height - dst.height) / 2);
-	    src_img.height = dst.height;
-	 } else if (dst.height == src_img.height) {
-	   dst.height = src_img.height;
-	 } else {
-	    dst.p += dst.stride * (FR%(dst.height - src_img.height));
-	    dst.height = src_img.height;
-	 }
-	 image8_blit(&src_img, &dst);
+    case 2:			/* whole pictures, in the middle */
+    case 3:			/* or each at a spot of its own */
+      {
+	 int n = iclamp(p->image_window_size - 1, N_RAM_IMAGES) + 1;
+	 int live = glyph_live_slot();
+	 /* always in the same order: the last is on top, and if that
+	    changed each step the screen would flicker */
+	 for (i = 0; i < n; i++)
+	    if (i != live) {
+	       if (dr == 2) paste(i, fb, 0.5, 0.5);
+	       else paste(i, fb, spot(i)[0], spot(i)[1]);
+	    }
+	 if (live >= 0) paste(live, fb, 0.5, 0.5);
 	 order = MAX_ORDER;
       }
       break;

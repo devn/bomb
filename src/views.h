@@ -73,6 +73,8 @@ void step_rule_rug_brain(int frame, rule_t *p, image8_t *fb);
 void step_rule_shade(int frame, rule_t *p, image8_t *fb);
 void step_rule_wave(int frame, rule_t *p, image8_t *fb);
 void step_rule_quad(int frame, rule_t *p, image8_t *fb);
+void fuse_next_picture(rule_t *p);        /* fuse.c, for bomb.c */
+int fuse_due(double now, int beats);
 void step_rule_rug_image(int frame, rule_t *p, image8_t *fb);
 void step_rule_slip(int frame, rule_t *p, image8_t *fb);
 void step_rule_fuse(int frame, rule_t *p, image8_t *fb);

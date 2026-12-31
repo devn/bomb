@@ -15,6 +15,8 @@ void glyph_imprint(double strength);
 void glyph_imprint_from(const unsigned char *src, int sw, int sh,
                         double strength);
 /* the picture being pressed in now, or 0 */
+int glyph_live_slot(void);      /* where a word, the camera or a moving picture
+                                   is, -1 = none is on */
 const unsigned char *glyph_live(int *w, int *h, int *camera, int *serial);
 int  glyph_replay(void);                  /* again, into a hidden view */
 

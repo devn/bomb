@@ -3235,8 +3235,7 @@ void param_tweeking(int key) {
       rule.brain++;
       break;
     case rule_fuse:
-      rotate_images();
-      file_to_image(seq_next_image(rule.seq), 0);
+      fuse_next_picture(&rule);
       break;
     }
     break;
@@ -3729,12 +3728,16 @@ bomb_work()
 #endif
       }
 
-      if (rule.rule == rule_fuse
-	  && rule.fastflip_rate
-	  && --fastflip<=0) {
-	fastflip = rule.fastflip_rate;
-	rotate_images();
-	file_to_image(seq_next_image(rule.seq), 0);
+      /* fuse's next picture, unless it shows a word or the camera, which
+	 would move on with the others */
+      if (rule.rule == rule_fuse && glyph_live_slot() < 0) {
+	if (rule.fastflip_rate) {
+	  if (--fastflip <= 0) {
+	    fastflip = rule.fastflip_rate;
+	    fuse_next_picture(&rule);
+	  }
+	} else if (fuse_due(rot_clock(), sdl_beat_count))
+	  fuse_next_picture(&rule);
       }
 
       {

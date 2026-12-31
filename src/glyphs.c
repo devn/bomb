@@ -177,6 +177,10 @@ int word_active = 0;
 int moving_active = 0;           /* a moving picture (^P) is the live glyph */
 static unsigned char live[GW * GH];
 static int live_slot = 0;
+
+int glyph_live_slot(void) {
+  return camera_active || word_active || moving_active ? live_slot : -1;
+}
 static int live_changed = 0;
 static unsigned char level[(XSIZE + 2) * (YSIZE + 2)];  /* hysteresis */
 static int levels_valid = 0;
