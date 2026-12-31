@@ -55,6 +55,10 @@ int bomb_symbiote_view(void) { return -1; }
 double sdl_melt_clear_secs(void) { return 9; }
 void bomb_cut_label(char *buf, int n, int vote) { *buf = 0; }
 void bomb_rot_disliked(int v) {}
+int current_image = 5;
+static char snapped[200];
+void snap_start(const char *base) { snprintf(snapped, sizeof snapped, "%s", base); }
+int breed_format(const look_t *l, char *buf, int n) { return snprintf(buf, n, "v4 whole"); }
 void breed_load(void) {}
 void breed_like(const look_t *l) {}
 void breed_dislike(const look_t *l) {}
@@ -131,11 +135,47 @@ static void test_vote_during_cuts(void) {
   assert((f = fopen("bomb-votes.jsonl", "r")) && fgets(line, sizeof line, f));
   fclose(f);
   unlink("bomb-votes.jsonl");
+  rmdir("bomb-votes");
   assert(strstr(line, "\"view\":\"wave\""));
   assert(strstr(line, "\"warp\":\"warp then\",\"shape\":\"shape then\""));
   assert(strstr(said, "warp then") && strstr(said, "shape then"));
   assert(strstr(line, "\"bpm\":97,"));
   puts("PASS test_vote_during_cuts");
+}
+
+static void vote_line(int up, char *line, int n) {
+  FILE *f;
+  tune_vote(up);
+  assert((f = fopen("bomb-votes.jsonl", "r")) && fgets(line, n, f));
+  fclose(f);
+  unlink("bomb-votes.jsonl");
+}
+
+/* what led to it, the whole look, and pictures, but never of the camera */
+static void test_vote_tells_all(void) {
+  char line[4000], want[300];
+  rule.rule = rule_rug;
+  tune_watch(1000);
+  rule.rule = rule_fuse;
+  tune_watch(2000);
+  tune_watch(9000);
+  rot_active = 1;                        /* the look is then a known one */
+  heard.beatless = 0.5;
+  auto_mode = 1;
+  vote_line(0, line, sizeof line);
+  assert(strstr(line, "\"before\":\"rug\"") && strstr(line, "\"up_secs\":"));
+  assert(strstr(line, "\"look\":\"v4 whole\"}\n"));
+  assert(strstr(line, "\"auto\":1,") && strstr(line, "\"beatless\":0.50,"));
+  assert(!strncmp(snapped, "bomb-votes/", 11) && strstr(snapped, "-wave-down"));
+  snprintf(want, sizeof want, "\"pictures\":\"%s\"", snapped);
+  assert(strstr(line, want));
+  *snapped = 0;
+  camera_active = 1;
+  vote_line(1, line, sizeof line);
+  assert(!*snapped && strstr(line, "\"pictures\":\"\""));
+  camera_active = rot_active = 0;
+  rmdir("bomb-votes");
+  puts("PASS test_vote_tells_all");
 }
 
 int main(void) {
@@ -145,6 +185,7 @@ int main(void) {
   test_tune_rates_kept();
   test_tune_long_line();
   test_vote_during_cuts();
+  test_vote_tells_all();
   unlink("bomb-ctl");
   unlink("bomb-status");
   unlink("bomb-tune.txt");

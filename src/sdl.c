@@ -13,6 +13,7 @@
 #include "picture.h"
 #include "framelog.h"
 #include "steady.h"
+#include "snap.h"
 #include "defs.h"
 #include "breed.h"
 #include "sound.h"
@@ -369,6 +370,13 @@ static void picture_show(SDL_Texture *picture) {
       fx_mesh(t, m, fx_mirrors(f, f->was, m), NULL, 0, f->mirrors_open);
     fx_mesh(t, m, fx_mirrors(f, f->now, m), NULL, 0, f->mirrors_open * f->turned);
   }
+}
+
+/* the picture is drawn, and no text yet: for the votes */
+static void before_text(void) {
+  Uint32 now = SDL_GetTicks();
+  tune_watch(now);
+  snap_frame(renderer, now);
 }
 
 /* keep this frame (without overlays) for the next transition */
@@ -1003,6 +1011,7 @@ static int flush_smooth(void) {
     SDL_SetTextureBlendMode(shown, SDL_BLENDMODE_NONE);
     picture_moves = can_move();
     picture_show(shown);
+    before_text();
     SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
     framelog_mark(FL_DRAW);
     steady_shown(sdl_now());
@@ -1070,6 +1079,7 @@ static int flush_iris(void) {
   SDL_RenderClear(renderer);
   picture_moves = can_move();
   picture_show(iris_tex);
+  before_text();
   SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
   framelog_mark(FL_DRAW);
   steady_shown(sdl_now());
@@ -1176,6 +1186,7 @@ static void flush_frame(void) {
   SDL_RenderClear(renderer);
   picture_moves = 0;
   picture_show(texture);
+  before_text();
   framelog_mark(FL_DRAW);
   steady_shown(sdl_now());
   SDL_RenderPresent(renderer);

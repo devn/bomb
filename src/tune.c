@@ -28,6 +28,9 @@
 #include "glyphs.h"
 #include "sound_dest.h"
 #include "views.h"
+#include "snap.h"
+#include "image.h"
+#include "image_db.h"
 #include <SDL.h>
 
 #define NMUSIC 3
@@ -400,11 +403,35 @@ int tune_look_json(char *buf, int n) {
   return k < n ? k : n - 1;
 }
 
+static int seen_view = -1, seen_before = -1;
+static Uint32 seen_since;
+
+/* each frame: how long the view has been up, and the one before it */
+void tune_watch(unsigned now) {
+  if (rule.rule == seen_view) return;
+  seen_before = seen_view;
+  seen_view = rule.rule;
+  seen_since = now;
+}
+
+/* a vote's pictures: their name without -1.bmp.  none with the camera on,
+   which may show people */
+static void vote_pictures(const char *view, int up, time_t t, char *base, int n) {
+  char when[32];
+  *base = 0;
+  if (camera_active) return;
+  mkdir("bomb-votes", 0777);
+  strftime(when, sizeof when, "%Y%m%d-%H%M%S", localtime(&t));
+  snprintf(base, n, "bomb-votes/%s-%s-%s", when, view, up ? "up" : "down");
+  snap_start(base);
+}
+
 void tune_vote(int up) {
   const analysis_t *a = analysis_get();
   look_t look;
   const char *view;
-  char when[32], cut[40];
+  char when[32], cut[40], pictures[120];
+  static char whole[2 * sizeof(look_t) + 40];
   time_t t = time(0);
   FILE *f;
   /* while cutting, the look on screen half a second ago (reaction time) */
@@ -440,9 +467,20 @@ void tune_vote(int up) {
           view_rate());
   fprintf(f, "\"bpm\":%.0f,\"intensity\":%.2f,\"density\":%.2f,"
           "\"brightness\":%.2f,\"level\":%.2f,\"bass_rel\":%.2f,"
-          "\"mid_rel\":%.2f,\"high_rel\":%.2f}\n",
+          "\"mid_rel\":%.2f,\"high_rel\":%.2f,\"beatless\":%.2f,",
           tempo_now(), a->intensity, a->density, a->brightness, a->level,
-          a->bass_rel, a->mid_rel, a->high_rel);
+          a->bass_rel, a->mid_rel, a->high_rel, a->beatless);
+  /* where it came from, how it looked, and all of it to load again */
+  vote_pictures(view, up, t, pictures, sizeof pictures);
+  if (!breed_format(&look, whole, sizeof whole)) *whole = 0;
+  fprintf(f, "\"auto\":%d,\"up_secs\":%.1f,\"before\":\"%s\","
+          "\"under\":\"%s\",\"image\":%d,\"images\":%d,"
+          "\"search_time\":%d,\"pictures\":\"%s\",\"look\":\"%s\"}\n",
+          auto_mode, seen_view < 0 ? 0 : (SDL_GetTicks() - seen_since) / 1000.0,
+          seen_before < 0 ? "" : view_of(seen_before)->name,
+          bomb_symbiote_view() < 0 ? "" : view_of(bomb_symbiote_view())->name,
+          current_image, look.rule.image_window_size, look.rule.search_time,
+          pictures, whole);
   fclose(f);
   sdl_message("%s: %s, warp %s, shape %s", up ? "voted up" : "voted down",
               view, warp_name(look.warp), shape_name(look.shape));

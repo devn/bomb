@@ -13,5 +13,6 @@ void tune_poll(double fps);  /* once a frame */
 extern double organ_rate;    /* -steprate: a view's steps per second */
 extern long organ_steps_taken;
 void tune_vote(int up);      /* F6, F7 */
+void tune_watch(unsigned now); /* each frame, for the votes */
 int tune_look_json(char *buf, int n);     /* what is on screen */
 #endif

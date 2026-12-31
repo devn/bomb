@@ -764,6 +764,13 @@ Vote across different kinds of music,
 then compare the liked and disliked
 moments to find settings that work.
 
+A vote also notes how long the view had
+been up and the one before it, and saves
+three small pictures of bomb's window,
+over a second and a half, in the folder
+bomb-votes.  It takes none while the
+camera is on.
+
 Bomb keeps this file, and those named
 below, in its data folder: the one it
 was started in if cmap-data is there,
