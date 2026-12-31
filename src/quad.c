@@ -28,12 +28,17 @@ step_rule_quad(int frame, rule_t *p, image8_t *fb) {
    int bm = p->brain & 31;
    u_char *lp, *lp1;
    int speed = (p->speed >>2);
+   /* cells often swing between two values, step by step, and the picture
+      would flash.  looked at every other step, they keep still */
+   static int looked[SMALL_XSIZE + 1][YSIZE + 1], shown[SMALL_XSIZE + 1][YSIZE + 1];
+   static int look = 0;
 
    bm = 408 + ((bm>>2) | ((bm&3)<<3));
 
    sboard = &board[dbuf];
    dboard = &board[1-dbuf];
    dbuf = 1-dbuf;
+   look = !look;
 
 
    for(y=0;y<=YSIZE+1;y++) {
@@ -63,6 +68,8 @@ step_rule_quad(int frame, rule_t *p, image8_t *fb) {
 	       (((*sboard)[x  ][y+1])<<1)) >> 4);
 	 if (t < 0) t = 0;
 	 (*dboard)[x][y] = t;
+	 if (look) looked[x][y] = t;
+	 t = shown[x][y] += (looked[x][y] - shown[x][y]) / 2;
 	 *lp1-- = t;
 	 *(lp++) = t;
       }
