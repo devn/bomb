@@ -14,4 +14,8 @@ void steady_woke(double now);
 void steady_kind(int heavy);         /* what the frame turned out to be */
 void steady_shown(double now);       /* its picture is about to go out */
 
+/* pictures a second, near goal, that a display showing hz a second can show
+   evenly: each refresh, or every 2nd, 3rd...  hz 0 = not known: goal */
+double steady_rate(int hz, double goal);
+
 #endif

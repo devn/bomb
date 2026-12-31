@@ -62,6 +62,8 @@ extern int sound_sens;
 void sound_adjust_sens(int delta); /* 1 if starting failed later */
 void camera_close(void);
 
+double sdl_frame_rate(double goal);   /* near goal, but even on this display */
+void sdl_display_info(int *hz, int *w, int *h);
 double sdl_now(void);           /* seconds, on a clock that only goes up */
 
 #endif

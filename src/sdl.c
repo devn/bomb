@@ -1115,6 +1115,23 @@ static int flush_iris(void) {
   return 1;
 }
 
+/* in step with the display.  drawing more often than it can show made macOS
+   hold up every other picture when the window was large */
+int sdl_sync = 1;                        /* -nosync */
+
+double sdl_frame_rate(double goal) {
+  static Uint32 at = 0;
+  static int hz = 0, on = 0;
+  int w, h;
+  if (!sdl_sync || !renderer) return goal;
+  if (!on) { on = 1; SDL_RenderSetVSync(renderer, 1); }
+  if (!at || SDL_GetTicks() - at > 1000) {       /* it may move to another */
+    at = SDL_GetTicks();
+    sdl_display_info(&hz, &w, &h);
+  }
+  return steady_rate(hz, goal);
+}
+
 double sdl_now(void) {
   return SDL_GetPerformanceCounter() / (double) SDL_GetPerformanceFrequency();
 }

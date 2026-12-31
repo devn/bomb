@@ -1,6 +1,7 @@
 /* tests for steady.c: a clock is simulated */
 #include "../steady.h"
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 
 #define PERIOD (1 / 80.0)
@@ -41,7 +42,7 @@ static void test_even(void) {
   double lo, hi, mean;
   run(400, 60, 0.002, 0.008, 0.0005, &lo, &hi, &mean);
   assert(hi - lo < 0.0012);
-  assert(mean > PERIOD && mean < PERIOD + 0.001);
+  assert(fabs(mean - PERIOD) < 0.0001);
   puts("PASS even");
 }
 
@@ -92,7 +93,36 @@ static void test_surprises(void) {
   puts("PASS surprises");
 }
 
+/* the display's own rate, or a whole part of it, near what was asked for */
+static void test_rate(void) {
+  assert(fabs(steady_rate(60, 80) - 60) < 0.1 && steady_rate(60, 80) < 60);
+  assert(fabs(steady_rate(120, 80) - 60) < 0.1);
+  assert(fabs(steady_rate(144, 80) - 72) < 0.1);
+  assert(fabs(steady_rate(75, 80) - 75) < 0.1);
+  assert(steady_rate(0, 80) == 80);
+  puts("PASS rate");
+}
+
+/* sleeping always takes a little longer than asked: that is won back too */
+static void test_oversleep(void) {
+  double start = 0;
+  int i;
+  for (i = 0; i < 1000; i++) {
+    double w = steady_wait(i % 2, now, PERIOD);
+    if (i == 100) start = now;
+    now += w + 0.0005;
+    steady_woke(now);
+    steady_kind(i % 2);
+    now += i % 2 ? 0.004 : 0.002;
+    steady_shown(now);
+  }
+  assert(fabs((now - start) / 900 - PERIOD) < 0.00005);
+  puts("PASS oversleep");
+}
+
 int main(void) {
+  test_rate();
+  test_oversleep();
   test_even();
   test_change();
   test_too_much();

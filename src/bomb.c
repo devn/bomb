@@ -3779,6 +3779,9 @@ bomb_work()
 
       sprintf(status_string, "%04.1lf ", fps);
       goal_fps = argd("fps", 80);
+#if sdl_bomb
+      goal_fps = sdl_frame_rate(goal_fps);
+#endif
       if (fps > goal_fps) {
 	delay = (1/goal_fps - e);
 
@@ -4545,6 +4548,10 @@ int tune = 0;
        extern int sdl_quiet;
        sdl_quiet = 1;
      }
+     else if (strcmp(*argv, "-nosync") == 0) {
+       extern int sdl_sync;
+       sdl_sync = 0;
+     }
      else if (strcmp(*argv, "-framelog") == 0)
        framelog_on = 1;
      else if (strcmp(*argv, "-smooth") == 0) {
@@ -4685,6 +4692,7 @@ int tune = 0;
 	       "  -sounddev name   audio input to listen to (part of the device\n"
 	       "                   name, e.g. -sounddev webcam).  default: system input.\n"
 	       "\n"
+	       "  -nosync          don't keep step with the display's refreshes\n"
 	       "  -framelog        log frame times and what was on screen to\n"
 	       "                   bomb-frames.jsonl, a line a second\n"
 	       "  -steprate N      organ steps per second (default 30; 0 = every frame)\n"
