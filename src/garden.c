@@ -185,6 +185,11 @@ void garden_fill(const unsigned char *pic, int w, int h) {
   view_left = 4;
 }
 
+/* a word or picture: it blooms where that is bright, however strong */
+void garden_imprint(const unsigned char *img, int w, int h, double strength) {
+  garden_fill(img, w, h);
+}
+
 /* a word or the camera, if one is on.  what was there fades first */
 static void look_for_shape(void) {
   static int last = -1;

@@ -39,6 +39,7 @@
 #include "../sdl_bomb.h"
 #include "../scope.h"
 #include "../glyphs.h"
+#include "../views.h"
 #include "../paint.h"
 #include "../cut.h"
 
@@ -77,18 +78,18 @@ static void list_runs(void) {
   int i, k, n;
   for (i = 0; i < PATCH_VIEWS; i++)
     for (k = 1; k <= 2; k++) {
-      snprintf(name, sizeof name, "view %s %d", patch_view_names[i], k);
+      snprintf(name, sizeof name, "view %s %d", views[i].name, k);
       add(name, 10, k, i, "again", 0, 0, 0);
     }
   for (k = 0; k < 3; k++) {
-    snprintf(name, sizeof name, "plain on %s", patch_view_names[on[k]]);
+    snprintf(name, sizeof name, "plain on %s", views[on[k]].name);
     add(name, 7, 3, on[k], "plain", 0, 0, 0);
   }
   for (i = 0; i < (int) (sizeof effects / sizeof *effects); i++)
     for (n = 1; n <= effects[i].n; n++)
       for (k = 0; k < 3; k++) {
         snprintf(name, sizeof name, "%s %d on %s", effects[i].what, n,
-                 patch_view_names[on[k]]);
+                 views[on[k]].name);
         add(name, 7, 3, on[k], effects[i].what, n, 0, 0);
       }
   add("moving pictures on rug", 40, 3, rule_rug, "moving", 0, 0, 0);

@@ -2,6 +2,7 @@
 #ifndef PATCH_H
 #define PATCH_H
 #include "analysis.h"
+#include "bomb.h"
 
 enum { SRC_LEVEL, SRC_INTENSITY, SRC_DENSITY, SRC_BRIGHTNESS, SRC_PITCH,
        SRC_BASS, SRC_MID, SRC_HIGH, SRC_TEMPO,     /* continuous */
@@ -14,7 +15,7 @@ enum { D_SPEED, D_BRIGHT, D_SAT, D_TINT, D_CYCLE, D_PEN, D_TEXTURE,
        D_SPLASH, D_FLASH, D_IMPRINT, D_CHANGE, D_N };
 enum { CURVE_LIN, CURVE_SQ, CURVE_SQRT };
 #define PATCH_MAX_ROUTES 128
-#define PATCH_VIEWS 23        /* bomb's organs (rule numbers), ribbons last */
+#define PATCH_VIEWS nrules    /* bomb's views, by number */
 #define PATCH_MAX_FIRE 32
 
 typedef struct {
@@ -53,8 +54,6 @@ int  patch_file_changed(const char *path, long *mtime);
 int  patch_has_dest(const patch_t *p, int dest);
 void patch_reset(patch_t *p);
 /* per-view sections ([name] in a patch file) */
-extern const char *patch_view_names[PATCH_VIEWS];
-int  patch_view_index(const char *name);       /* -1 if unknown */
 void patch_set_view(patch_t *p, int view);     /* which section applies */
 double patch_view_rate(const patch_t *p, int view);   /* 0 = default */
 void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,

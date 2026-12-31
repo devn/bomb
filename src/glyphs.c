@@ -30,6 +30,7 @@
 #include "paint.h"
 #include "mover.h"
 #include "glyphs.h"
+#include "views.h"
 #include "sound_dest.h"
 #include "font.h"
 
@@ -196,8 +197,12 @@ static int rug_shows_live(void) {
          iclamp(current_image, N_RAM_IMAGES) == live_slot;
 }
 
-static int is_rd(void) {
-  return rule.rule == rule_rd || rule.rule == rule_rd2;
+/* how it gets into the view on screen */
+static int way_in(void) { return view_of(rule.rule)->live; }
+static int is_rd(void) { return way_in() == LIVE_RD; }
+/* the view shows it without any help */
+static int shows_itself(void) {
+  return way_in() == LIVE_SELF || way_in() == LIVE_STEADY;
 }
 
 static unsigned char live_at(int bx, int by) {   /* board coordinates */
@@ -248,16 +253,9 @@ static void drive_static(void) {
 void glyph_imprint_from(const unsigned char *src, int sw, int sh,
                         double strength) {
   int sym = rule_symmetry(rule.rule);
-  if (rule.rule == rule_garden) {   /* it blooms where the picture is bright */
-    garden_fill(src, sw, sh);
-    return;
-  }
-  if (rule.rule == rule_ribbons) {  /* ink for the flow to carry off */
-    ribbons_imprint(src, sw, sh, strength);
-    return;
-  }
-  if (rule.rule == rule_iris) {     /* pressed in at the tunnel's middle */
-    iris_imprint(src, sw, sh, strength);
+  const view_t *v = view_of(rule.rule);
+  if (v->imprint) {
+    v->imprint(src, sw, sh, strength);
     return;
   }
   int w = XSIZE, h = YSIZE, x, y, m = rule.mask > 0 ? rule.mask : 255;
@@ -265,7 +263,7 @@ void glyph_imprint_from(const unsigned char *src, int sw, int sh,
   if (sym == sym_tile4 || sym == sym_mirror4 || sym == sym_tile4_stack2) {
     w = SMALL_XSIZE;
     h = SMALL_YSIZE;
-  } else if (sym == sym_mirror2 || rule.rule == rule_quad) {
+  } else if (sym == sym_mirror2 || v->layout == L_QUAD) {
     w = SMALL_XSIZE;                /* quad computes the left half */
   }
   if (sym == sym_frame_buffer)      /* slip smears the screen: hit harder */
@@ -300,7 +298,7 @@ static void press_marks(void) {
   static Uint32 last = 0;
   Uint32 now = SDL_GetTicks();
   int sym = rule_symmetry(rule.rule);
-  if (now - last < 30 || !paint_get() || rule.rule == rule_static || rule.rule == rule_quad ||
+  if (now - last < 30 || !paint_get() || view_is(rule.rule, V_NO_MARKS) ||
       (sym != sym_one && sym != sym_tile4))
     return;
   last = now;
@@ -311,8 +309,8 @@ static void press_marks(void) {
 /* a sound patch's imprint destination */
 void glyph_imprint(double strength) {
   if (!camera_active && !word_active && !moving_active) return;
-  if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_static ||
-      rule.rule == rule_garden || rule.rule == rule_ribbons)
+  if (rug_shows_live() || way_in() == LIVE_SLOTS || way_in() == LIVE_NOISE ||
+      shows_itself())
     return;                       /* those modes show the picture directly */
   glyph_imprint_from(live, GW, GH, strength);
   last_imprint = SDL_GetTicks();
@@ -352,8 +350,7 @@ static void word_show(const char *text, int quiet) {
   glyph_from_gray(live_slot, live, GW, GH);
   word_active = 1;
   live_serial++;
-  if (rule.rule != rule_garden && rule.rule != rule_ribbons)
-    show_live();                    /* they show the word themselves */
+  if (!shows_itself()) show_live();
   if (!quiet) sdl_message("glyph: %s", text);
 }
 
@@ -406,7 +403,7 @@ void glyph_toggle_camera(void) {
   if (camera_active) {
     /* on, but this mode only gets imprints: first go back to the image
        rug, where the camera is live.  pressed there, it turns off. */
-    if (!rug_shows_live() && rule.rule != rule_fuse) {
+    if (!rug_shows_live() && way_in() != LIVE_SLOTS) {
       show_live();
       sdl_message("camera: image rug   (^W again: camera off)");
       return;
@@ -449,11 +446,7 @@ const char *glyph_moving_name(void) {
 }
 
 /* views in which it hardly shows */
-static int moving_lost(void) {
-  int r = rule.rule;
-  return r == rule_acidlife1 || r == rule_acidlife2 || r == rule_rug_brain ||
-         r == rule_iris;
-}
+static int moving_lost(void) { return view_is(rule.rule, V_LOSES_PICS); }
 
 /* ^P: the first, the next ..., and after the last, off */
 void glyph_next_moving(void) {
@@ -669,20 +662,19 @@ void glyph_frame(int frame) {
     glyph_from_gray(live_slot, live, GW, GH);   /* for 'v', fuse, ... */
     live_changed = 1;
     if (0 == camera_frames++) {
-      if (rule.rule != rule_garden && rule.rule != rule_ribbons)
-        show_live();                /* first frame: show it */
+      if (!shows_itself()) show_live();   /* first frame: show it */
       live_changed = 0;
     }
   }
   if (moving_active && SDL_GetTicks() - moving_at >= 32) moving_draw(SDL_GetTicks());
   if (!camera_active && !word_active && !moving_active) return;
   rep_live = live_changed;
-  if (rule.rule == rule_garden) {     /* it looks at the picture itself */
+  if (way_in() == LIVE_SELF) {        /* it looks at the picture itself */
     live_changed = 0;
     return;
   }
 
-  if (rule.rule == rule_ribbons) {    /* a little all the time, as it flows away */
+  if (way_in() == LIVE_STEADY) {      /* a little all the time, as it flows away */
     glyph_imprint_from(live, GW, GH, 0.15);
     live_changed = 0;
     last_beats = sdl_beat_count;
@@ -700,16 +692,16 @@ void glyph_frame(int frame) {
     last_beats = sdl_beat_count;
     return;
   }
-  if (rule.rule == rule_fuse) {       /* fuse uses the glyph slots itself */
+  if (way_in() == LIVE_SLOTS) {       /* fuse uses the glyph slots itself */
     live_changed = 0;
     return;
   }
-  if (rule.rule == rule_static) {     /* the image shows through the noise */
+  if (way_in() == LIVE_NOISE) {       /* the image shows through the noise */
     if (live_changed || 0 == frame % 20) drive_static();
     live_changed = 0;
     return;
   }
-  if (moving_active && rule.rule != rule_iris && !is_rd()) {
+  if (moving_active && way_in() == LIVE_PRESS) {
     /* a little all the time, so that it moves; not only on the beats */
     if (live_changed) {
       glyph_imprint_from(live, GW, GH, MOVING_PRESS_IN);
@@ -744,9 +736,8 @@ void glyph_frame(int frame) {
    screen.  Returns 1 if something landed */
 int glyph_replay(void) {
   if (!camera_active && !word_active && !moving_active) return 0;
-  if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_garden ||
-      rule.rule == rule_ribbons) return 0;
-  if (rule.rule == rule_static) {
+  if (rug_shows_live() || way_in() == LIVE_SLOTS || shows_itself()) return 0;
+  if (way_in() == LIVE_NOISE) {
     if (!rep_live && 0 != rep_frame % 20) return 0;
     drive_static();
     return 1;

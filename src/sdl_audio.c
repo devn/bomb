@@ -844,9 +844,7 @@ static void bass_flips(double cycling, double dt) {
   ws_cycling += (cycling - ws_cycling) * (1 - exp(-dt / 1.0));
   can[FLIP_SWAY] = motion_on && ws_motion.depth > 0.5 ? 1 : 0;
   can[FLIP_COLOR] = ws_cycling > 0.1 ? 1 : 0;    /* less doesn't move it */
-  can[FLIP_TRAVEL] = rule.rule == rule_rotorug || rule.rule == rule_iris ||
-                     rule.rule == rule_garden || rule.rule == rule_ribbons ||
-                     picture_fx.tunnel ? 1.5 :
+  can[FLIP_TRAVEL] = view_is(rule.rule, V_TRAVELS) || picture_fx.tunnel ? 1.5 :
                      warp_style == WS_FLOW || warp_style == WS_SPIRAL ? 0.7 :
                      /* turned round, crossed waves look much the same */
                      warp_style == WS_LIQUID ? 0.7 * (1 - liquid_now.is.w[LIQ_WAVES]) : 0;
@@ -920,8 +918,7 @@ static void warp_styles(double dt) {
     warp_rot += sound_travel_way * (0.47 + 0.94 * sc * (a->brightness - 0.5));
     break;
   }
-    /* the garden's petals are fine: thinner trails, or they blur away */
-    warp_echo = e0 + (warp_echo - e0) * g * (rule.rule == rule_garden ? 0.6 : 1);
+    warp_echo = e0 + (warp_echo - e0) * g * (view_is(rule.rule, V_THIN_TRAILS) ? 0.6 : 1);
     warp_zoom = z0 + (warp_zoom - z0) * g;
     warp_amt = w0 + (warp_amt - w0) * g;
     warp_rot = r0 + (warp_rot - r0) * g;
@@ -983,18 +980,18 @@ static void picture_effects(double dt) {
   can = fx_auto_on && auto_mode && self_play_enabled && !rot_active &&
         !camera_active && !word_active && !bomb_black();
   if (auto_mode || !mirrors_auto.hand) {
-    int on = fx_auto(&mirrors_auto, can && rule.rule != rule_iris,
+    int on = fx_auto(&mirrors_auto, can && !view_is(rule.rule, V_KALEIDO),
                      a->section || phrase, dt, rand);
     if (on && !m) picture_fx.folds = fx_pick_folds(a, rand);
     if (m && !on) picture_fx.folds = 0;
   }
   /* a symbiote or chimera has two pictures already */
-  paint_step(a, auto_mode, can && rule.rule != rule_ribbons, a->section || phrase, dt);
+  paint_step(a, auto_mode, can && !view_is(rule.rule, V_DRAWS_SOUND), a->section || phrase, dt);
   if (auto_mode || !tunnel_auto.hand) {
     int on = fx_auto(&tunnel_auto, can, a->section || phrase, dt, rand);
     if (on && !t) {
       picture_fx.tunnel = rand() % 3 ? 1 : -1;
-      if (!picture_fx.folds && rule.rule != rule_iris && rand() % 3 == 0) {
+      if (!picture_fx.folds && !view_is(rule.rule, V_KALEIDO) && rand() % 3 == 0) {
         picture_fx.folds = fx_pick_folds(a, rand);  /* mirrors fall in too */
         fx_begin(&mirrors_auto, rand);
       }

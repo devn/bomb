@@ -14,6 +14,7 @@
 #include "patch.h"
 #include "glyphs.h"
 #include "sound_dest.h"
+#include "views.h"
 
 /* palette filter state, from the last applied patch output */
 static double f_bright = 1.0, f_sat = 1.0, f_tint = 0.5;
@@ -99,14 +100,7 @@ void sound_palette_filter(const int *in, int *out) {
 }
 
 /* modes that use board2 as their own state, or fill the board from it */
-static int protected_mode(void) {
-  switch (rule.rule) {
-  case rule_rug_brain: case rule_acidlife1: case rule_acidlife2:
-  case rule_rug_anneal: case rule_rug_anneal2:
-    return 1;
-  }
-  return 0;
-}
+static int protected_mode(void) { return view_is(rule.rule, V_OWN_BOARD2); }
 
 /* the part of the board the current mode computes (as glyphs.c's imprint) */
 static void region(int *w, int *h) {
@@ -114,7 +108,7 @@ static void region(int *w, int *h) {
   *w = XSIZE; *h = YSIZE;
   if (sym == sym_tile4 || sym == sym_mirror4 || sym == sym_tile4_stack2) {
     *w = SMALL_XSIZE; *h = SMALL_YSIZE;
-  } else if (sym == sym_mirror2 || rule.rule == rule_quad)
+  } else if (sym == sym_mirror2 || view_of(rule.rule)->layout == L_QUAD)
     *w = SMALL_XSIZE;
 }
 
@@ -214,9 +208,7 @@ static void splash(double strength, double pitch) {
 /* fine detail: rotor pen jitter, or heat specks in the rug modes */
 static void texture(double v) {
   int w, h, i, n;
-  if (v <= 0 || protected_mode() || rule.rule == rule_rotorug) return;
-  if (rule.rule != rule_rug && rule.rule != rule_rug2 &&
-      rule.rule != rule_rug3) return;
+  if (v <= 0 || !view_is(rule.rule, V_SPECKS)) return;
   region(&w, &h);
   n = (int) (v * 6 + 0.5);
   for (i = 0; i < n; i++) {

@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <math.h>
 #include "../patch.h"
+#include "../views.h"
 
 static char err[200];
 
@@ -317,10 +318,10 @@ static void test_patch_views(void) {
   analysis_t a;
   char err[100];
   double st = 0;
-  int rug = patch_view_index("rug"), acid = patch_view_index("acidlife1");
-  int stat = patch_view_index("static");
+  int rug = view_index("rug"), acid = view_index("acidlife1");
+  int stat = view_index("static");
   assert(rug == 0 && acid == 4 && stat == 2);
-  assert(patch_view_index("nonesuch") < 0);
+  assert(view_index("nonesuch") < 0);
   assert(patch_parse("rate 30\nonset splash 0.8\n"
                      "[acidlife1]\nrate 15\nonset splash 0\nbeat flash 0.3\n"
                      "[static]\nrate 12\n", "v", &p, err, sizeof err) == 0);
@@ -370,8 +371,8 @@ static void test_patch_warp_dests(void) {
 }
 
 static void test_garden_section(void) {
-  assert(patch_view_index("garden") == PATCH_VIEWS - 2);
-  assert(patch_view_index("ribbons") == PATCH_VIEWS - 1);
+  assert(view_index("garden") == rule_garden);
+  assert(view_index("ribbons") == rule_ribbons);
   puts("PASS test_garden_section");
 }
 

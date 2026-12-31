@@ -27,22 +27,17 @@
 #include "scope.h"
 #include "glyphs.h"
 #include "sound_dest.h"
+#include "views.h"
 #include <SDL.h>
 
-#define NVIEWS nrules
 #define NMUSIC 3
 
-static const char *view_names[NVIEWS] = {
-  "rug", "rug2", "static", "rotorug", "acidlife1", "acidlife2",
-  "rug_anneal", "rug_anneal2", "rug_rug", "rug_brain", "shade", "wave",
-  "rug_image", "slip", "fuse", "rug_multi", "rd", "rd2", "quad", "rug3",
-  "iris", "garden", "ribbons" };
 static const char *music_names[NMUSIC] = { "slow", "medium", "intense" };
 
 int tune_active = 0;
 int tune_pending_rule = -1;
 static int view = 0, music = 0;
-static double rate[NMUSIC][NVIEWS];   /* steps per second; 0 = every frame */
+static double rate[NMUSIC][nrules];   /* steps per second; 0 = every frame */
 static const char *table_path = "bomb-tune.txt";
 static const char *log_path = "bomb-tune.log";
 static double steps_due = 0;
@@ -67,8 +62,8 @@ static void load_table(void) {
     if (sscanf(line, "%31s %31s %lf", m, v, &r) != 3) continue;  /* the '#' */
     if (!(r >= 0 && r <= 1000)) continue;                        /* nan */
     for (i = 0; i < NMUSIC; i++)
-      for (j = 0; j < NVIEWS; j++)
-        if (!strcmp(m, music_names[i]) && !strcmp(v, view_names[j]))
+      for (j = 0; j < nrules; j++)
+        if (!strcmp(m, music_names[i]) && !strcmp(v, views[j].name))
           rate[i][j] = r;
   }
   fclose(f);
@@ -80,14 +75,14 @@ static void save_table(void) {
   if (!f) return;
   fprintf(f, "# music view steps-per-second (0 = every frame)\n");
   for (i = 0; i < NMUSIC; i++)
-    for (j = 0; j < NVIEWS; j++)
+    for (j = 0; j < nrules; j++)
       if (rate[i][j] > 0)
-        fprintf(f, "%s %s %.1f\n", music_names[i], view_names[j], rate[i][j]);
+        fprintf(f, "%s %s %.1f\n", music_names[i], views[j].name, rate[i][j]);
   fclose(f);
 }
 
 static void go_to(int v) {
-  view = (v + NVIEWS) % NVIEWS;
+  view = (v + nrules) % nrules;
   tune_pending_rule = view;
   reset_stats();
 }
@@ -112,12 +107,12 @@ long organ_steps_taken = 0;
 /* a rate set while tuning, else the sound patch's for this view, else the
    default */
 static double view_rate(void) {
-  double r = rule.rule >= 0 && rule.rule < NVIEWS ? rate[music][rule.rule] : 0, p;
+  double r = rule.rule >= 0 && rule.rule < nrules ? rate[music][rule.rule] : 0, p;
   if (tune_active && r > 0) return r;
   p = sound_view_rate(rule.rule);
   if (p > 0) return p;
   /* ribbons draws the sound itself, so every frame; it knows how long each is */
-  return rule.rule == rule_ribbons ? 0 : organ_rate;
+  return view_is(rule.rule, V_EVERY_FRAME) ? 0 : organ_rate;
 }
 
 /* will the next frame step the view?  (a hit can still bring one forward) */
@@ -196,7 +191,7 @@ static void approve(double fps_now) {
   if (f) {
     fprintf(f, "%s music=%s view=%s rate=%.1f%s intensity=%.2f density=%.2f "
                "push=%.1f fps=%.0f secs=%.0f\n",
-            when, music_names[music], view_names[view],
+            when, music_names[music], views[view].name,
             current_rate(fps), rate[music][view] > 0 ? "" : "(every-frame)",
             sum_int / n, sum_den / n, sum_push / n, fps,
             fps > 0 ? nframes / fps : 0);
@@ -218,17 +213,17 @@ const char *tune_key(int c, double fps) {
     if (r < 1) r = 1;
     rate[music][view] = r;
     save_table();
-    snprintf(msg, sizeof(msg), "%s: %.0f steps/s", view_names[view], r);
+    snprintf(msg, sizeof(msg), "%s: %.0f steps/s", views[view].name, r);
     return msg;
   case '\n':
     approve(fps);
     snprintf(msg, sizeof(msg), "approved %s for %s music",
-             view_names[view], music_names[music]);
+             views[view].name, music_names[music]);
     go_to(view + 1);
     return msg;
   case '\b':
     go_to(view - 1);
-    snprintf(msg, sizeof(msg), "back to %s", view_names[view]);
+    snprintf(msg, sizeof(msg), "back to %s", views[view].name);
     return msg;
   case '\\':
     music = (music + 1) % NMUSIC;
@@ -246,7 +241,7 @@ void tune_status(char *line1, char *line2, int n, double fps) {
   else snprintf(rs, sizeof(rs), "default %.0f/s",
                 organ_rate > 0 ? organ_rate : fps);
   snprintf(line1, n, "TUNE %s music  %d/%d %s  %s",
-           music_names[music], view + 1, NVIEWS, view_names[view], rs);
+           music_names[music], view + 1, nrules, views[view].name, rs);
   snprintf(line2, n, "[ ] slower/faster  ret ok  bksp back  \\ music");
 }
 
@@ -294,9 +289,9 @@ static void command(char *line, double fps) {
   if (arg) { *arg++ = 0; while (*arg == ' ') arg++; } else arg = "";
   if (!strcmp(line, "view")) {
     long v = strtol(arg, &e, 10);
-    if (*arg && !*e && v >= 1 && v <= NVIEWS) { go_to((int) v - 1); return; }
-    for (i = 0; i < NVIEWS; i++)
-      if (!strcmp(arg, view_names[i])) { go_to(i); return; }
+    if (*arg && !*e && v >= 1 && v <= nrules) { go_to((int) v - 1); return; }
+    for (i = 0; i < nrules; i++)
+      if (!strcmp(arg, views[i].name)) { go_to(i); return; }
     sdl_message("no view %s", arg);
   } else if (!strcmp(line, "rate")) {
     rate[music][view] = strcmp(arg, "default") ? atof(arg) : 0;
@@ -333,8 +328,7 @@ static void write_status(double fps) {
   int i;
   if (!f) return;
   fprintf(f, "view %d %s\nmusic %s\nrate %.1f%s\nfps %.0f\nauto %s\n",
-          rule.rule + 1, rule.rule >= 0 && rule.rule < NVIEWS
-            ? view_names[rule.rule] : "?",
+          rule.rule + 1, view_of(rule.rule)->name,
           music_names[music], current_rate(fps),
           rate[music][view] > 0 ? "" : " (default)", fps,
           self_play_enabled ? "on" : "off");
@@ -392,12 +386,12 @@ void tune_poll(double fps) {
 /* the frame log's side of it: what is on screen, as JSON fields */
 int tune_look_json(char *buf, int n) {
   int v = rule.rule, under = bomb_symbiote_view(), k;
-  const char *view = v >= 0 && v < NVIEWS ? view_names[v] : "?";
+  const char *view = view_of(v)->name;
   k = snprintf(buf, n, "\"view\":\"%s\",\"under\":\"%s\",\"sound\":\"%s\","
                "\"warp\":\"%s\",\"shape\":\"%s\",\"motion\":%d,\"vivid\":%d,\"smooth\":%d,\"camera\":%d,"
                "\"word\":%d,\"moving\":\"%s\",\"mirrors\":%d,\"tunnel\":%d,\"paint\":%d,\"cutting\":%d,\"melt\":%d,\"steps_per_s\":%.0f,"
                "\"bsize\":%d,\"intensity\":%.2f",
-               view, under >= 0 && under < NVIEWS ? view_names[under] : "",
+               view, under >= 0 ? view_of(under)->name : "",
                sound_patch ? sound_patch->name : "classic", warp_style_name(),
                scope_name(), motion_get(), vivid_get(), sdl_smooth, camera_active, word_active,
                glyph_moving_name(), mirrors_get(), tunnel_get(), paint_get(), rot_active,
@@ -419,8 +413,7 @@ void tune_vote(int up) {
   breed_load();
   if (up) breed_like(&look); else breed_dislike(&look);
   if (!up) bomb_rot_disliked(look.rule.rule);
-  view = look.rule.rule >= 0 && look.rule.rule < NVIEWS
-       ? view_names[look.rule.rule] : "?";
+  view = view_of(look.rule.rule)->name;
   f = fopen("bomb-votes.jsonl", "a");
   strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%S", localtime(&t));
   if (!f) { sdl_message("can't write bomb-votes.jsonl"); return; }

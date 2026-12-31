@@ -37,6 +37,7 @@
 #include "font.h"
 #include "glyphs.h"
 #include "sound_dest.h"
+#include "views.h"
 
 int mouse_x, mouse_y, mouse_down;
 int sdl_fullscreen = 0;
@@ -68,7 +69,7 @@ static int warp_step(double k, double *ca, double *sa, double *amp, double *m) {
   dt = warp_tick ? (now - warp_tick) / 1000.0 : 1.0 / 60;
   warp_tick = now;
   if (dt > 0.05) dt = 0.05;
-  if (warp_echo < 0.01 || rule.rule == rule_iris || rule.rule == rule_ribbons) return 0;
+  if (warp_echo < 0.01 || view_is(rule.rule, V_FINE)) return 0;
   zf = exp((0.05 + 3.0 * warp_zoom) * dt);   /* up to ~3x a second */
   ang = 1.5 * warp_rot * dt;                 /* up to 1.5 radians a second */
   *ca = cos(ang) / zf; *sa = sin(ang) / zf;
@@ -732,16 +733,10 @@ static void pump_events(void) {
       } else if (s == SDLK_F3) {
         warp_style_next();
       } else if (s == SDLK_F2) {
-        if (rule.rule == rule_iris) {
-          bomb_set_rule(rule_garden);
-          sdl_message("garden");
-        } else if (rule.rule == rule_garden) {
-          bomb_set_rule(rule_ribbons);
-          sdl_message("ribbons: the sound draws");
-        } else {
-          bomb_set_rule(rule_iris);   /* the kaleidoscope tunnel */
-          sdl_message("iris %dx%d", iris_w, iris_h);
-        }
+        bomb_set_rule(view_f2(rule.rule));
+        if (view_is(rule.rule, V_DRAWS_SOUND)) sdl_message("%s: the sound draws", view_of(rule.rule)->name);
+        else if (view_is(rule.rule, V_KALEIDO)) sdl_message("%s %dx%d", view_of(rule.rule)->name, iris_w, iris_h);
+        else sdl_message("%s", view_of(rule.rule)->name);
       } else if (s == SDLK_F1 || s == SDLK_HELP) {
         sdl_toggle_help();
       } else if (help_visible && s == SDLK_ESCAPE) {
@@ -1119,12 +1114,12 @@ static void flush_frame(void);
 
 void sdl_flush(void) {
   static u_char clean[320 * 200];
-  int y, r = rule.rule, stays = 0;
-  /* not on Iris and ribbons, which are finer than these marks */
-  if (r != rule_iris && r != rule_ribbons && !symbiote_on) {
+  int y, stays = 0;
+  /* not on views that are finer than these marks */
+  if (!view_is(rule.rule, V_FINE) && !symbiote_on) {
     for (y = 0; y < 200; y++) memcpy(clean + y * 320, fb.p + y * fb.stride, 320);
-    /* fuse and slip grow from the picture itself, and keep them */
-    stays = paint_blooms(fb.p, fb.stride) && r != rule_fuse && r != rule_slip;
+    /* one that grows from the picture itself keeps them */
+    stays = paint_blooms(fb.p, fb.stride) && !view_is(rule.rule, V_FROM_FB);
   }
   flush_frame();
   /* the view may not step before the next frame: it gets its picture back,

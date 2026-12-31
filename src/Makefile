@@ -60,7 +60,7 @@ endif
 btrack_c.o btrack/BTrack.o btrack/OnsetDetectionFunction.o: %.o: %.cpp
 	$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c -o $@ $<
 
-SRCS = bomb.c sdl.c status.c picture.c framelog.c sdl_audio.c autogain.c glyphs.c iris.c garden.c ribbons.c pen.c field.c rows.c paint.c mover.c fx.c steady.c fade.c chance.c tune.c scope.c brush.c breed.c board_map.c cut.c pace.c motion.c liquid.c analysis.c voices.c patch.c sound_dest.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
+SRCS = bomb.c views.c sdl.c status.c picture.c framelog.c sdl_audio.c autogain.c glyphs.c iris.c garden.c ribbons.c pen.c field.c rows.c paint.c mover.c fx.c steady.c fade.c chance.c tune.c scope.c brush.c breed.c board_map.c cut.c pace.c motion.c liquid.c analysis.c voices.c patch.c sound_dest.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
        image.c image_rule.c image_seq.c libifs.c match.c quad.c rd.c rotor.c \
        rug.c rug_multi.c rug_rug.c shade.c slip.c sound.c static.c wave.c zio.c
 OBJS = $(SRCS:.c=.o)
@@ -99,7 +99,7 @@ TEST_CFLAGS = -std=gnu89 -fwrapv -O1 -g -Wall -Wno-unused-function \
               -Wno-implicit-int \
               $(STRICT) -I. $(AUBIO_CFLAGS) $(DEPFLAGS)
 SANITIZE = -fsanitize=address,undefined
-TESTS = tests/test_analysis tests/test_voices tests/test_brush tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_cut tests/test_pace tests/test_motion tests/test_liquid tests/test_mover tests/test_fx tests/test_steady tests/test_fade tests/test_chance tests/test_autogain tests/test_picture tests/test_status tests/test_framelog tests/test_iris tests/test_garden tests/test_ribbons tests/test_paint tests/test_quad tests/test_tune tests/test_sound tests/test_sound_tracker
+TESTS = tests/test_analysis tests/test_voices tests/test_brush tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_views tests/test_cut tests/test_pace tests/test_motion tests/test_liquid tests/test_mover tests/test_fx tests/test_steady tests/test_fade tests/test_chance tests/test_autogain tests/test_picture tests/test_status tests/test_framelog tests/test_iris tests/test_garden tests/test_ribbons tests/test_paint tests/test_quad tests/test_tune tests/test_sound tests/test_sound_tracker
 
 %.san.o: %.c Makefile
 	$(CC) $(TEST_CFLAGS) $(SANITIZE) -c -o $@ $<
@@ -107,10 +107,11 @@ TESTS = tests/test_analysis tests/test_voices tests/test_brush tests/test_patch 
 tests/test_analysis: analysis.san.o voices.san.o
 tests/test_voices: analysis.san.o voices.san.o
 tests/test_brush: brush.san.o
-tests/test_patch: patch.san.o
-tests/test_dest: sound_dest.san.o
+tests/test_patch: patch.san.o views.san.o tests/no_views.san.o
+tests/test_dest: sound_dest.san.o views.san.o tests/no_views.san.o
 tests/test_breed: breed.san.o
-tests/test_board_map: board_map.san.o
+tests/test_board_map: board_map.san.o views.san.o tests/no_views.san.o
+tests/test_views tests/test_tune: views.san.o tests/no_views.san.o
 tests/test_cut: cut.san.o
 tests/test_pace: pace.san.o
 tests/test_motion: motion.san.o
@@ -136,13 +137,13 @@ tests/test_paint: pen.san.o field.san.o rows.san.o brush.san.o fx.san.o
 tests/test_ribbons tests/test_paint: TEST_LIBS = -lpthread
 tests/test_tune: TEST_LIBS = $(SDL_LIBS)
 tests/test_tune.san.o: TEST_CFLAGS += $(SDL_CFLAGS)
-tests/test_sound: fx.san.o brush.san.o paint.san.o pen.san.o field.san.o rows.san.o analysis.san.o voices.san.o patch.san.o autogain.san.o sound_dest.san.o motion.san.o liquid.san.o
+tests/test_sound: fx.san.o brush.san.o paint.san.o pen.san.o field.san.o rows.san.o analysis.san.o voices.san.o patch.san.o autogain.san.o sound_dest.san.o motion.san.o liquid.san.o views.san.o tests/no_views.san.o
 tests/test_sound: TEST_LIBS = $(SDL_LIBS)
 tests/test_sound.san.o: TEST_CFLAGS += $(SDL_CFLAGS)
 # the same tests in a build with a beat tracker but no aubio
 %.tracker.o: %.c Makefile
 	$(CC) $(TEST_CFLAGS) $(SDL_CFLAGS) -UHAVE_AUBIO -DHAVE_BTRACK -DFAKE_BTRACK $(SANITIZE) -c -o $@ $<
-tests/test_sound_tracker: tests/test_sound.tracker.o fx.san.o brush.san.o paint.san.o pen.san.o field.san.o rows.san.o voices.san.o analysis.tracker.o patch.san.o autogain.san.o sound_dest.san.o motion.san.o liquid.san.o
+tests/test_sound_tracker: tests/test_sound.tracker.o fx.san.o brush.san.o paint.san.o pen.san.o field.san.o rows.san.o voices.san.o analysis.tracker.o patch.san.o autogain.san.o sound_dest.san.o motion.san.o liquid.san.o views.san.o tests/no_views.san.o
 	$(CC) $(SANITIZE) -o $@ $^ $(SDL_LIBS) -lm
 
 $(filter-out tests/test_sound_tracker,$(TESTS)): %: %.san.o

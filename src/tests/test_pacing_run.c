@@ -37,6 +37,7 @@
 #include "../patch.h"
 #include "../sdl_bomb.h"
 #include "../glyphs.h"
+#include "../views.h"
 #include "../sound.h"
 #ifdef PACE_BASE
 enum { PACE_WORD, PACE_CAMERA, PACE_SHOWS };
@@ -182,8 +183,8 @@ static void watch(void) {
             : bomb_section_count != sections ? C_SECTION : C_OTHER;
     counts[cause]++;
     changes++;
-    printf("%7.1f  %-10s -> %-10s %s", t, patch_view_names[view],
-           patch_view_names[rule.rule], cause_names[cause]);
+    printf("%7.1f  %-10s -> %-10s %s", t, views[view].name,
+           views[rule.rule].name, cause_names[cause]);
     if (look_bred && look_bred != bred &&
         cause != C_ROTATION && cause != C_CHIMERA) {
       printf(", bred (%s)", breed_kind_label(look_bred));
@@ -334,7 +335,7 @@ __attribute__((constructor)) static void set_up(void) {
   if (getenv("PACE_CAMERA")) camera_there = atoi(getenv("PACE_CAMERA"));
   glyph_auto_camera = camera_there;
   for (i = 0; getenv("PACE_VIEW") && i < PATCH_VIEWS; i++)
-    if (!strcmp(patch_view_names[i], getenv("PACE_VIEW"))) rule_mask = 1 << i;
+    if (!strcmp(views[i].name, getenv("PACE_VIEW"))) rule_mask = 1 << i;
   sound_start_listen();
   rot_test_hook = watch;
 }

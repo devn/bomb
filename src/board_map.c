@@ -5,20 +5,9 @@
 #include "defs.h"
 #include "bomb.h"
 #include "board_map.h"
+#include "views.h"
 
-enum { L_FULL, L_TILE, L_MIRROR2, L_MIRROR4, L_QUAD };
-
-static int layout(int rule) {
-  switch (rule) {
-  case rule_rug_brain: case rule_rug_anneal: case rule_rug_anneal2:
-  case rule_wave: case rule_rug_multi: case rule_rd: case rule_rd2:
-    return L_TILE;
-  case rule_acidlife1: return L_MIRROR2;
-  case rule_acidlife2: return L_MIRROR4;
-  case rule_quad:      return L_QUAD;
-  default:             return L_FULL;
-  }
-}
+static int layout(int rule) { return view_of(rule)->layout; }
 
 void board_extent(int rule, int *w, int *h) {
   switch (layout(rule)) {

@@ -17,6 +17,7 @@
 #include <string.h>
 #include <math.h>
 #include "patch.h"
+#include "views.h"
 
 static const char *src_names[SRC_N] = {
   "level", "intensity", "density", "brightness", "pitch",
@@ -86,19 +87,6 @@ static const char *parse_line(char *s, route_t *r) {
   return 0;
 }
 
-const char *patch_view_names[PATCH_VIEWS] = {
-  "rug", "rug2", "static", "rotorug", "acidlife1", "acidlife2",
-  "rug_anneal", "rug_anneal2", "rug_rug", "rug_brain", "shade", "wave",
-  "rug_image", "slip", "fuse", "rug_multi", "rd", "rd2", "quad", "rug3",
-  "iris", "garden", "ribbons" };
-
-int patch_view_index(const char *name) {
-  int i;
-  for (i = 0; i < PATCH_VIEWS; i++)
-    if (!strcmp(name, patch_view_names[i])) return i;
-  return -1;
-}
-
 void patch_set_view(patch_t *p, int view) { p->view = view; }
 
 double patch_view_rate(const patch_t *p, int view) {
@@ -128,7 +116,7 @@ static int parse_section(char *line, int *section, patch_t *p, const char **why)
   *why = 0;
   if (*s == '[') {
     if (sscanf(s, "[%39[^]]]", name) != 1) { *why = "bad section"; return 1; }
-    if ((*section = patch_view_index(name)) < 0) {
+    if ((*section = view_index(name)) < 0) {
       *section = -2;                /* skip its routes too */
       *why = "unknown view";
     }
