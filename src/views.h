@@ -41,6 +41,7 @@ enum {
 #define V_OWN_BOARD2 0x1000   /* board2 is its state, or fills its board */
 #define V_SPECKS     0x2000   /* takes the sound's specks of heat */
 #define V_LOSES_CAM  0x4000   /* a person at the camera can't be made out */
+#define V_LOSES_WORDS 0x8000  /* a word can't be read */
 
 typedef struct {
   const char *name;           /* in patches, bomb-tune.txt and the logs */

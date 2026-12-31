@@ -217,6 +217,9 @@ static void watch(void) {
     if (camera_active) {
       if (view_is(rule.rule, V_LOSES_CAM)) fail(t, "the camera where it can't be seen");
       if (rule.rule != view) fail(t, "the camera changed the view");
+    } else {
+      if (view_is(rule.rule, V_LOSES_WORDS)) fail(t, "a word where it can't be read");
+      if (rule.rule != view) fail(t, "a word changed the view");
     }
 #ifndef PACE_BASE
     if (held) fail(t, "a word or camera while something else had the view");

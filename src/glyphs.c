@@ -169,8 +169,9 @@ static void render_word(const char *text, unsigned char *g) {
      with every camera frame.
    - reaction-diffusion ('d'): it is the image layer the chemistry reads,
      as with the 'b' key.
-   - every other mode: on each beat (or about once a second without
-     beats) it is imprinted into the pattern, which then melts it away.
+   - most other modes: it is imprinted into the pattern, a little all the
+     time, and the pattern melts it.  a few get it on each beat, or about
+     once a second without beats.
 */
 
 int word_active = 0;
@@ -343,6 +344,9 @@ static mover_auto_t moving_auto;         /* .on: the moving picture is auto mode
 /* auto mode's own camera or word is on: auto mode keeps its view */
 int glyph_auto_showing(void) { return auto_cam_on || auto_word_on; }
 
+/* views in which a word can't be read */
+static int word_lost(void) { return view_is(rule.rule, V_LOSES_WORDS); }
+
 static void word_show(const char *text, int quiet) {
   if (camera_active) {              /* the word replaces the camera */
     camera_close();
@@ -354,7 +358,9 @@ static void word_show(const char *text, int quiet) {
   glyph_from_gray(live_slot, live, GW, GH);
   word_active = 1;
   live_serial++;
-  if (!shows_itself()) show_live();
+  live_changed = 1;
+  /* here, if it can be read */
+  if (word_lost() || rule.rule == rule_rug_image) show_live();
   if (!quiet) sdl_message("glyph: %s", text);
 }
 
@@ -424,7 +430,9 @@ void glyph_toggle_camera(void) {
 /* ---- moving pictures -------------------------------------------------- */
 
 #define MOVING_PRESS 0.25         /* into the image rug, each time it is drawn */
-#define MOVING_PRESS_IN 0.12      /* into the other views; the camera too */
+#define MOVING_PRESS_IN 0.12      /* into the other views; the camera and
+                                     words too */
+#define WORD_MS 32                /* a word stands still: how often it is */
 static Uint32 moving_at = 0;            /* when the last one was drawn */
 
 static void moving_draw(Uint32 now) {
@@ -628,7 +636,10 @@ static void glyph_auto(Uint32 now) {
     pace_glyph_shown(PACE_CAMERA);
     return;
   }
-  if (!(rule_mask & (1 << rule_rug_image))) return;   /* words show there */
+  if (word_lost()) {                    /* words keep it, too */
+    word_held = now;
+    return;
+  }
   if (glyph_auto_words && now >= word_due && !pace_glyph_turn(PACE_WORD))
     word_held = now;
   else if (glyph_auto_words && now >= word_due &&
@@ -652,6 +663,7 @@ static double rep_imprint = 0;
 
 void glyph_frame(int frame) {
   static unsigned char g[GW * GH];
+  static Uint32 word_at = 0;            /* when the word was last pressed in */
   Uint32 now;
   char err[200];
   rep_live = 0;
@@ -691,12 +703,19 @@ void glyph_frame(int frame) {
     return;
   }
 
+  if (word_active && SDL_GetTicks() - word_at >= WORD_MS &&
+      (rug_shows_live() || way_in() == LIVE_PRESS)) {
+    word_at = SDL_GetTicks();
+    live_changed = 1;
+  }
+
   if (rug_shows_live()) {
     if (live_changed) {
       drive_rug();
       /* the rug takes seconds to soak a picture up; one that moves is
          pressed in as well, or it melts to mud */
-      if (moving_active) glyph_imprint_from(live, GW, GH, MOVING_PRESS);
+      if (moving_active || word_active)
+        glyph_imprint_from(live, GW, GH, MOVING_PRESS);
     }
     live_changed = 0;
     last_beats = sdl_beat_count;
@@ -711,7 +730,7 @@ void glyph_frame(int frame) {
     live_changed = 0;
     return;
   }
-  if ((moving_active || camera_active) && way_in() == LIVE_PRESS) {
+  if (way_in() == LIVE_PRESS) {
     /* a little all the time, so that it moves; not only on the beats */
     if (live_changed) {
       glyph_imprint_from(live, GW, GH, MOVING_PRESS_IN);

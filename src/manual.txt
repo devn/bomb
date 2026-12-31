@@ -292,22 +292,21 @@ terminal may use the camera.  On Linux
 you need access to /dev/video*
 (usually the 'video' group).
 
-A word starts in the image rug (s),
-where the glyph is live.  It follows you
-to other modes: each beat (or every
-second or so in silence) stamps it into
-the pattern.  The camera is pressed in
-all the time.  Each mode melts them in
-its own way.  In static (A) they show
-through the noise.
+Both show in the view you are in: they
+are pressed into it all the time, and
+each mode melts them in its own way.  In
+static (A) they show through the noise.
+A word goes to the image rug (s) from a
+view where it can't be read; the rug,
+rug2, rug3, shade, rotorug, static, fuse
+and the garden show words.
 
-The camera shows in the view you are in.
-A few can't show a person (both acidlife
-views, rug_multi, rd2, quad and Iris):
-there ^W goes to the image rug, and
-turns the camera off if pressed again.
-Press v in the image rug to go back to
-the bundled glyphs.
+A few views can't show a person (both
+acidlife views, rug_multi, rd2, quad and
+Iris): there ^W goes to the image rug,
+and turns the camera off if pressed
+again.  Press v in the image rug to go
+back to the bundled glyphs.
 
 In auto mode bomb uses them too: the
 camera comes on every 2 to 4 minutes
@@ -316,11 +315,9 @@ if one comes), and a random word shows
 every 30 to 90 seconds for a few
 seconds, on a beat.  In listen mode
 they wait until the view on screen has
-been up 20 seconds.  The camera keeps
-the view, and waits for one that shows
-it.  Words go to the image rug, so none
-come if -rule leaves out image.  Neither
-comes while L locks the view.
+been up 20 seconds.  They keep the view,
+and wait for one that shows them.  None
+come while L locks the view.
 Words come from the dictionary
 (lowercase, 4 to 9 letters), or one per
 line from your own list with -words
@@ -874,8 +871,8 @@ counts as half that tempo.
 
 While it runs, auto mode's changes
 of view wait, and so do its camera
-and words (they switch the view).  It
-doesn't start while one is showing.
+and words.  It doesn't start while one
+is showing.
 Palette changes and setting drift
 go on, and a new section only
 changes the palette.  Auto mode's
