@@ -20,6 +20,7 @@
 static char *static_c_id = "@(#) $Id: static.c,v 1.1.1.1 2002/12/08 20:49:54 spotspot Exp $";
 
 #include "defs.h"
+#include "views.h"
 
 #define imprint_test   1
 

@@ -20,6 +20,7 @@
 static char *rug_rug_c_id = "@(#) $Id: rug_rug.c,v 1.1.1.1 2002/12/08 20:49:51 spotspot Exp $";
 
 #include "defs.h"
+#include "views.h"
 
 
 /* to eliminate blockiness, consider annealing the results of the first rug

@@ -23,6 +23,7 @@ static char *image_rule_c_id = "@(#) $Id: image_rule.c,v 1.1.1.1 2002/12/08 20:4
 #include "image.h"
 #include "image_db.h"
 #include "bomb.h"
+#include "views.h"
 
 void
 step_rule_rug_image(int frame, rule_t *p, image8_t *fb) {
@@ -182,7 +183,6 @@ void file_to_image(int file_num, int image_num)
 #else
    char buf[PATH_MAX];
 #endif
-   extern int tiles_ready;
    tiles_ready = 0;
    image_num = iclamp(image_num, N_RAM_IMAGES);
    if (1 > image_dir_len) {

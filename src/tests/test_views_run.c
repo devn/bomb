@@ -37,29 +37,13 @@
 #include "../breed.h"
 #include "../patch.h"
 #include "../sdl_bomb.h"
+#include "../scope.h"
+#include "../glyphs.h"
+#include "../paint.h"
+#include "../cut.h"
 
 #define HZ 60
 
-extern rule_t rule;
-extern cmap_t cmap;
-extern image8_t fb;
-extern int rule_mask, auto_mode, rot_active, chimera_on, symbiote_on;
-extern int word_active, camera_active, cut_enter_one_in, sdl_smooth, glyph_auto_camera;
-extern double timer;
-extern void (*rot_test_hook)(void);
-void sdl_push_key(int k);
-void bomb_current_look(look_t *l);
-int bomb_breed_held(int hold_view);
-void warp_style_set(int s);
-void scope_set(int s);
-void motion_set(int on);
-void vivid_set(int on);
-void effects_set(int folds, int tunnel);
-void glyph_set_word(const char *text);
-void glyph_next_moving(void);
-void glyph_toggle_camera(void);
-const char *glyph_moving_name(void);
-const char *paint_next(void);
 
 /* ---- the runs --------------------------------------------------------- */
 
@@ -359,7 +343,6 @@ static void save_picture(const unsigned char *rgb, int w, int h, int sec) {
 /* each picture, instead of showing it */
 void SDL_RenderPresent(SDL_Renderer *r) {
   static unsigned char rgb[1280 * 800 * 4];
-  extern int current_cmap[256 * 3];
   int w, h, y;
   for (y = 0; y < fb.height; y++) mix(&h_view, fb.p + y * fb.stride, fb.width);
   mix(&h_colors, current_cmap, sizeof current_cmap);

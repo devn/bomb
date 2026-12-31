@@ -20,6 +20,7 @@
 static char *anneal_c_id = "@(#) $Id: anneal.c,v 1.1.1.1 2002/12/08 20:49:37 spotspot Exp $";
 
 #include "defs.h"
+#include "views.h"
 
 
 void step_rule_rug_anneal(int frame, rule_t *p, image8_t *fb)

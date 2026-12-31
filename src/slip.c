@@ -21,6 +21,7 @@ static char *slip_c_id = "@(#) $Id: slip.c,v 1.1.1.1 2002/12/08 20:49:51 spotspo
 
 #include "defs.h"
 #include "bomb.h"
+#include "views.h"
 
 void
 blit(image8_t *fb, int x, int y, int dx, int dy, int bsize) {

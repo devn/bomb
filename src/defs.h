@@ -17,6 +17,9 @@
     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 */
 
+#ifndef DEFS_H
+#define DEFS_H
+
 static char *defs_h_id = "@(#) $Id: defs.h,v 1.1.1.1 2002/12/08 20:49:45 spotspot Exp $";
 
 
@@ -262,7 +265,6 @@ void pick_liss_coefs();
 
 #define status_string_length 80
 extern char status_string[status_string_length];
-extern int display_fps;
 
 int random_byte();
 int quantize(double d);
@@ -293,6 +295,7 @@ void double_board(int vh, board_t *dst, int sym);
 void write_fb_mpeg(image8_t *fb);
 void write_fb_ppm(image8_t *fb);
 int run_hist(image8_t *fb);
+extern double avg_pix;
 void cool(image8_t *fb);
 void warm(image8_t *fb);
 void image8_set_cmap(int i, int n, int *cmap);
@@ -380,4 +383,6 @@ extern int pix_rep;
 
 #ifdef __cplusplus
 }
+#endif
+
 #endif

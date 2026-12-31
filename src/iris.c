@@ -24,6 +24,8 @@
 #include "analysis.h"
 #include "iris.h"
 #include "liquid.h"
+#include "views.h"
+#include "sound_dest.h"
 
 int iris_w = IRIS_DEFAULT_W, iris_h = IRIS_DEFAULT_H;
 
@@ -49,10 +51,7 @@ static int scene_fold = 5, scene_style = 0, beats_in_scene = 0;
 static double scene_twist = 1, scene_trail = 0.98;
 static double in_pitch = 0.5;
 static int drum_wait = 0;                /* steps until the next drum spark */
-void bomb_new_palette(void);
 static double pulse = 0;                 /* zoom pulse from beats */
-extern double warp_zoom, warp_rot, warp_amt, warp_echo;   /* sound_dest.c */
-extern double sound_travel_way;                           /* and there */
 static unsigned seed = 12345;
 
 /* events gathered from the sound frame until the next step */

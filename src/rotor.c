@@ -23,6 +23,7 @@ static char *rotor_c_id = "@(#) $Id: rotor.c,v 1.1.1.1 2002/12/08 20:49:50 spots
 #include "bomb.h"
 #include "libifs.h"
 #include "sound.h"
+#include "views.h"
 
 // double cc[NXFORMS][3][2];
 

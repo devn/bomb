@@ -1,7 +1,7 @@
 /* breed.h: liked looks, saved whole and bred into new ones */
 #ifndef BREED_H
 #define BREED_H
-/* needs defs.h first (it has no include guard) */
+#include "defs.h"
 
 typedef struct {
   rule_t rule;

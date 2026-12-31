@@ -3,8 +3,9 @@
 #include "pen.h"
 #include "ribbons.h"
 #include "rows.h"
+#include "views.h"
+#include "iris.h"
 
-extern int iris_w, iris_h;
 static field_t field;
 static const pen_way_t way_here = { 4.5, 1 };
 

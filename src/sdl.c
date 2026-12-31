@@ -33,6 +33,10 @@
 #include "fx.h"
 #include "tune.h"
 #include "sdl_bomb.h"
+#include "scope.h"
+#include "font.h"
+#include "glyphs.h"
+#include "sound_dest.h"
 
 int mouse_x, mouse_y, mouse_down;
 int sdl_fullscreen = 0;
@@ -46,8 +50,6 @@ static Uint32 pixels[320 * 200];
 
 /* drawing the sound (scope.c), only while something is heard */
 void sdl_toggle_smooth(void);
-void scope_draw(unsigned char *buf, int stride, int heard);
-int scope_on(void);
 static int scope_heard(void) { return analysis_get()->level > 0.02; }
 static unsigned char scope_tmp[320 * 200];   /* for over iris */
 
@@ -55,7 +57,6 @@ static unsigned char scope_tmp[320 * 200];   /* for over iris */
    zoomed, turned and wobbled, then blended in under the view's new frame,
    so its bright parts leave trails that flow.  the view itself is not
    touched: this is only how its picture is shown */
-extern double warp_zoom, warp_rot, warp_amt, warp_echo;
 static Uint32 warp_prev[320 * 200];
 static int warp_live = 0;
 static Uint32 warp_tick = 0;
@@ -166,7 +167,6 @@ static Uint32 ghost_tick = 0, ghost_last = 0;
 static int ghost_rule = -1;
 static Uint32 ghost_end = 0;           /* when the last melt finished */
 static int ghost_done = 0;             /* ... and there has been one */
-extern double sound_bass_now(void);
 
 /* seconds since the screen was last melting: 0 while a melt runs, a big
    number if none has */
@@ -242,7 +242,6 @@ static void ghost_flow(void) {
 /* the picture on the window, with the music's slow zoom and sway: always
    as big as the window or bigger, so the edges stay covered.  -pixels
    keeps still, since its square pixels would crawl */
-extern double sound_view_zoom, sound_view_turn;
 static int picture_moves = 0;
 
 /* SDL's software renderer leaves holes in a turned copy bigger than the
@@ -276,7 +275,6 @@ static void ghost_draw(void) {
 /* ---- mirrors and tunnel (fx.h) ------------------------------------------
    the finished picture, any melt and all, goes into a texture first; then
    the tunnel lays it over its own past, and the mirrors fold what comes out */
-extern fx_t picture_fx;
 static SDL_Texture *fx_scene = 0, *fx_past_tex = 0, *fx_out = 0;
 static int fx_failed = 0, fx_running = 0;
 
@@ -391,10 +389,6 @@ static int ribbons_ready = 0;               /* this frame is the ribbons view's 
 static int key_buffer[KB_SIZE];
 static int kb0 = 0, kb1 = 0;
 
-extern const unsigned char bomb_font5x8[95][8];
-extern double fps;
-
-const unsigned char *symbiote_reveal(double *alpha);
 int sdl_message_no_likes(void) {
   sdl_message("no likes yet: F6 likes a look");
   return 0;
@@ -434,7 +428,6 @@ void sdl_message(const char *fmt, ...) {
   message_until = SDL_GetTicks() + 3000;
 }
 
-void sdl_push_key(int k);
 static void push_key(int k) {
   int next = (kb1 + 1) % KB_SIZE;
   if (k <= 0 || next == kb0) return;
@@ -551,14 +544,6 @@ static void dim_rows(int y0, int y1) {
 
 /* ^F: what bomb shows and hears, one labelled row each on one dark panel */
 static void draw_status(void) {
-  extern const char *warp_style_name(void);
-  extern const char *scope_name(void);
-  extern int motion_get(void), vivid_get(void);
-  extern const char *glyph_moving_name(void);
-  extern int sdl_note_glow, look_bred, symbiote_on;
-  extern double symbiote_ms;
-  int breed_likes(void); void breed_load(void);
-  void bomb_cut_label(char *buf, int n, int vote);
   const analysis_t *a = analysis_get();
   status_row_t rows[STATUS_ROWS];
   status_t s;
@@ -709,20 +694,16 @@ static void pump_events(void) {
         if (s == SDLK_b) sound_cycle_patch();
         else if (s == SDLK_t) sdl_tap_tempo();
         else if (s == SDLK_v) {
-          extern void vivid_toggle(void);
           vivid_toggle();
         } else if (s == SDLK_c) how_to_quit();
         else if (s == SDLK_w) glyph_toggle_camera();
         else if (s == SDLK_p) {
-          extern void glyph_next_moving(void);
           glyph_next_moving();
         } else if (s == SDLK_k) {
-          extern void mirrors_next(void);
           mirrors_next();
         } else if (s == SDLK_d) {
           sdl_message("the sound paints: %s", paint_next());
         } else if (s == SDLK_l) {
-          extern void tunnel_next(void);
           tunnel_next();
         }
         else if (s >= SDLK_a && s <= SDLK_z) push_key(s - SDLK_a + 1);
@@ -732,10 +713,8 @@ static void pump_events(void) {
         if (sdl_quiet)
           fprintf(stderr, "bomb: type a word (return: use as glyph, esc: cancel)\n");
       } else if (s == SDLK_F12) {
-        extern void motion_toggle(void);
         motion_toggle();              /* the picture's slow zoom and sway */
       } else if (s == SDLK_F10) {
-        void bomb_cut_toggle(void);
         bomb_cut_toggle();            /* cut rotation on / off */
       } else if (s == SDLK_F9) {
         sdl_quiet = !sdl_quiet;
@@ -743,18 +722,14 @@ static void pump_events(void) {
         if (sdl_quiet) fprintf(stderr, "bomb: on-screen messages off (F9)\n");
         else sdl_message("on-screen messages on (F9 hides)");
       } else if (s == SDLK_F8) {
-        extern int breed_pending;
         breed_pending = 1;            /* bomb breeds before its next view change */
       } else if (s == SDLK_F6 || s == SDLK_F7) {
-        void tune_vote(int up);
         tune_vote(s == SDLK_F6);
       } else if (s == SDLK_F5) {
         sdl_toggle_smooth();
       } else if (s == SDLK_F4) {
-        extern void scope_next(void);
         scope_next();
       } else if (s == SDLK_F3) {
-        extern void warp_style_next(void);
         warp_style_next();
       } else if (s == SDLK_F2) {
         if (rule.rule == rule_iris) {
@@ -1144,7 +1119,6 @@ static void flush_frame(void);
 
 void sdl_flush(void) {
   static u_char clean[320 * 200];
-  extern int symbiote_on;
   int y, r = rule.rule, stays = 0;
   /* not on Iris and ribbons, which are finer than these marks */
   if (r != rule_iris && r != rule_ribbons && !symbiote_on) {

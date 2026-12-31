@@ -12,17 +12,8 @@
 #include "defs.h"
 #include "bomb.h"
 #include "patch.h"
-
-extern board_t board[2], board2[2];
-extern int dbuf;
-extern image8_t fb;
-extern int current_cmap[256 * 3];
-int rule_symmetry(int rule);
-void pulse_cmap_white();
-void pulse_cmap_rotate();
-void glyph_imprint(double strength);
-void sound_section_change(void);
-int bomb_black(void);          /* the performer faded to black */
+#include "glyphs.h"
+#include "sound_dest.h"
 
 /* palette filter state, from the last applied patch output */
 static double f_bright = 1.0, f_sat = 1.0, f_tint = 0.5;
@@ -77,7 +68,6 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
 /* bright scales toward black, sat blends toward gray, tint blends toward
    warm (below 0.5) or cool (above).  entries 0 and 255 are left alone. */
 double dest_vivid = 0;          /* 0 = soft colors .. 1 = vivid */
-int bomb_cmap_rest(int i);      /* how white place i is with no pulse, 0..255 */
 
 void sound_palette_filter(const int *in, int *out) {
   int i, c;
@@ -161,7 +151,6 @@ static void rotor_pen(int has_pen, int amount, int has_tex, double v) {
 
 /* full strength is bands' flash: a white band, and every 4th beat a
    palette jump.  below that, a soft tint with no jump */
-void pulse_cmap_soft(double strength);
 /* how much of the picture a flash would light, 0..1: from none to most of it,
    as the view uses the palette */
 static double flash_covers(void) {

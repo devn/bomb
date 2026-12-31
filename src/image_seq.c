@@ -20,6 +20,9 @@
 static char *image_seq_c_id = "@(#) $Id: image_seq.c,v 1.1.1.1 2002/12/08 20:49:49 spotspot Exp $";
 
 #include "defs.h"
+#include "image.h"
+#include "image_db.h"
+#include "bomb.h"
 
 #define maxnext 6
 
@@ -41,8 +44,6 @@ int fname2fnum(char *fn);
 #define max_seq_images 1000
 int seq_images[max_seq_images];
 static int nseq_images = 0;     /* how many of seq_images are filled */
-
-extern int image_dir_len;
 
 int
 seq_next_image(int *seq_p)
@@ -72,7 +73,6 @@ seq_next_image(int *seq_p)
    seq_p[1] = im;
 
    if (1) {
-      extern int auto_mode;
       static int mixin = 0;
       mixin++;
       if (auto_mode && !(mixin%3))
@@ -168,8 +168,6 @@ seq_validate(int *seq_p)
       seq_p[1] = seq_tab[seq_p[0]].start;
 }
 
-#include "image.h"
-#include "image_db.h"
 
 
 int fname2fnum(char *fn)

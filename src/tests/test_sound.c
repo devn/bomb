@@ -396,9 +396,6 @@ static void test_liquid_looks(void) {
 /* soft and vivid fade into each other; a new look is vivid more often the
    louder the music is, but never always */
 static void test_vivid_colors(void) {
-  extern double patch_vivid, dest_vivid;
-  int vivid_get(void);
-  void vivid_set(int on), vivid_toggle(void), vivid_pick(void);
   int i;
   start(1);
   set_patch(&p_listen);
@@ -658,8 +655,6 @@ static void test_named_input(void) {
 /* ^K and ^L: by hand they stay, but for a minute in auto mode; a look
    brings its own, and an old look leaves them as they are; auto mode starts
    them, but not over a word or a cut rotation */
-int mirrors_get(void), tunnel_get(void);
-void mirrors_next(void), tunnel_next(void), effects_set(int folds, int tunnel);
 static double effects_seen(double secs) {
   double t, on = 0;
   for (t = 0; t < secs; t += 0.05) {

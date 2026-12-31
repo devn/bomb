@@ -20,6 +20,7 @@
 static char *brain_c_id = "@(#) $Id: brain.c,v 1.1.1.1 2002/12/08 20:49:40 spotspot Exp $";
 
 #include "defs.h"
+#include "views.h"
 
 typedef struct {
    int subrule;

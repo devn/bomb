@@ -13,11 +13,15 @@ SDL_LIBS   := $(shell sdl2-config --libs)
 # code relies on signed integer overflow wrapping around.
 CFLAGS  ?= -O2
 CFLAGS  += -std=gnu89 -fwrapv $(SDL_CFLAGS)
-CFLAGS  += -Wall -Wno-implicit-int -Wno-implicit-function-declaration \
+CFLAGS  += -Wall -Wno-implicit-int \
            -Wno-unused -Wno-parentheses -Wno-dangling-else -Wno-comment \
            -Wno-pointer-sign -Wno-char-subscripts -Wno-misleading-indentation \
            -Wno-return-type -Wno-deprecated-non-prototype \
            -Wno-unknown-pragmas -Wno-main-return-type
+# what one file uses of another is declared once, in the owner's header: a
+# call to anything undeclared is an error, and so (gcc only) is a second copy
+STRICT   = -Werror=implicit-function-declaration -Werror=redundant-decls
+CFLAGS  += $(STRICT)
 # the compiler notes which headers each object used, in a .d file next to it
 # (read at the end of this file), so a changed header rebuilds the right ones
 DEPFLAGS = -MMD -MP
@@ -92,8 +96,8 @@ clean:
 # files they test are compiled apart from bomb's own objects, with the
 # sanitizers (.san.o)
 TEST_CFLAGS = -std=gnu89 -fwrapv -O1 -g -Wall -Wno-unused-function \
-              -Wno-implicit-int -Wno-implicit-function-declaration \
-              -I. $(AUBIO_CFLAGS) $(DEPFLAGS)
+              -Wno-implicit-int \
+              $(STRICT) -I. $(AUBIO_CFLAGS) $(DEPFLAGS)
 SANITIZE = -fsanitize=address,undefined
 TESTS = tests/test_analysis tests/test_voices tests/test_brush tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_cut tests/test_pace tests/test_motion tests/test_liquid tests/test_mover tests/test_fx tests/test_steady tests/test_fade tests/test_chance tests/test_autogain tests/test_picture tests/test_status tests/test_framelog tests/test_iris tests/test_garden tests/test_ribbons tests/test_paint tests/test_quad tests/test_tune tests/test_sound tests/test_sound_tracker
 

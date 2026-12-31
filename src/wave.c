@@ -34,6 +34,7 @@ parameters:
  */
 
 #include "defs.h"
+#include "views.h"
 
 #define SPOTS 16
 

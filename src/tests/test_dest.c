@@ -2,6 +2,8 @@
 #include "../defs.h"
 #include "../bomb.h"
 #include "../patch.h"
+#include "../sound_dest.h"
+#include "../glyphs.h"
 #include <assert.h>
 
 /* ---- stand-ins ---- */
@@ -27,11 +29,6 @@ int bomb_cmap_rest(int i) { return rest; }
 static int fake_sym = sym_one;
 int rule_symmetry(int r) { return fake_sym; }
 
-void sound_dest_apply(const patch_out_t *o, double dt);
-void sound_dest_reset(void);
-void sound_palette_filter(const int *in, int *out);
-int sound_imprint_due(int mode, int beat_changed, unsigned ms_since_last);
-void sound_dest_set_input(int present);
 
 static int orig[256 * 3];
 
@@ -174,7 +171,6 @@ static void test_dest_events_dispatch(void) {
 }
 
 /* cycle and pen behave exactly like the old bands effects */
-extern double sound_cycle_way;
 static void test_dest_cycle_pen_match_bands(void) {
   patch_out_t o;
   int before[768], i, k = 50 / 12;
@@ -290,7 +286,6 @@ static void test_dest_stays_black(void) {
 /* vivid: neutral leaves the palette alone, black stays black under a tint,
    and in either a white pulse stays white when all else is dimmed */
 static void test_vivid_filter(void) {
-  extern double dest_vivid;
   int in[768], out[768], i;
   patch_out_t o;
   setup();

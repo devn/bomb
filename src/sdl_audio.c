@@ -28,6 +28,10 @@
 #include "tune.h"
 #include "patch.h"
 #include "autogain.h"
+#include "views.h"
+#include "scope.h"
+#include "glyphs.h"
+#include "sound_dest.h"
 
 char *sdl_sound_device = NULL;  /* -sounddev: substring of input device name */
 
@@ -416,7 +420,6 @@ static int ntaps = 0;
 static Uint32 tap_phase_ms = 0;
 
 void sdl_tap_tempo(void) {
-  extern double fps;
   Uint32 now = SDL_GetTicks();
   if (ntaps && now - taps[ntaps - 1] < MIN_TAP_MS) return;   /* a bounce */
   if (ntaps && now - taps[ntaps - 1] > 2000) ntaps = 0;   /* new series */
@@ -452,12 +455,7 @@ static void expire_taps(Uint32 now) {
   was_resting = rest;
 }
 
-void sound_dest_reset(void);
-void sound_dest_apply(const patch_out_t *o, double dt);
-void sound_dest_set_input(int present);
-
 static void set_patch(patch_t *p) {
-  extern double static_energy;      /* static.c */
   ensure_patches();
   sound_patch = p;
   if (p) patch_reset(p);
@@ -642,10 +640,6 @@ int get_sound() {
 
 /* ---- effects, once per frame --------------------------------------- */
 
-extern int current_cmap[256 * 3];
-void pulse_cmap_white();
-void pulse_cmap_rotate();
-
 static void beat_effect(void) {
   static int nbeats = 0;
   if (bomb_black()) return;
@@ -667,7 +661,6 @@ void sound_adjust_sens(int delta) {
 }
 
 static void vivid_fade(double dt);
-extern double fps;
 int sdl_note_glow = 0;   /* frames left to show a note on the ^F line */
 
 void sdl_sound_frame(int frame) {
@@ -703,7 +696,6 @@ void sdl_sound_frame(int frame) {
     patch_set_view(sound_patch, rule.rule);   /* its [view] section applies */
     {
       /* static's energy (see static.c): listening patches only */
-      extern double static_energy;
       static double kick = 0;
       const analysis_t *a = analysis_get();
       if (sound_patch == &p_bands) static_energy = 1.0;
@@ -751,7 +743,7 @@ void sdl_sound_frame(int frame) {
     tune_poll(fps);
     last_beat_count = sdl_beat_count;
   }
-  { void scope_listen(const analysis_t *a, double dt); scope_listen(analysis_get(), fps > 1 ? 1.0 / fps : 1.0 / 60); }
+  scope_listen(analysis_get(), fps > 1 ? 1.0 / fps : 1.0 / 60);
   analysis_clear_events();
 }
 
@@ -774,8 +766,6 @@ double sound_bass_now(void) {
    mode they change at musical moments, a new section, a drop, now and
    then a phrase, with a pick that suits the music.  listening patches
    only: classic and bands are left as they were */
-extern double warp_zoom, warp_rot, warp_amt, warp_echo;
-extern int auto_mode, self_play_enabled;
 fx_t picture_fx;                         /* mirrors and tunnel; sdl.c draws them */
 enum { WS_NONE, WS_SMEAR, WS_FLOW, WS_LIQUID, WS_SPIRAL, WS_N };
 static const char *ws_names[WS_N] = { "none", "smear", "flow", "liquid", "spiral" };
@@ -786,7 +776,6 @@ static motion_t ws_motion;               /* the slow zoom and sway */
 static motion_auto_t ws_motion_auto;
 static flips_t ws_flips;                 /* big bass hits turn things round */
 static double ws_cycling = 0;            /* how much the palette cycles, eased */
-extern double sound_cycle_way, sound_travel_way;
 static int motion_on = 0;                /* F12; auto mode turns it on and off */
 
 int motion_get(void) { return motion_on; }
@@ -794,7 +783,6 @@ void motion_set(int on) { if (on >= 0) motion_on = on != 0; }   /* -1: as it is 
 
 /* the colors of listen mode: soft, or vivid (^V).  part of a look; one fades
    into the other */
-extern double patch_vivid, dest_vivid;
 static int vivid_on = 0;
 int vivid_get(void) { return vivid_on; }
 void vivid_set(int on) { vivid_on = on != 0; }
@@ -890,7 +878,6 @@ static void warp_styles(double dt) {
       (a->section || drop || (chance && rand() % 3 == 0))) {
     warp_style = ws_pick(a);
     {
-      extern void scope_auto(const analysis_t *a);
       scope_auto(a);                      /* the sound's shape changes too */
     }
     ws_since = 0;
@@ -986,7 +973,6 @@ void tunnel_next(void) {
 }
 
 static void picture_effects(double dt) {
-  extern int rot_active, camera_active, word_active;
   const analysis_t *a = analysis_get();
   static int beats = 0;
   int phrase, can, m = mirrors_auto.on, t = tunnel_auto.on;

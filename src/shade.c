@@ -29,6 +29,7 @@ static char *shade_c_id = "@(#) $Id: shade.c,v 1.1.1.1 2002/12/08 20:49:51 spots
    */
 
 #include "defs.h"
+#include "views.h"
 
 #define SPOTS 16
 

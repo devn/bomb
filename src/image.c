@@ -165,7 +165,6 @@ image_read(Image *image, char *file)
    FILE *fp;
    int width, height, channels, nrd;
    int total_bytes;
-   int gifLoadBomb(Image *image, char *filename);
 
    fp = fopen(file, "rb");
    if (fp == NULL)

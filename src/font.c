@@ -2,6 +2,8 @@
    Each glyph is 8 rows; bit 4 is the leftmost pixel, row 7 holds descenders.
    This file is part of bomb and is covered by the GPL (see COPYING.txt). */
 
+#include "font.h"
+
 const unsigned char bomb_font5x8[95][8] = {
   {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, /* ' ' */
   {0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04, 0x00}, /* '!' */

@@ -2,14 +2,12 @@
 #include <math.h>
 #include <stdlib.h>
 #include "pen.h"
+#include "sdl_bomb.h"
+#include "sound_dest.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
-
-extern double warp_zoom, warp_rot, warp_amt;      /* sound_dest.c */
-extern double sound_travel_way;
-void sound_wave(float *out, int n);
 
 /* what was heard since the last step */
 static double heard_dt = 0, kick = 0, hat = 0;

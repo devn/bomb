@@ -17,6 +17,9 @@
     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 */
 
+#ifndef IMAGE_H
+#define IMAGE_H
+
 static char *image_h_id = "@(#) $Id: image.h,v 1.1.1.1 2002/12/08 20:49:49 spotspot Exp $";
 
 /* simple image package.
@@ -53,6 +56,7 @@ extern void image_mean_pixel(Image *img, Pixel *pix);
 
 /* io */
 extern int image_read(Image *, char *);
+extern int gifLoadBomb(Image *image, char *filename);   /* gif.c */
 
 /* ops */
 extern void image_filter_down(Image *from, Image *to);
@@ -64,3 +68,5 @@ extern void image_random(Image *);
 /* associative search */
 extern void image_match_fast(Image *base, Image *image,
 			     Image *best, int ntries, double *best_diff);
+
+#endif

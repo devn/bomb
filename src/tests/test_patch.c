@@ -378,7 +378,6 @@ static void test_garden_section(void) {
 /* vivid: an ordinary level shows the whole palette, quiet dims it, loud
    goes past it */
 static void test_vivid(void) {
-  extern double patch_vivid;
   patch_t p;
   patch_out_t o;
   analysis_t a;

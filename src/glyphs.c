@@ -29,13 +29,12 @@
 #include "ribbons.h"
 #include "paint.h"
 #include "mover.h"
+#include "glyphs.h"
+#include "sound_dest.h"
+#include "font.h"
 
 int camera_active = 0;
 char *sdl_camera_device = NULL;
-
-void drive_with_image(int image_num);
-void image_filter_down(Image *from, Image *to);
-extern const unsigned char bomb_font5x8[95][8];
 
 /* camera frames and rendered words are this size */
 #define GW 320
@@ -172,11 +171,6 @@ static void render_word(const char *text, unsigned char *g) {
    - every other mode: on each beat (or about once a second without
      beats) it is imprinted into the pattern, which then melts it away.
 */
-
-extern board_t board[2], board2[2];
-extern int dbuf, grad_state;
-extern image8_t fb;
-int rule_symmetry(int rule);
 
 int word_active = 0;
 int moving_active = 0;           /* a moving picture (^P) is the live glyph */
@@ -332,7 +326,6 @@ static void show_live(void) {
 
 /* the word or camera picture was painted into an image slot; put a
    fresh picture there so it actually leaves the screen */
-void file_to_image(int file_num, int image_num);
 static void restore_live_slot(void) {
   file_to_image(R, live_slot);
   if (iclamp(current_image, N_RAM_IMAGES) == live_slot)
@@ -423,8 +416,6 @@ void glyph_toggle_camera(void) {
   }
   camera_start(0);
 }
-
-int bomb_black(void);
 
 /* ---- moving pictures -------------------------------------------------- */
 
@@ -525,10 +516,6 @@ static void camera_process(const unsigned char *g) {
    -rule leaves the image rug out: showing switches the view to it.  In
    listen mode that counts as a change of view, so one that is due waits
    until the view has been up 20 s (pace.c). */
-extern int auto_mode, rot_active, rule_lock, rule_mask;
-extern int bomb_section_count;              /* bomb.c: sections so far */
-int pace_glyph_turn(int what);              /* bomb.c: may it start now? */
-void pace_glyph_shown(int what);
 int glyph_auto_camera = 1, glyph_auto_words = 1;   /* -noautocam, -noautowords */
 int glyph_auto_moving = 1;                         /* -noautopictures */
 const char *glyph_words_path = 0;           /* -words FILE; 0 = the dictionary */

@@ -17,6 +17,9 @@
     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 */
 
+#ifndef IMAGE_DB_H
+#define IMAGE_DB_H
+
 static char *image_db_h_id = "@(#) $Id: image_db.h,v 1.1.1.1 2002/12/08 20:49:49 spotspot Exp $";
 
 #define SMALL_FACTOR 5
@@ -48,3 +51,6 @@ void file_to_image(int file_num, int image_num);
 void rotate_images();
 void invert_board();
 void random_image_set();
+void seq_validate(int *seq_p);            /* image_seq.c */
+
+#endif

@@ -7,8 +7,7 @@
 #include "fx.h"
 #include "pen.h"
 #include "rows.h"
-
-extern int iris_w, iris_h;
+#include "iris.h"
 
 /* ---- what is on ---------------------------------------------------------- */
 

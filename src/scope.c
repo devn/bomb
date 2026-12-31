@@ -12,9 +12,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include "analysis.h"
-
-void sound_wave(float *out, int n);
-void sdl_message(const char *fmt, ...);
+#include "scope.h"
+#include "sdl_bomb.h"
 
 enum { SC_OFF, SC_LINE, SC_CIRCLE, SC_BARS, SC_RING, SC_N };
 static const char *names[SC_N] = { "off", "line", "circle", "bars", "ring" };

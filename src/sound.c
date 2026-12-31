@@ -21,6 +21,7 @@ static char *sound_c_id = "@(#) $Id: sound.c,v 1.1.1.1 2002/12/08 20:49:54 spots
 
 #include "defs.h"
 #include "sound.h"
+#include "sdl_bomb.h"
 
 int sound_present;
 
@@ -51,11 +52,6 @@ static double rec_low_rec_low_pass(double x) {
   
   return r1;
 }
-
-
-#if sdl_bomb
-extern int patch_speed_active, patch_speed_value;
-#endif
 
 int get_beat(int type) {
   double out, in = get_sound();

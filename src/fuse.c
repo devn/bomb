@@ -23,6 +23,8 @@ static char *fuse_c_id = "@(#) $Id: fuse.c,v 1.1.1.1 2002/12/08 20:49:48 spotspo
 #include "image.h"
 #include "image_db.h"
 #include "match.h"
+#include "bomb.h"
+#include "views.h"
 
 #define MAX_ORDER 1000
 
@@ -43,7 +45,6 @@ void step_rule_fuse(int frame, rule_t *p, image8_t *fb)
    image8_t dest = *fb;
    static int order = 0;
    int bsize;
-   extern int scramble;
    int dr = iclamp(p->drift, fuse_ndrifts);
 
    if (scramble) {

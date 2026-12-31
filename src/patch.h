@@ -59,5 +59,6 @@ void patch_set_view(patch_t *p, int view);     /* which section applies */
 double patch_view_rate(const patch_t *p, int view);   /* 0 = default */
 void patch_eval(patch_t *p, const analysis_t *a, int sens, double dt,
                 patch_out_t *out);
+extern double patch_vivid;    /* 0 = soft colors .. 1 = vivid */
 
 #endif

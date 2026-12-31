@@ -30,6 +30,9 @@
 #include "bomb.h"
 #include "analysis.h"
 #include "garden.h"
+#include "views.h"
+#include "glyphs.h"
+#include "sound_dest.h"
 
 #define GW 320
 #define GH 200
@@ -64,9 +67,6 @@ static int next_ring = 0, swing = 1;
 /* what is heard until the next step */
 static double in_int = 0, in_bass = 0.5, in_mid = 0.5, in_high = 0.5;
 static int q_notes = 0, q_beats = 0, q_section = 0, q_accent = 0, unstepped = 0;
-extern double sound_travel_way;                       /* sound_dest.c */
-void bomb_new_palette(void);
-void bomb_white_pulse(double strength);               /* palette places 1 .. 29 */
 #define WHITE 15                /* the middle of them */
 
 void garden_listen(const analysis_t *a, int beats) {
@@ -123,7 +123,6 @@ static int shape = SH_NONE;
 static double view_left = 0;    /* s until another view's picture is let go */
 static double fill = 0;         /* 0 .. 1: how far the shape has come up */
 #define FILL 0.7                /* seconds */
-const unsigned char *glyph_live(int *w, int *h, int *camera, int *serial);
 
 static float inside(double x, double y) {
   int ix = x < 0 ? 0 : x > GW - 1 ? GW - 1 : (int) x;

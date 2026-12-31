@@ -10,4 +10,8 @@ void tune_frame(const analysis_t *a, double fps);
 const char *tune_key(int c, double fps);
 void tune_status(char *line1, char *line2, int n, double fps);
 void tune_poll(double fps);  /* once a frame */
+extern double organ_rate;    /* -steprate: a view's steps per second */
+extern long organ_steps_taken;
+void tune_vote(int up);      /* F6, F7 */
+int tune_look_json(char *buf, int n);     /* what is on screen */
 #endif

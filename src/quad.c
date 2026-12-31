@@ -20,6 +20,7 @@
 static char *quad_c_id = "@(#) $Id: quad.c,v 1.1.1.1 2002/12/08 20:49:50 spotspot Exp $";
 
 #include "defs.h"
+#include "views.h"
 
 void
 step_rule_quad(int frame, rule_t *p, image8_t *fb) {

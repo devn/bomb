@@ -23,6 +23,7 @@ static char *fast_c_id = "@(#) $Id: fast.c,v 1.1.1.1 2002/12/08 20:49:48 spotspo
 #include "image.h"
 #include "image_db.h"
 #include "bomb.h"
+#include "views.h"
 
 #if xws_bomb
 /* begin caolan, see bomb.c for details */
@@ -499,8 +500,6 @@ fill_board(fill_t *p)
 				board2[1][x][y] = R;
 			}
    } else if (rule_slip == rule.rule) {
-      extern image8_t fb;
-      extern void step_rule_rug(int frame, rule_t *p, image8_t *fb);
       step_rule_rug(0, &rule, &fb);
    } else {
       if (high_growth_game(&rule)) {

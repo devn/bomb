@@ -36,6 +36,7 @@ void analysis_clear_events(void);
 int analysis_has_aubio(void);
 int analysis_has_tracker(void);          /* BTrack or aubio follows the beat */
 int analysis_resting(void);              /* the sound has stopped */
+extern long aubio_beats, btrack_beats;   /* counted, for -tune */
 
 /* n log-spaced bands, 40 Hz .. 11 kHz, 0..1 (for drawing the sound) */
 void analysis_spectrum(float *out, int n);

@@ -20,6 +20,7 @@
 static char *rug_multi_c_id = "@(#) $Id: rug_multi.c,v 1.1.1.1 2002/12/08 20:49:51 spotspot Exp $";
 
 #include "defs.h"
+#include "views.h"
 
 #define SHOW_DRIVER 0
 

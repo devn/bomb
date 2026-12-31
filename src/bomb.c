@@ -34,13 +34,16 @@ static char *bomb_c_id = "@(#) $Id: bomb.c,v 1.1.1.1 2002/12/08 20:49:40 spotspo
 #include "sdl_bomb.h"
 #include "cut.h"
 #include "pace.h"
-extern int look_bred;
 int bomb_breed(int from_key);
-extern int chimera_on;
+extern cut_state_t rot_cut_st;   /* below, with the rotation */
 static int chimera_section, chimera_frame0;
 #endif
 #include "match.h"
 #include "sound.h"
+#include "views.h"
+#include "scope.h"
+#include "glyphs.h"
+#include "sound_dest.h"
 
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -332,7 +335,6 @@ static cmap_t *hidden_cmap = 0;
 
 /* the garden's hits: palette places 1 to 29 go white, by strength, unless
    the garden runs hidden or the performer faded to black */
-void pulse_cmap_white();
 void bomb_white_pulse(double strength) {
    if (hidden_cmap || bomb_black()) return;
    if (strength > 0.95) pulse_cmap_white();
@@ -1727,7 +1729,6 @@ void do_mouse(int x, int y) {
      case rule_rotorug:
         rule.bsize = iclamp(x, 320);
         if (0) {
-           extern double spinner_time;
            spinner_time = x + y*10;
            rule.drift_time = x/32.0 + y;
         }
@@ -1783,35 +1784,10 @@ end_timer()
 }
 #endif
 
-void step_rule_rug(int frame, rule_t *p, image8_t *fb);
-void step_rule_rug2(int frame, rule_t *p, image8_t *fb);
-void step_rule_rug3(int frame, rule_t *p, image8_t *fb);
-void step_rule_static(int frame, rule_t *p, image8_t *fb);
-void step_rule_rotorug(int frame, rule_t *p, image8_t *fb);
-void step_rule_acidlife1(int frame, rule_t *p, image8_t *fb);
-void step_rule_acidlife2(int frame, rule_t *p, image8_t *fb);
-void step_rule_rug_anneal(int frame, rule_t *p, image8_t *fb);
-void step_rule_rug_anneal2(int frame, rule_t *p, image8_t *fb);
-void step_rule_rug_rug(int frame, rule_t *p, image8_t *fb);
-void step_rule_rug_brain(int frame, rule_t *p, image8_t *fb);
-void step_rule_shade(int frame, rule_t *p, image8_t *fb);
-void step_rule_wave(int frame, rule_t *p, image8_t *fb);
-void step_rule_quad(int frame, rule_t *p, image8_t *fb);
-void step_rule_rug_image(int frame, rule_t *p, image8_t *fb);
-void step_rule_slip(int frame, rule_t *p, image8_t *fb);
-void step_rule_fuse(int frame, rule_t *p, image8_t *fb);
-void step_rule_iris(int frame, rule_t *p, image8_t *fb);
-void step_rule_garden(int frame, rule_t *p, image8_t *fb);
-void step_rule_ribbons(int frame, rule_t *p, image8_t *fb);
-void step_rule_rug_multi(int frame, rule_t *p, image8_t *fb);
-void step_rule_rd(int frame, rule_t *p, image8_t *fb);
-void step_rule_rd2(int frame, rule_t *p, image8_t *fb);
-
 #if sdl_bomb
 /* sound patches with a change route (listen mode) change the palette when
    the music changes character.  in auto mode the view changes at its own
    pace instead of bomb's timed changes (pace.c, pace_frame below). */
-int patch_change_active(void);
 static time_t last_look_change = 0;
 
 static volatile int section_pending = 0;
@@ -1825,7 +1801,6 @@ void sound_section_change(void) {
 /* where auto mode would make a whole new look: sometimes a child of
    liked looks instead, more often as more looks are liked (at most half
    the time).  1 if it bred */
-int bomb_breed_held(int hold_view);
 static int maybe_breed(int hold_view) {
    double p;
    breed_load();
@@ -1835,8 +1810,6 @@ static int maybe_breed(int hold_view) {
 }
 
 int bomb_section_count = 0;      /* glyphs.c starts the auto camera on one */
-extern int rot_active;
-int glyph_auto_showing(void);   /* glyphs.c: auto mode's own camera/word */
 
 static void do_section_change(void) {
    section_pending = 0;
@@ -1866,7 +1839,6 @@ static void do_section_change(void) {
    no section has come for 30 s (up to 60 s in calm music) */
 static int timed_changes_allowed(void) {
    if (!patch_change_active() || !auto_mode) return 1;
-   extern cut_state_t rot_cut_st;
    if (!rot_active) return 0;
    if (!last_look_change) last_look_change = time(0);
    /* steady songs can go minutes without a section: don't sit that long */
@@ -1883,18 +1855,6 @@ int self_play_enabled = !use_guile;
 
 int look_bred = 0;              /* a bred look is on screen */
 static int bred_view = -1;      /* the view it was bred on */
-int warp_style_get(void);
-void warp_style_set(int s);
-int scope_get(void);
-void scope_set(int s);
-int motion_get(void);
-void motion_set(int on);
-int vivid_get(void);
-void vivid_set(int on);
-void vivid_pick(void);
-int mirrors_get(void);
-int tunnel_get(void);
-void effects_set(int folds, int tunnel);
 
 void bomb_current_look(look_t *l) {
   memset(l, 0, sizeof *l);
@@ -1933,7 +1893,6 @@ static int breed_pending_key = 0;       /* breeding from F8 right now */
 
 /* puts a whole look on screen (at the safe point, so change_rules sees a
    change of view) */
-void seq_validate(int *seq_p);
 static void apply_look(const look_t *l) {
   rule = l->rule;
   seq_validate(rule.seq);       /* a look saved by another install */
@@ -1956,7 +1915,6 @@ static int chimera_which = 0, chimera_beats0 = 0, chimera_section = 0,
            chimera_turns = 0, chimera_frame0 = -1;
 #define CHIMERA_TURNS 4         /* each half shows twice, then it ends */
 static time_t chimera_t0 = 0;
-extern int grid_beat_count;             /* sdl_audio.c: beats on the grid */
 
 static void chimera_start(const look_t *a, const look_t *b) {
   breed_graft(a, b, &chimera_half[0]);  /* A's view with B's traits */
@@ -2235,9 +2193,6 @@ static double rot_clock(void) {
 }
 void rot_end(void);
 void rot_drop(int slot);
-int glyph_replay(void);
-int sound_dest_replay(int boards);
-void sound_dest_replay_clear(void);
 
 static void rot_free(rot_slot_t *s) {
   if (!s) return;
@@ -2341,7 +2296,6 @@ static void rot_stamp(rot_slot_t *s) {
 /* each frame bomb_work moves the rule on screen with the beat (speed)
    and its hot/cool cycle (floor); a hidden view's rule moves the same */
 static void rot_drive(rule_t *r) {
-  extern int patch_speed_active;
   int n = r->hot + r->cool;
   r->floor = n ? (frame % n) > r->hot : 0;
   if (sound_present)
@@ -2502,8 +2456,6 @@ void rot_cut(int k) {
   }
   fb_from(s->pix);
   {
-    extern double sdl_blend_next;
-    extern cut_state_t rot_cut_st;
     sdl_blend_next = 1 + cut_calm(&rot_cut_st);   /* calm: a slower melt */
   }
   apply_look(&s->look);           /* melts and fades as any view change */
@@ -2663,12 +2615,10 @@ void rot_auto_frame(void) {
 /* F10: cut rotation on/off.  Off ends a running rotation at the next
    safe point (rot_auto_step sees it), the view on screen stays */
 void bomb_cut_toggle(void) {
-  extern void sdl_message(const char *fmt, ...);
   cut_enabled = !cut_enabled;
   sdl_message("cut rotation %s (F10)", cut_enabled ? "on" : "off");
 }
 
-extern double sdl_melt_clear_secs(void);   /* sdl.c: since the last melt */
 static void rot_auto_step(void) {
   double t = rot_clock();
   const analysis_t *a = analysis_get();
@@ -2702,7 +2652,6 @@ static void rot_auto_step(void) {
   r = cut_update(&rot_cut_st, t, a->intensity, a->stretch, beat,
                  a->level < 1e-3, breed_rnd);
   if (r == CUT_ENTER) {
-    extern int camera_active, word_active;
     look_t l[ROT_MAX];
     const char *cue = test_env("CUT_CUE");
     rot_disliked = -1;
@@ -2898,7 +2847,6 @@ void pace_glyph_shown(int what) { pace_shown(&pace_st, what); }
    the view is locked.  A jump in loudness brings it early, with a
    shorter melt */
 static void pace_frame(void) {
-  extern double sdl_blend_next;
   int from = rule.rule, why, tries, fill = delayed_fill;
   if (!auto_mode || !patch_change_active()) {
     pace_off(&pace_st);
@@ -3467,7 +3415,6 @@ void param_tweeking(int key) {
     break;
   case 'N':
     if (1) {
-      extern smooth_checkers;
       smooth_checkers = 1;
     }
     break;
@@ -3587,9 +3534,6 @@ static const char *organ_hint[4] = {
   "color organ: keys pick palettes (4 or 1 returns)"
 };
 
-#if sdl_bomb
-void sdl_message(const char *fmt, ...);
-#endif
 
 static void set_organ(int m) {
   kbd_mode = (m == kbd_mode && m != 0) ? 0 : m;
@@ -3853,7 +3797,6 @@ bomb_work()
       {
 	int boring = run_hist(&fb);
 	if (rule.rule == rule_fuse && (1 == iclamp(rule.drift, fuse_ndrifts))) {
-	  extern double avg_pix;
 	  if (avg_pix > 180.0) cool(&fb);
 	} else if ( auto_mode && boring &&
 		    frame - last_clear > 400) {
@@ -3876,7 +3819,6 @@ bomb_work()
 
 #if win_bomb || sdl_bomb
 	  if (1) {
-		  extern int mouse_down, mouse_x, mouse_y;
 		  if (mouse_down) {
 			  do_mouse(mouse_x, mouse_y);
 		  }
@@ -4068,8 +4010,6 @@ bomb_work()
 #if sdl_bomb
       if (section_pending) do_section_change();
       if (breed_pending) {           /* F8, here so change_rules sees it */
-	 extern int breed_pending;
-	 int sdl_message_no_likes(void);
 	 breed_pending = 0;
 	 breed_pending_key = 1;
 	 if (rot_active) rot_end();  /* the performer chose a child */
@@ -4108,7 +4048,6 @@ bomb_work()
              {   /* the frame count, or back again after a big bass hit */
                static double clock = 0;
                static int last = 0;
-               extern double sound_travel_way;
                clock += (frame - last) * sound_travel_way;
                last = frame;
                rule.drift_time = clock + 1000 + 2*s;
@@ -4129,7 +4068,6 @@ bomb_work()
 #if sdl_bomb
                /* a patch's speed is steady, not a brief beat bump, so it
                   pushes about a tenth as hard: 0..5 at full loudness */
-               extern int patch_speed_active;
                if (patch_speed_active)
                  rule.speed = rule.speed_base - (rule.speed_beat_size * s / 40);
                else
@@ -4524,54 +4462,43 @@ int tune = 0;
        sound_load_patch_file(full_path(*argv));  /* says so if it can't */
      }
      else if (strcmp(*argv, "-steprate") == 0 && argc > 1) {
-       extern double organ_rate;
        argc--, argv++;
        organ_rate = atof(*argv);
      }
      else if (strcmp(*argv, "-words") == 0 && argc > 1) {
-       extern const char *glyph_words_path;
        argc--, argv++;
        glyph_words_path = full_path(*argv);
      }
      else if (strcmp(*argv, "-noautogain") == 0) {
-       extern int sound_autogain_on;
        sound_autogain_on = 0;
      }
      else if (strcmp(*argv, "-nocut") == 0) {
        cut_enabled = 0;
      }
      else if (strcmp(*argv, "-noautocam") == 0) {
-       extern int glyph_auto_camera;
        glyph_auto_camera = 0;
      }
      else if (strcmp(*argv, "-noautopictures") == 0) {
-       extern int glyph_auto_moving;
        glyph_auto_moving = 0;
      }
      else if (strcmp(*argv, "-noautoeffects") == 0) {
-       extern int fx_auto_on;
        fx_auto_on = 0;
      }
      else if (strcmp(*argv, "-noautowords") == 0) {
-       extern int glyph_auto_words;
        glyph_auto_words = 0;
      }
      else if (strcmp(*argv, "-perform") == 0) {
-       extern int sdl_quiet;
        sdl_quiet = 1;
      }
      else if (strcmp(*argv, "-nosync") == 0) {
-       extern int sdl_sync;
        sdl_sync = 0;
      }
      else if (strcmp(*argv, "-framelog") == 0)
        framelog_on = 1;
      else if (strcmp(*argv, "-smooth") == 0) {
-       extern int sdl_smooth;
        sdl_smooth = 1;
      }
      else if (strcmp(*argv, "-pixels") == 0) {
-       extern int sdl_smooth;
        sdl_smooth = 0;
      }
      else if (strcmp(*argv, "-bands") == 0)
@@ -4579,7 +4506,6 @@ int tune = 0;
      else if (strcmp(*argv, "-classic") == 0)
        sound_start_classic();
      else if (strcmp(*argv, "-blend") == 0 && argc > 1) {
-       extern double sdl_blend_secs;
        argc--, argv++;
        sdl_blend_secs = atof(*argv);
      }

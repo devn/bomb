@@ -21,6 +21,7 @@ static char *acidlife_c_id = "@(#) $Id: acidlife.c,v 1.1.1.1 2002/12/08 20:49:37
 
 #include "defs.h"
 #include "bomb.h"
+#include "views.h"
 
 #define nbrains 3
 

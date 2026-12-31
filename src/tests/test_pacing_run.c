@@ -36,22 +36,14 @@
 #include "../breed.h"
 #include "../patch.h"
 #include "../sdl_bomb.h"
+#include "../glyphs.h"
+#include "../sound.h"
 #ifdef PACE_BASE
 enum { PACE_WORD, PACE_CAMERA, PACE_SHOWS };
 #else
 #include "../pace.h"
-extern pace_state_t pace_st;
-extern int pace_jump;
 #endif
 
-extern rule_t rule;
-extern cmap_t cmap;
-extern int rule_mask;
-extern int auto_mode, rule_lock, rot_active, chimera_on, look_bred, frame;
-extern int bomb_section_count, glyph_auto_camera, camera_active, sound_buf_last;
-extern double sdl_blend_next, timer;
-extern void (*rot_test_hook)(void);
-int glyph_auto_showing(void);
 
 static char dir[PATH_MAX - 300];         /* room for a file's name */
 static double run_secs = 300;

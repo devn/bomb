@@ -3,6 +3,8 @@
 #include "../bomb.h"
 #include "../iris.h"
 #include "../liquid.h"
+#include "../views.h"
+#include "../sound_dest.h"
 #include <assert.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
@@ -12,7 +14,6 @@ double warp_zoom = 0, warp_rot = 0, warp_amt = 0, warp_echo = 0;
 double sound_travel_way = 1;
 static int palettes = 0;
 void bomb_new_palette(void) { palettes++; }
-void step_rule_iris(int frame, rule_t *p, image8_t *fb);
 
 static unsigned char mem[320 * 200];
 image8_t fb;

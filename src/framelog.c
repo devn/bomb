@@ -73,9 +73,9 @@ int framelog_on = 0;
 
 #ifndef FRAMELOG_SUMS_ONLY
 #include <SDL.h>
-extern int sdl_fullscreen;
-void sdl_display_info(int *hz, int *w, int *h);
-int tune_look_json(char *buf, int n);        /* what is on screen (tune.c) */
+#include "defs.h"
+#include "sdl_bomb.h"
+#include "tune.h"
 static fl_sum_t now;
 static Uint64 last = 0;
 static FILE *file = 0;

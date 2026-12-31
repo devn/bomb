@@ -21,6 +21,7 @@ static char *rd_c_id = "@(#) $Id: rd.c,v 1.1.1.1 2002/12/08 20:49:50 spotspot Ex
 
 #include "defs.h"
 #include "bomb.h"
+#include "views.h"
 
 /* rd = reaction/diffusion */
 /* replacing R with R8b only buys 2% on P5 */

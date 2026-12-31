@@ -23,6 +23,10 @@
 #include "tune.h"
 #include "patch.h"
 #include "breed.h"
+#include "sdl_bomb.h"
+#include "scope.h"
+#include "glyphs.h"
+#include "sound_dest.h"
 #include <SDL.h>
 
 #define NVIEWS nrules
@@ -89,7 +93,6 @@ static void go_to(int v) {
 }
 
 void tune_start(void) {
-  extern int rule_lock, self_play_enabled, auto_mode;
   tune_active = 1;
   rule_lock = distrib_rule_lock;    /* bomb mustn't change the view itself, */
   self_play_enabled = auto_mode = 0;   /* or its settings: "auto on" in
@@ -104,10 +107,7 @@ void tune_start(void) {
    bomb was designed on machines drawing 15-30 frames a second, and today's
    80 made many views race.  -steprate 0 gives the old once-per-frame behaviour */
 double organ_rate = 30;
-extern int sound_hit_frame;
 long organ_steps_taken = 0;
-
-double sound_view_rate(int view);
 
 /* a rate set while tuning, else the sound patch's for this view, else the
    default */
@@ -151,9 +151,6 @@ static int c_notes, c_onsets, c_beats, r_notes, r_onsets, r_beats, r_splash;
 static int last_beat_count = 0, last_splash = 0, r_abeats = 0, r_bbeats = 0;
 static long last_abeats = 0, last_bbeats = 0, last_steps = 0;
 static int r_steps = 0;
-extern long organ_steps_taken;
-extern long aubio_beats, btrack_beats;
-extern int sdl_beat_count, sound_splash_count;
 
 void tune_frame(const analysis_t *a, double fps) {
   static Uint32 window_start = 0;
@@ -268,13 +265,7 @@ void tune_status(char *line1, char *line2, int n, double fps) {
      approve [NOTE]     log the current view and settings, with a note */
 
 #include <sys/stat.h>
-const char *sound_patch_name(void);
-int sound_load_patch_file(const char *path);
-extern int sound_sens;
 
-void sdl_push_key(int k);
-void sdl_message(const char *fmt, ...);
-extern int self_play_enabled, auto_mode;
 static const char *ctl_path = "bomb-ctl", *status_path = "bomb-status";
 static long ctl_offset = 0;
 
@@ -350,7 +341,6 @@ static void write_status(double fps) {
   fprintf(f, "intensity %.2f\ndensity %.2f\nbrightness %.2f\nspeed %d\n",
           a->intensity, a->density, a->brightness, rule.speed);
   {
-    extern double tempo_bpm;
     fprintf(f, "tempo btrack %.0f bpm, aubio %.0f bpm, bomb %.0f bpm, "
                "used %.2f\n", analysis_btrack_bpm(), analysis_bpm(),
             tempo_bpm, a->tempo);
@@ -399,29 +389,8 @@ void tune_poll(double fps) {
    each vote appends one JSON line to bomb-votes.jsonl: what's on screen
    and what bomb hears, so votes can be compared later */
 
-extern cmap_t cmap;
-extern patch_t *sound_patch;
-extern int sound_sens, sound_gain, sdl_smooth, camera_active, word_active;
-double tempo_now(void);
-const char *warp_style_name(void), *warp_name(int style);
-const char *scope_name(void), *shape_name(int shape);
-int motion_get(void);
-int vivid_get(void);
-int mirrors_get(void);
-int tunnel_get(void);
-const char *glyph_moving_name(void);
-void sdl_message(const char *fmt, ...);
-
-extern int look_bred, rot_active;
-void bomb_current_look(look_t *l);
-void bomb_look_ago(double secs, look_t *out);
-void bomb_cut_label(char *buf, int n, int vote);
-void bomb_rot_disliked(int view);
-
 /* the frame log's side of it: what is on screen, as JSON fields */
 int tune_look_json(char *buf, int n) {
-  extern double sdl_melt_clear_secs(void);
-  extern int bomb_symbiote_view(void);
   int v = rule.rule, under = bomb_symbiote_view(), k;
   const char *view = v >= 0 && v < NVIEWS ? view_names[v] : "?";
   k = snprintf(buf, n, "\"view\":\"%s\",\"under\":\"%s\",\"sound\":\"%s\","
