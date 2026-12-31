@@ -115,7 +115,8 @@ static void test_tune_long_line(void) {
 /* every view has a name here, and sound patches know it by the same one */
 static void test_view_names(void) {
   assert(NVIEWS == nrules && view_names[rule_garden] &&
-         !strcmp(view_names[rule_garden], "garden"));
+         !strcmp(view_names[rule_garden], "garden") &&
+         !strcmp(view_names[rule_ribbons], "ribbons"));
   assert(PATCH_VIEWS == nrules);
   puts("PASS view_names");
 }

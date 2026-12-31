@@ -66,7 +66,7 @@ The function keys:
 | Key | What it does |
 | --- | --- |
 | F1 | the manual |
-| F2 | Iris, a kaleidoscope tunnel; again for the garden, an endless field of petals |
+| F2 | Iris, a kaleidoscope tunnel; again for the garden, an endless field of petals, and again for ribbons, drawn by the sound itself |
 | F3 | next warp style: trails that flow, turn or ripple |
 | F4 | next sound shape: the waveform or spectrum in the picture |
 | F5 | smooth or the original pixels |

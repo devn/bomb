@@ -26,6 +26,7 @@
 #include "analysis.h"
 #include "bomb.h"
 #include "iris.h"
+#include "ribbons.h"
 #include "liquid.h"
 #include "status.h"
 #include "fx.h"
@@ -65,7 +66,7 @@ static int warp_step(double k, double *ca, double *sa, double *amp, double *m) {
   dt = warp_tick ? (now - warp_tick) / 1000.0 : 1.0 / 60;
   warp_tick = now;
   if (dt > 0.05) dt = 0.05;
-  if (warp_echo < 0.01 || rule.rule == rule_iris) return 0;
+  if (warp_echo < 0.01 || rule.rule == rule_iris || rule.rule == rule_ribbons) return 0;
   zf = exp((0.05 + 3.0 * warp_zoom) * dt);   /* up to ~3x a second */
   ang = 1.5 * warp_rot * dt;                 /* up to 1.5 radians a second */
   *ca = cos(ang) / zf; *sa = sin(ang) / zf;
@@ -384,6 +385,7 @@ static void ghost_keep(void) {
 static SDL_Texture *iris_tex = 0, *overlay_tex = 0;
 static Uint32 *iris_argb = 0;
 static int overlay_only = 0;
+static int ribbons_ready = 0;               /* this frame is the ribbons view's */
 
 #define KB_SIZE 64
 static int key_buffer[KB_SIZE];
@@ -759,6 +761,9 @@ static void pump_events(void) {
         if (rule.rule == rule_iris) {
           bomb_set_rule(rule_garden);
           sdl_message("garden");
+        } else if (rule.rule == rule_garden) {
+          bomb_set_rule(rule_ribbons);
+          sdl_message("ribbons: the sound draws");
         } else {
           bomb_set_rule(rule_iris);   /* the kaleidoscope tunnel */
           sdl_message("iris %dx%d", iris_w, iris_h);
@@ -990,7 +995,7 @@ static SDL_Texture *gpu_warp(SDL_Texture *frame) {
 
 static int flush_smooth(void) {
   int x, y;
-  if (!sdl_smooth || rule.rule == rule_iris || !ensure_hi()) return 0;
+  if (!sdl_smooth || rule.rule == rule_iris || ribbons_ready || !ensure_hi()) return 0;
   {
     /* the interpolated indices only change when bomb's frame does (about
        30 times a second); the palette cycles every frame, so keep them */
@@ -1044,8 +1049,24 @@ static int flush_smooth(void) {
 static int flush_iris(void) {
   const unsigned char *src = iris_pixels();
   int i, n = iris_w * iris_h;
-  if (rule.rule != rule_iris || !src || !ensure_hi()) return 0;
-  {
+  if (ribbons_ready) {                      /* its colors are in iris_argb */
+    double a;
+    const unsigned char *h = symbiote_reveal(&a);
+    if (a > 0.02) {
+      int x, y;
+      Uint32 k = (Uint32) (a * 0.85 * 256);
+      for (y = 0, i = 0; y < iris_h; y++) {
+        const unsigned char *q = h + (y * 200 / iris_h) * 320;
+        for (x = 0; x < iris_w; x++, i++) {
+          Uint32 c = iris_argb[i], d = lut[q[x * 320 / iris_w]];
+          iris_argb[i] = 0xff000000u |
+            ((((c & 0xff00ff) * (256 - k) + (d & 0xff00ff) * k) >> 8) & 0xff00ff) |
+            ((((c & 0xff00) * (256 - k) + (d & 0xff00) * k) >> 8) & 0xff00);
+        }
+      }
+    }
+  } else if (rule.rule != rule_iris || !src || !ensure_hi()) return 0;
+  else {
     /* a symbiote's hidden view revealed into the tunnel, as in other views */
     double a;
     const unsigned char *h = symbiote_reveal(&a);
@@ -1105,6 +1126,7 @@ void sdl_flush(void) {
   int x, y;
   framelog_mark(FL_OTHER);
   build_lut();
+  ribbons_ready = rule.rule == rule_ribbons && ensure_hi() && ribbons_show(lut, iris_argb);
   /* the sound's shape goes into bomb's own frame, in palette indices, so
      the rug views melt it on their next step */
   {
@@ -1112,7 +1134,7 @@ void sdl_flush(void) {
        pixel pulled toward the hidden view's index the short way round */
     double a;
     const unsigned char *h = symbiote_reveal(&a);
-    if (a > 0.02 && rule.rule != rule_iris) {
+    if (a > 0.02 && rule.rule != rule_iris && !ribbons_ready) {
       int x, y, k = (int) (a * 0.85 * 256);
       for (y = 0; y < 200; y++) {
         u_char *p = fb.p + y * fb.stride;
@@ -1125,9 +1147,14 @@ void sdl_flush(void) {
       }
     }
   }
-  if (rule.rule != rule_iris) scope_draw(fb.p, fb.stride, scope_heard());
+  if (rule.rule != rule_iris && !ribbons_ready) scope_draw(fb.p, fb.stride, scope_heard());
   ghost_begin();
-  if (rule.rule == rule_iris) { ghost_keep(); ghost_flow(); }
+  if (ribbons_ready) {
+    for (y = 0; y < 200; y++)
+      for (x = 0; x < 320; x++)
+        last_rgb[y * 320 + x] = iris_argb[(y * iris_h / 200) * iris_w + x * iris_w / 320];
+    ghost_flow();
+  } else if (rule.rule == rule_iris) { ghost_keep(); ghost_flow(); }
   if (flush_iris()) return;
   if (flush_smooth()) return;
   for (y = 0; y < 200; y++) {

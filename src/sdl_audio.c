@@ -21,6 +21,7 @@
 #include "fx.h"
 #include "liquid.h"
 #include "garden.h"
+#include "ribbons.h"
 #include "mover.h"
 #include "iris.h"
 #include "tune.h"
@@ -732,7 +733,9 @@ void sdl_sound_frame(int frame) {
     int beats = analysis_has_tracker() ? analysis_get()->beat
                                        : sdl_beat_count != last_beat_count;
     iris_listen(analysis_get(), beats);
-    garden_listen(analysis_get(), beats); mover_listen(analysis_get(), beats);
+    garden_listen(analysis_get(), beats);
+    ribbons_listen(analysis_get(), voices_get(), beats, fps > 1 ? 1.0 / fps : 1.0 / 60);
+    mover_listen(analysis_get(), beats);
     grid_beat_count += analysis_has_tracker() ? analysis_get()->beat != 0
                                               : sdl_beat_count != last_beat_count;
     /* BTrack or aubio tracks the tempo itself; a tapped tempo, or bomb's
@@ -847,7 +850,8 @@ static void bass_flips(double cycling, double dt) {
   can[FLIP_SWAY] = motion_on && ws_motion.depth > 0.5 ? 1 : 0;
   can[FLIP_COLOR] = ws_cycling > 0.1 ? 1 : 0;    /* less doesn't move it */
   can[FLIP_TRAVEL] = rule.rule == rule_rotorug || rule.rule == rule_iris ||
-                     rule.rule == rule_garden || picture_fx.tunnel ? 1.5 :
+                     rule.rule == rule_garden || rule.rule == rule_ribbons ||
+                     picture_fx.tunnel ? 1.5 :
                      warp_style == WS_FLOW || warp_style == WS_SPIRAL ? 0.7 :
                      /* turned round, crossed waves look much the same */
                      warp_style == WS_LIQUID ? 0.7 * (1 - liquid_now.is.w[LIQ_WAVES]) : 0;

@@ -370,7 +370,8 @@ static void test_patch_warp_dests(void) {
 }
 
 static void test_garden_section(void) {
-  assert(patch_view_index("garden") == PATCH_VIEWS - 1);
+  assert(patch_view_index("garden") == PATCH_VIEWS - 2);
+  assert(patch_view_index("ribbons") == PATCH_VIEWS - 1);
   puts("PASS test_garden_section");
 }
 

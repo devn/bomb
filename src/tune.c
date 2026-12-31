@@ -31,7 +31,7 @@ static const char *view_names[NVIEWS] = {
   "rug", "rug2", "static", "rotorug", "acidlife1", "acidlife2",
   "rug_anneal", "rug_anneal2", "rug_rug", "rug_brain", "shade", "wave",
   "rug_image", "slip", "fuse", "rug_multi", "rd", "rd2", "quad", "rug3",
-  "iris", "garden" };
+  "iris", "garden", "ribbons" };
 static const char *music_names[NMUSIC] = { "slow", "medium", "intense" };
 
 int tune_active = 0;
@@ -114,7 +114,9 @@ static double view_rate(void) {
   double r = rule.rule >= 0 && rule.rule < NVIEWS ? rate[music][rule.rule] : 0, p;
   if (tune_active && r > 0) return r;
   p = sound_view_rate(rule.rule);
-  return p > 0 ? p : organ_rate;
+  if (p > 0) return p;
+  /* ribbons draws the sound itself, so every frame; it knows how long each is */
+  return rule.rule == rule_ribbons ? 0 : organ_rate;
 }
 
 /* will the next frame step the view?  (a hit can still bring one forward) */

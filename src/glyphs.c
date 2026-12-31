@@ -26,6 +26,7 @@
 #include "sdl_bomb.h"
 #include "pace.h"
 #include "garden.h"
+#include "ribbons.h"
 #include "mover.h"
 
 int camera_active = 0;
@@ -256,6 +257,10 @@ void glyph_imprint_from(const unsigned char *src, int sw, int sh,
     garden_fill(src, sw, sh);
     return;
   }
+  if (rule.rule == rule_ribbons) {  /* ink for the flow to carry off */
+    ribbons_imprint(src, sw, sh, strength);
+    return;
+  }
   if (rule.rule == rule_iris) {     /* pressed in at the tunnel's middle */
     iris_imprint(src, sw, sh, strength);
     return;
@@ -298,7 +303,7 @@ void glyph_imprint_from(const unsigned char *src, int sw, int sh,
 void glyph_imprint(double strength) {
   if (!camera_active && !word_active && !moving_active) return;
   if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_static ||
-      rule.rule == rule_garden)
+      rule.rule == rule_garden || rule.rule == rule_ribbons)
     return;                       /* those modes show the picture directly */
   glyph_imprint_from(live, GW, GH, strength);
   last_imprint = SDL_GetTicks();
@@ -339,7 +344,8 @@ static void word_show(const char *text, int quiet) {
   glyph_from_gray(live_slot, live, GW, GH);
   word_active = 1;
   live_serial++;
-  if (rule.rule != rule_garden) show_live();   /* it fills the word itself */
+  if (rule.rule != rule_garden && rule.rule != rule_ribbons)
+    show_live();                    /* they show the word themselves */
   if (!quiet) sdl_message("glyph: %s", text);
 }
 
@@ -660,7 +666,8 @@ void glyph_frame(int frame) {
     glyph_from_gray(live_slot, live, GW, GH);   /* for 'v', fuse, ... */
     live_changed = 1;
     if (0 == camera_frames++) {
-      if (rule.rule != rule_garden) show_live();   /* first frame: show it */
+      if (rule.rule != rule_garden && rule.rule != rule_ribbons)
+        show_live();                /* first frame: show it */
       live_changed = 0;
     }
   }
@@ -669,6 +676,13 @@ void glyph_frame(int frame) {
   rep_live = live_changed;
   if (rule.rule == rule_garden) {     /* it looks at the picture itself */
     live_changed = 0;
+    return;
+  }
+
+  if (rule.rule == rule_ribbons) {    /* a little all the time, as it flows away */
+    glyph_imprint_from(live, GW, GH, 0.15);
+    live_changed = 0;
+    last_beats = sdl_beat_count;
     return;
   }
 
@@ -727,7 +741,8 @@ void glyph_frame(int frame) {
    screen.  Returns 1 if something landed */
 int glyph_replay(void) {
   if (!camera_active && !word_active && !moving_active) return 0;
-  if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_garden) return 0;
+  if (rug_shows_live() || rule.rule == rule_fuse || rule.rule == rule_garden ||
+      rule.rule == rule_ribbons) return 0;
   if (rule.rule == rule_static) {
     if (!rep_live && 0 != rep_frame % 20) return 0;
     drive_static();

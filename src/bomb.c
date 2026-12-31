@@ -1289,6 +1289,7 @@ rule_symmetry(int rule)
     case rule_fuse:
     case rule_iris:
     case rule_garden:
+    case rule_ribbons:
     case rule_slip: r = sym_frame_buffer; break;
     case rule_static: /* false, but useful */
     default:
@@ -1786,6 +1787,7 @@ void step_rule_slip(int frame, rule_t *p, image8_t *fb);
 void step_rule_fuse(int frame, rule_t *p, image8_t *fb);
 void step_rule_iris(int frame, rule_t *p, image8_t *fb);
 void step_rule_garden(int frame, rule_t *p, image8_t *fb);
+void step_rule_ribbons(int frame, rule_t *p, image8_t *fb);
 void step_rule_rug_multi(int frame, rule_t *p, image8_t *fb);
 void step_rule_rd(int frame, rule_t *p, image8_t *fb);
 void step_rule_rd2(int frame, rule_t *p, image8_t *fb);
@@ -1907,7 +1909,8 @@ static int breed_not_view = -1;
 static int breed_view_ok(int r) {
   if (breed_hold_view && r != rule.rule) return 0;
   if (r == breed_not_view) return 0;
-  return r == rule_iris || r == rule_garden || ((1 << r) & rule_mask);
+  return r == rule_iris || r == rule_garden || r == rule_ribbons ||
+         ((1 << r) & rule_mask);
 }
 
 int breed_pending = 0;          /* F8: breed at the next safe point */
@@ -1989,7 +1992,7 @@ static int underneath_ok(int r) {
   case rule_acidlife1: case rule_acidlife2: case rule_rug_anneal:
   case rule_rug_anneal2: case rule_rug_rug: case rule_rug_brain:
   case rule_rug_multi: case rule_rd: case rule_rd2:
-  case rule_iris: case rule_garden:    /* keep their own state, apart from the boards */
+  case rule_iris: case rule_garden: case rule_ribbons:    /* keep their own state, apart from the boards */
     return 1;
   }
   return 0;
@@ -2012,6 +2015,7 @@ static void step_underneath(int r, rule_t *p, image8_t *f) {
   case rule_rd2: step_rule_rd2(frame, p, f); break;
   case rule_iris: step_rule_iris(frame, p, f); break;
   case rule_garden: step_rule_garden(frame, p, f); break;
+  case rule_ribbons: step_rule_ribbons(frame, p, f); break;
   }
 }
 
@@ -2019,7 +2023,7 @@ static void step_underneath(int r, rule_t *p, image8_t *f) {
    view that writes one not listed) */
 static int view_boards(int r) {
   switch (r) {
-  case rule_iris: case rule_garden: return 0;
+  case rule_iris: case rule_garden: case rule_ribbons: return 0;
   case rule_rug: case rule_rug2: case rule_rug3: return 1;
   case rule_static: return 2;
   case rule_acidlife1: case rule_acidlife2: case rule_rug_rug:
@@ -2563,7 +2567,8 @@ void bomb_rot_disliked(int view) {
 static int rot_used = 0;        /* views already picked */
 static int rot_pick_ok(int r) {
   return !(rot_used >> r & 1) && underneath_ok(r) &&
-         (r == rule_iris || r == rule_garden || ((1 << r) & rule_mask));
+         (r == rule_iris || r == rule_garden || r == rule_ribbons ||
+         ((1 << r) & rule_mask));
 }
 
 /* the look on screen and 1-3 looks of other views that can run hidden,
@@ -3938,6 +3943,9 @@ bomb_work()
 	 break;
        case rule_garden:
 	 step_rule_garden(frame, &rule, &fb);
+	 break;
+       case rule_ribbons:
+	 step_rule_ribbons(frame, &rule, &fb);
 	 break;
        case rule_rug_multi:
 	 step_rule_rug_multi(frame, &rule, &fb);

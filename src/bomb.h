@@ -44,9 +44,10 @@ extern "C" {
 #define rule_rd2           17
 #define rule_quad          18
 #define rule_rug3          19
-#define nrules             22   /* random picks include iris and the garden */
+#define nrules             23   /* random picks include iris, the garden and ribbons */
 #define rule_iris          20
 #define rule_garden        21
+#define rule_ribbons       22
 
 #define cmap_mono   0
 #define cmap_mono4  1

@@ -90,7 +90,7 @@ const char *patch_view_names[PATCH_VIEWS] = {
   "rug", "rug2", "static", "rotorug", "acidlife1", "acidlife2",
   "rug_anneal", "rug_anneal2", "rug_rug", "rug_brain", "shade", "wave",
   "rug_image", "slip", "fuse", "rug_multi", "rd", "rd2", "quad", "rug3",
-  "iris", "garden" };
+  "iris", "garden", "ribbons" };
 
 int patch_view_index(const char *name) {
   int i;

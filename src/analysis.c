@@ -13,6 +13,7 @@
 #include <math.h>
 #include <string.h>
 #include "analysis.h"
+#include "voices.h"
 #ifdef HAVE_BTRACK
 #include "btrack_c.h"
 #endif
@@ -212,6 +213,7 @@ static float median(float *v, int n) {
 static float dre[DWIN], dim_[DWIN], dhann[DWIN];
 
 static void update_percussive(void) {
+  static float rise[HP_K];
   int k, t, i;
   float tmp[2 * HP_F + 1 > HP_T ? 2 * HP_F + 1 : HP_T];
   double flux = 0, thresh;
@@ -238,10 +240,12 @@ static void update_percussive(void) {
     h = median(tmp, HP_T);
     mask = p * p / (p * p + h * h + 1e-9f);
     sp = hp_mag[k] * mask;
-    if (sp > hp_prev[k]) flux += sp - hp_prev[k];
+    rise[k] = sp > hp_prev[k] ? sp - hp_prev[k] : 0;
+    flux += rise[k];
     hp_prev[k] = sp;
   }
   perc_odf = flux;
+  if (!resting()) voices_drums(hp_mag, rise, HP_K, (double) rate / DWIN, (double) HOP / rate);
   /* a drum hit: well above the recent average, at most every ~90 ms */
   thresh = 1.6 * odf_mean + 1.0;
   hops_since_onset++;
@@ -415,6 +419,7 @@ static void percussive_reset(void) {
   accent_ref = 0; accent_on = hit_on = 0;
   hops_since_hit = 1000;
   jump_reset();
+  voices_reset();
   memset(hp_hist, 0, sizeof(hp_hist));
   memset(hp_prev, 0, sizeof(hp_prev));
   hp_head = 0;
@@ -431,6 +436,7 @@ static void update_brightness(void) {
   fft(fre, fim);
   update_percussive();
   update_bands_rel();
+  voices_tune(fre, fim, WIN / 2, (double) rate / WIN, resting(), (double) HOP / rate);
   k0 = (int) (40.0 * WIN / rate) + 1;
   k1 = (int) (16000.0 * WIN / rate);
   if (k1 > WIN / 2) k1 = WIN / 2;
@@ -506,6 +512,7 @@ void analysis_clear_events(void) {
   an.n_notes = 0;
   an.onset = an.beat = an.section = 0;
   an.bass_hit = an.bass_accent = an.jump = 0;
+  voices_clear_events();
 }
 
 int analysis_has_aubio(void) {
