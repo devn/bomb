@@ -7,7 +7,7 @@
 #include "iris.h"
 
 static field_t field;
-static const pen_way_t way_here = { 4.5, 1 };
+static const pen_way_t way_here = { 4.5, 1, 0 };
 
 /* height to palette: about three times round it from flat to a fresh line */
 #define BANDS 700

@@ -45,7 +45,7 @@ void paint_step(const analysis_t *a, int playing, int can, int moment, double dt
 
 /* half the picture's size: a quarter of the work, and as smooth */
 static field_t field;
-static const pen_way_t way_here = { 1.1, 0.8 };
+static const pen_way_t way_here = { 1.1, 0.8, 1 };
 #define SHIFT 110                        /* palette steps at a fresh line */
 
 typedef struct { const unsigned char *index; const unsigned *lut; unsigned *out; float k; } show_t;

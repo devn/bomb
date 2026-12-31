@@ -64,6 +64,49 @@ static void test_the_pen_moves_the_views_colors(void) {
   assert(pressed() > 50);
   puts("PASS the_pen_moves_the_views_colors");
 }
+/* where its fresh line is, on average, -1..1 across and down */
+static int middle(double *x, double *y) {
+  double sx = 0, sy = 0, n = 0;
+  int i, j;
+  for (j = 0; j < field.h; j++) for (i = 0; i < field.w; i++)
+    if (field.now[j * field.w + i] > 0.6f) { sx += i; sy += j; n++; }
+  if (n < 20) return 0;
+  *x = 2 * sx / n / field.w - 1; *y = 2 * sy / n / field.h - 1;
+  return 1;
+}
+/* it goes about the picture, smoothly, and all of it can be seen; without a
+   beat it takes its time.  returns how far it went in a second */
+static double wander(int calm) {
+  double x0 = 9, x1 = -9, y0 = 9, y1 = -9, x, y, px, py, went = 0, most = 0, seen = 0;
+  int i, secs = 50;
+  a.beatless = calm; a.intensity = calm ? 0.15 : 0.6;
+  pen_spot(&px, &py);
+  for (i = 0; i < secs * 60; i++) {
+    pen_listen(&a, &v, !calm && i % 30 == 0, 1 / 60.0);
+    paint_step(&a, 0, 0, 0, 1 / 60.0);
+    paint_show(in, lut, out);
+    pen_spot(&x, &y);
+    went += hypot(x - px, y - py);
+    if (hypot(x - px, y - py) > most) most = hypot(x - px, y - py);
+    px = x; py = y;
+    if (i % 30 == 0 && middle(&x, &y)) {
+      seen++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  printf("%s: across %.2f..%.2f, down %.2f..%.2f, %.3f a second, %.3f a frame at most\n",
+         calm ? "calm" : "beat", x0, x1, y0, y1, went / secs, most);
+  assert(seen > secs * 2 * 0.95 && most < 0.03);
+  if (!calm) assert(x0 < -0.3 && x1 > 0.3 && y0 < -0.2 && y1 > 0.2);
+  a.beatless = 0; a.intensity = 0.5;
+  return went / secs;
+}
+static void test_the_pen_goes_about(void) {
+  double beat = wander(0), calm = wander(1);
+  assert(calm > 0.02 && calm < beat * 0.6);
+  puts("PASS the_pen_goes_about");
+}
 static void test_blooms(void) {
   static unsigned char p[320 * 200];
   assert(!strcmp(paint_next(), "blooms") && !paint_pen_on());
@@ -93,6 +136,7 @@ int main(void) {
   for (i = 0; i < N; i++) in[i] = (unsigned char) (i % 480 / 4);
   a.intensity = a.bass_att = 0.5;
   test_off_leaves_the_view_alone(); test_the_pen_moves_the_views_colors();
+  test_the_pen_goes_about();
   test_blooms(); test_auto();
   return 0;
 }

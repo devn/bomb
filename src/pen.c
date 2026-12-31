@@ -28,6 +28,14 @@ static double morph = 1, size = 0.32, size_to = 0.32, tune_at = 0;
 static double peak = 0.05, loud = 0;
 static int beats_in_scene = 0, started = 0;
 
+/* where its middle is, how fast it goes, and where to.  far enough in that
+   most of a curve stays on the picture */
+#define ROAM_X 1.05
+#define ROAM_Y 0.5
+static double at_x = 0, at_y = 0, vel_x = 0, vel_y = 0, goal_x = 0, goal_y = 0;
+static double goal_secs = 0;
+static int goal_beats = 1000;
+
 static double rnd(void) { return (rand() % 10001) / 10000.0; }
 static double way(void) { return rand() & 1 ? 1 : -1; }
 
@@ -67,9 +75,33 @@ void pen_listen(const analysis_t *a, const voices_t *v, int beats, double dt) {
 
 int pen_in_use(const field_t *f) { return drew_in && drew_in != f && tick - stepped < 8; }
 
-/* where what will be at x, y is now */
+void pen_spot(double *x, double *y) { *x = at_x; *y = at_y; }
+
+/* a new place to go every 8 beats, or every 7 seconds without them, some
+   way from the last.  it sets off and arrives gently, slower in calm music */
+static void roam(int roams, double dt) {
+  double pull = (0.7 + 0.6 * an.intensity) * (1 - 0.4 * an.beatless);
+  int i;
+  if (!roams) {
+    at_x = at_y = vel_x = vel_y = goal_x = goal_y = 0; goal_beats = 1000;
+    return;
+  }
+  goal_beats += q_beats; goal_secs += dt;
+  if (goal_beats >= 8 || goal_secs > 7) {
+    double x = goal_x, y = goal_y;
+    for (i = 0; i < 20 && hypot(goal_x - x, goal_y - y) < 0.7; i++) {
+      goal_x = ROAM_X * (2 * rnd() - 1); goal_y = ROAM_Y * (2 * rnd() - 1);
+    }
+    goal_beats = 0; goal_secs = 0;
+  }
+  vel_x += dt * pull * (pull * (goal_x - at_x) - 2 * vel_x);
+  vel_y += dt * pull * (pull * (goal_y - at_y) - 2 * vel_y);
+  at_x += dt * vel_x; at_y += dt * vel_y;
+}
+
+/* where what will be at x, y is now.  it flows round the pen's middle */
 static void where_from(double x, double y, double *fx, double *fy) {
-  double dt = step_dt, r2 = x * x + y * y, z = now.zoom + warp_zoom * 0.8, t, c, s, k, bx, by;
+  double dt = step_dt, r2 = (x -= at_x, y -= at_y, x * x + y * y), z = now.zoom + warp_zoom * 0.8, t, c, s, k, bx, by;
   z += 1.6 * thrown + 0.7 * (an.bass_att - 0.5);
   if (now.star > 0.01) z *= 1 + now.star * cos(now.points * (atan2(y, x) - spin * 0.4));
   t = (now.turn * sound_travel_way + now.swirl * sound_travel_way * exp(-1.5 * r2)
@@ -78,8 +110,8 @@ static void where_from(double x, double y, double *fx, double *fy) {
   c = cos(t) * k; s = sin(t) * k;
   bx = (now.bend + 0.2 * warp_amt) * dt * sin(y * now.wave + clock_ * 0.7);
   by = (now.bend + 0.2 * warp_amt) * dt * sin(x * now.wave * 1.2 - clock_ * 0.5);
-  *fx = x * c + y * s - bx;
-  *fy = y * c - x * s - by;
+  *fx = at_x + x * c + y * s - bx;
+  *fy = at_y + y * c - x * s - by;
 }
 
 #define NP 480                           /* points along the curve */
@@ -119,7 +151,8 @@ static void place(int kind, int i, double w, double *x, double *y) {
   case PEN_SPIRAL: t = 2 * M_PI * 2.2 * s; r = big * (0.15 + 1.25 * s) + high * 0.8 * w; break;
   case PEN_FLOWER: r = big * (0.8 + 0.4 * cos(petals * t)) + high * 0.8 * w; break;
   case PEN_LINE:
-    *x = (2 * s - 1) * 1.95;              /* from edge to edge, at any angle */
+    /* from edge to edge, at any angle, wherever its middle is */
+    *x = (2 * s - 1) * (1.95 + sqrt(at_x * at_x + at_y * at_y));
     *y = (0.3 + 0.3 * thrown) * w;
     return;
   default:                               /* the sound against itself */
@@ -148,6 +181,7 @@ static void draw(field_t *f, double fine) {
   int i, c;
   double m = morph * morph * (3 - 2 * morph), v = 0.35 + 0.65 * loud;
   double half = fine * f->h / 600.0 * (0.9 + 0.9 * loud + 1.4 * thrown);
+  double mx = f->w / 2.0 + at_x * f->unit, my = f->h / 2.0 + at_y * f->unit;
   if (loud < 0.02) return;
   v *= loud < 0.1 ? loud * 10 : 1;
   for (i = 0; i <= NP; i++) {
@@ -162,8 +196,8 @@ static void draw(field_t *f, double fine) {
     double t = spin + 2 * M_PI * c / copies / (curve == PEN_LINE ? 2 : 1), cs = cos(t), sn = sin(t);
     double ox = 0, oy = 0;
     for (i = 0; i <= NP; i++) {
-      double x = (px[i] * cs - py[i] * sn) * f->unit + f->w / 2.0;
-      double y = (px[i] * sn + py[i] * cs) * f->unit + f->h / 2.0;
+      double x = (px[i] * cs - py[i] * sn) * f->unit + mx;
+      double y = (px[i] * sn + py[i] * cs) * f->unit + my;
       double h = height((double) i / NP);
       if (i) field_line(f, ox, oy, x, y, half, v, h);
       /* a hi-hat strings beads along it */
@@ -203,6 +237,7 @@ void pen_step(field_t *f, const pen_way_t *w) {
     if (d > 0.5) d -= 1; else if (d < -0.5) d += 1;
     tune_at += d * (1 - exp(-dt / 0.06));
   }
+  roam(w->roams, dt);
   hear(dt);
   field_flow(f, where_from, exp(-dt / w->dries), dt * 0.012, 0.25);
   draw(f, w->fine);
