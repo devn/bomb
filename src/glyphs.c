@@ -370,6 +370,9 @@ void glyph_set_word(const char *text) {
 
 /* ---- camera --------------------------------------------------------- */
 
+/* views in which a person can't be made out */
+static int camera_lost(void) { return view_is(rule.rule, V_LOSES_CAM); }
+
 static int camera_frames = 0;
 static float cam_avg[GW * GH];      /* frames averaged over time */
 static double cam_lo, cam_hi;       /* slowly following brightness range */
@@ -401,9 +404,9 @@ static int camera_start(int quiet) {
 void glyph_toggle_camera(void) {
   auto_cam_on = auto_word_on = 0;   /* the performer has it now */
   if (camera_active) {
-    /* on, but this mode only gets imprints: first go back to the image
-       rug, where the camera is live.  pressed there, it turns off. */
-    if (!rug_shows_live() && way_in() != LIVE_SLOTS) {
+    /* on, but it can't be seen here: first go to the image rug.  pressed
+       where it shows, it turns off. */
+    if (camera_lost()) {
       show_live();
       sdl_message("camera: image rug   (^W again: camera off)");
       return;
@@ -417,7 +420,7 @@ void glyph_toggle_camera(void) {
 /* ---- moving pictures -------------------------------------------------- */
 
 #define MOVING_PRESS 0.25         /* into the image rug, each time it is drawn */
-#define MOVING_PRESS_IN 0.12      /* into the other views */
+#define MOVING_PRESS_IN 0.12      /* into the other views; the camera too */
 static Uint32 moving_at = 0;            /* when the last one was drawn */
 
 static void moving_draw(Uint32 now) {
@@ -606,9 +609,10 @@ static void glyph_auto(Uint32 now) {
     if ((Sint32) (word_due - (now + 10000)) < 0) word_due = now + 10000;
   }
   if (!auto_mode || camera_active || word_active || moving_active || rot_active) return;
-  if (rule_lock || !(rule_mask & (1 << rule_rug_image))) return;
+  if (rule_lock) return;
 
-  if (glyph_auto_camera && !auto_cam_dead && now >= cam_due &&
+  /* the camera keeps the view, so it waits for one that shows it */
+  if (glyph_auto_camera && !auto_cam_dead && now >= cam_due && !camera_lost() &&
       pace_glyph_turn(PACE_CAMERA) &&
       (section || now >= cam_due + 30000 * glyph_auto_scale)) {
     if (camera_start(1)) {
@@ -620,6 +624,7 @@ static void glyph_auto(Uint32 now) {
     pace_glyph_shown(PACE_CAMERA);
     return;
   }
+  if (!(rule_mask & (1 << rule_rug_image))) return;   /* words show there */
   if (glyph_auto_words && now >= word_due && !pace_glyph_turn(PACE_WORD))
     word_held = now;
   else if (glyph_auto_words && now >= word_due &&
@@ -662,7 +667,8 @@ void glyph_frame(int frame) {
     glyph_from_gray(live_slot, live, GW, GH);   /* for 'v', fuse, ... */
     live_changed = 1;
     if (0 == camera_frames++) {
-      if (!shows_itself()) show_live();   /* first frame: show it */
+      /* first frame: show it, here if it can be seen */
+      if (camera_lost() || rule.rule == rule_rug_image) show_live();
       live_changed = 0;
     }
   }
@@ -701,7 +707,7 @@ void glyph_frame(int frame) {
     live_changed = 0;
     return;
   }
-  if (moving_active && way_in() == LIVE_PRESS) {
+  if ((moving_active || camera_active) && way_in() == LIVE_PRESS) {
     /* a little all the time, so that it moves; not only on the beats */
     if (live_changed) {
       glyph_imprint_from(live, GW, GH, MOVING_PRESS_IN);

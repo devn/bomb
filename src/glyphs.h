@@ -20,6 +20,7 @@ int  glyph_replay(void);                  /* again, into a hidden view */
 
 /* auto mode */
 extern int glyph_auto_camera, glyph_auto_words;   /* -noautocam, -noautowords */
+extern double glyph_auto_scale;         /* tests shorten the waits */
 extern int glyph_auto_moving;             /* -noautopictures */
 extern const char *glyph_words_path;      /* -words FILE; 0 = the dictionary */
 int  glyph_auto_showing(void);

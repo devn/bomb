@@ -12,6 +12,9 @@
    PACE_LOCK      1: with the view locked, as L does
    PACE_VIEW      a view's name: auto mode picks only this one
    PACE_CAMERA    1: auto mode has a camera, a made-up one
+   PACE_WORDS     0: auto mode writes no words
+   PACE_HURRY     such as 0.2: words and the camera come and go that much
+                  sooner
    seed           bomb's own random seed
 
    It prints each change of view with its time, its cause and how long the
@@ -183,6 +186,7 @@ static void watch(void) {
             : bomb_section_count != sections ? C_SECTION : C_OTHER;
     counts[cause]++;
     changes++;
+    if (cause == C_GLYPH && camera_active) fail(t, "the camera changed the view");
     printf("%7.1f  %-10s -> %-10s %s", t, views[view].name,
            views[rule.rule].name, cause_names[cause]);
     if (look_bred && look_bred != bred &&
@@ -210,6 +214,10 @@ static void watch(void) {
     i = camera_active ? PACE_CAMERA : PACE_WORD;
     shows[i]++;
     if (rule_lock) fail(t, "a word or camera in a locked view");
+    if (camera_active) {
+      if (view_is(rule.rule, V_LOSES_CAM)) fail(t, "the camera where it can't be seen");
+      if (rule.rule != view) fail(t, "the camera changed the view");
+    }
 #ifndef PACE_BASE
     if (held) fail(t, "a word or camera while something else had the view");
     else if (up < 20 - 0.1) fail(t, "a word or camera before 20 s");
@@ -334,6 +342,8 @@ __attribute__((constructor)) static void set_up(void) {
     rule_lock = distrib_rule_lock;
   if (getenv("PACE_CAMERA")) camera_there = atoi(getenv("PACE_CAMERA"));
   glyph_auto_camera = camera_there;
+  if (getenv("PACE_WORDS")) glyph_auto_words = atoi(getenv("PACE_WORDS"));
+  if (getenv("PACE_HURRY")) glyph_auto_scale = atof(getenv("PACE_HURRY"));
   for (i = 0; getenv("PACE_VIEW") && i < PATCH_VIEWS; i++)
     if (!strcmp(views[i].name, getenv("PACE_VIEW"))) rule_mask = 1 << i;
   sound_start_listen();
