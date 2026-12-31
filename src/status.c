@@ -10,7 +10,7 @@ int status_rows(const status_t *s, status_row_t *rows) {
   char a[24] = "";
 #define ROW(name, ...) (rows[n].label = name, \
                         snprintf(rows[n++].text, STATUS_WIDTH + 1, __VA_ARGS__))
-  ROW("screen", "%.0f fps  %s%s%s%s%s%s%s%s", s->fps, s->warp,
+  ROW("screen", "%3.0f fps  %s%s%s%s%s%s%s%s", s->fps, s->warp,
       strcmp(s->shape, "off") ? "  " : "", strcmp(s->shape, "off") ? s->shape : "",
       s->motion ? "  motion" : "", s->camera ? "  camera" : "", s->word ? "  word" : "",
       s->moving && *s->moving ? "  " : "", s->moving ? s->moving : "");
@@ -22,7 +22,7 @@ int status_rows(const status_t *s, status_row_t *rows) {
         s->mirrors && s->tunnel ? "  " : "",
         s->tunnel > 0 ? "tunnel out" : s->tunnel ? "tunnel in" : "");
   a[0] = 0;
-  if (s->bpm > 0) snprintf(a, sizeof(a), "%.0f bpm%s", s->bpm, s->tapped ? " tapped" : "");
+  if (s->bpm > 0) snprintf(a, sizeof(a), "%3.0f bpm%s", s->bpm, s->tapped ? " tapped" : "");
   ROW("music", "%s  %s  sens %+d", a[0] ? a : "no tempo yet", s->patch, s->sens);
   ROW("hears", "bass %-2d  mid %-2d  high %-2d%s", s->bass, s->mid, s->high,
       s->note ? "  note" : "");
@@ -30,7 +30,7 @@ int status_rows(const status_t *s, status_row_t *rows) {
       tenth(s->busy), tenth(s->bright), tenth(s->pitch));
   a[0] = 0;
   if (s->autogain) snprintf(a, sizeof(a), " auto %+.0f", s->auto_db);
-  ROW("input", "%d of %d  floor %d  gain %+d%s", s->level, s->peak, s->ambient,
+  ROW("input", "%5d of %-5d floor %-4d  gain %+d%s", s->level, s->peak, s->ambient,
       s->gain, a);
   a[0] = 0;
   if (s->bred[0] && s->under_ms > 0) snprintf(a, sizeof(a), " %.1f ms", s->under_ms);
