@@ -2,7 +2,7 @@
 #ifndef STATUS_H
 #define STATUS_H
 
-#define STATUS_ROWS 7
+#define STATUS_ROWS 8
 #define STATUS_WIDTH 45          /* characters that fit after the label */
 typedef struct { const char *label; char text[STATUS_WIDTH + 1]; } status_row_t;
 
@@ -12,6 +12,7 @@ typedef struct {
   const char *colors;           /* "soft", "vivid"; "" or 0 = neither */
   const char *moving;           /* the moving picture's name; "" or 0 = none */
   int motion, camera, word;
+  int mirrors, tunnel;           /* folds; 1 = outward, -1 = inward; 0 = off */
   double bpm;                    /* 0 = not known */
   int tapped;
   const char *patch;

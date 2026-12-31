@@ -543,6 +543,8 @@ whatever the organs are doing:
   F12 motion on / off
   ^V  colors: soft / vivid
   ^P  next moving picture, then off
+  ^K  mirrors: 3 4 5 6 8 folds, then off
+  ^L  tunnel: outward, inward, then off
 
 Iris (F2) is a kaleidoscope tunnel
 drawn at high resolution.  Notes and
@@ -629,6 +631,23 @@ and goes past it when loud.  In auto
 mode each new look gets one or the
 other, more often vivid in loud music.
 Votes and breeding remember it.
+
+^K folds the whole picture into turning
+mirror slices, like a kaleidoscope, over
+any view.  Bass turns them faster and
+moves in closer.  ^L is a tunnel: the
+picture sits in the middle while copies
+of it rush outward past you, or, on the
+next press, fall away inward.  Bass
+drives it, and a bass hit that stands
+out may turn it round.  Use both, and
+the slices fall into themselves.  Auto
+mode brings each in every 2 to 4 minutes
+for 15 to 30 seconds; -noautoeffects
+stops that.  One you start yourself
+stays until you end it, or for a minute
+while auto mode plays.  Votes and
+breeding remember them.
 
 F12 turns motion on and off, with any
 warp style.  The whole picture slowly

@@ -57,12 +57,27 @@ static void test_moving(void) {
   printf("PASS moving\n");
 }
 
+static void test_effects(void) {
+  status_t s = usual();
+  int n = status_rows(&s, r);
+  assert(!row(n, "over"));
+  s.mirrors = 6;
+  assert(!strcmp(row(status_rows(&s, r), "over"), "mirrors 6"));
+  s.tunnel = -1;
+  assert(!strcmp(row(status_rows(&s, r), "over"), "mirrors 6  tunnel inward"));
+  s.mirrors = 0; s.tunnel = 1;
+  n = status_rows(&s, r);
+  assert(!strcmp(row(n, "over"), "tunnel outward"));
+  assert(row(n, "music") && row(n, "screen"));
+  printf("PASS effects\n");
+}
+
 /* the widest it gets still ends in whole words, not cut off */
 static void test_widest_fits(void) {
   status_t s = usual();
   int i, n;
   s.fps = 999; s.warp = "liquid"; s.shape = "spectrum"; s.motion = s.word = 1;
-  s.colors = "vivid";
+  s.colors = "vivid"; s.mirrors = 8; s.tunnel = -1;
   s.bpm = 188; s.tapped = 1; s.patch = "tuning.patch"; s.sens = -10;
   s.bass = s.mid = s.high = 99; s.note = 1;
   s.energy = s.busy = s.bright = s.pitch = 1;
@@ -80,6 +95,7 @@ int main(void) {
   test_usual();
   test_all_on();
   test_moving();
+  test_effects();
   test_widest_fits();
   return 0;
 }

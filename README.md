@@ -55,6 +55,9 @@ New in this version:
 - **Ctrl-P:** seven pictures that move with the music (a mandala, moiré rings,
   eyes within eyes and more), melting into the patterns. Auto mode shows them
   now and then; `-noautopictures` stops that.
+- **Ctrl-K:** mirrors fold the whole picture into a kaleidoscope. **Ctrl-L:** a
+  tunnel of copies rushing outward, or falling inward. Auto mode brings them in
+  now and then; `-noautoeffects` stops that.
 - **Cut rotation:** in intense music, when bomb plays by itself, it cuts
   between a few views on the beat. F10 turns this off and on.
 

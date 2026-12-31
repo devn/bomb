@@ -28,6 +28,7 @@
 #include "iris.h"
 #include "liquid.h"
 #include "status.h"
+#include "fx.h"
 #include "tune.h"
 #include "sdl_bomb.h"
 
@@ -270,6 +271,106 @@ static void ghost_draw(void) {
   picture_copy(ghost_tex);
 }
 
+/* ---- mirrors and tunnel (fx.h) ------------------------------------------
+   the finished picture, any melt and all, goes into a texture first; then
+   the tunnel lays it over its own past, and the mirrors fold what comes out */
+extern fx_t picture_fx;
+static SDL_Texture *fx_scene = 0, *fx_past_tex = 0, *fx_out = 0;
+static int fx_failed = 0, fx_running = 0;
+
+static SDL_Texture *fx_target(void) {
+  SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                                     SDL_TEXTUREACCESS_TARGET, iris_w, iris_h);
+  if (t) SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+  return t;
+}
+
+static int fx_ready(void) {
+  if (fx_failed) return 0;
+  if (!fx_scene) {
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+    fx_scene = fx_target();
+    fx_past_tex = fx_target();
+    fx_out = fx_target();
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+    if (!fx_scene || !fx_past_tex || !fx_out || !can_move()) fx_failed = 1;
+  }
+  return !fx_failed;
+}
+
+static void fx_onto(SDL_Texture *t) {      /* in the window's 320x200 units */
+  SDL_SetRenderTarget(renderer, t);
+  if (t) SDL_RenderSetScale(renderer, iris_w / 320.0f, iris_h / 200.0f);
+}
+
+static void fx_mesh(SDL_Texture *t, const fx_vertex_t *m, int n, const int *ix,
+                    int nix, double alpha) {
+  static SDL_Vertex v[FX_GRID_VERTS > FX_MIRROR_VERTS ? FX_GRID_VERTS : FX_MIRROR_VERTS];
+  int i;
+  for (i = 0; i < n; i++) {
+    v[i].position.x = m[i].x; v[i].position.y = m[i].y;
+    v[i].tex_coord.x = m[i].u; v[i].tex_coord.y = m[i].v;
+    v[i].color.r = v[i].color.g = v[i].color.b = (Uint8) (255 * m[i].shade + 0.5f);
+    v[i].color.a = (Uint8) (255 * m[i].alpha * alpha + 0.5);
+  }
+  SDL_RenderGeometry(renderer, t, v, n, ix, nix);
+}
+
+static void picture_show(SDL_Texture *picture) {
+  static fx_vertex_t m[FX_GRID_VERTS > FX_MIRROR_VERTS ? FX_GRID_VERTS : FX_MIRROR_VERTS];
+  static int ix[FX_GRID_INDICES], ix_ready = 0;
+  fx_t *f = &picture_fx;
+  SDL_Texture *t;
+  if ((f->mirrors_open <= 0 && f->tunnel_open <= 0) || !fx_ready()) {
+    fx_running = 0;
+    picture_copy(picture);
+    ghost_draw();
+    return;
+  }
+  if (!ix_ready) { fx_grid_indices(ix); ix_ready = 1; }
+  fx_onto(fx_scene);
+  picture_copy(picture);
+  ghost_draw();
+  t = fx_scene;
+  if (f->tunnel_open <= 0) fx_running = 0;
+  else {
+    if (!fx_running) {                     /* the first copy: as it is now */
+      fx_onto(fx_past_tex);
+      SDL_RenderCopy(renderer, fx_scene, NULL, NULL);
+      fx_running = 1;
+    }
+    fx_onto(fx_out);
+    SDL_RenderCopy(renderer, fx_scene, NULL, NULL);
+    fx_past(f, m);
+    fx_mesh(fx_past_tex, m, FX_GRID_VERTS, ix, FX_GRID_INDICES, 1);
+    if (f->out > 0) {
+      fx_live(f, m);
+      fx_mesh(fx_scene, m, FX_GRID_VERTS, ix, FX_GRID_INDICES, 1);
+    }
+    if (fx_keep(f)) {
+      SDL_Texture *was = fx_past_tex;
+      fx_past_tex = fx_out; fx_out = was;
+      fx_kept(f);
+      t = fx_past_tex;
+    } else
+      t = fx_out;
+    if (f->tunnel_open < 1) {              /* it comes and goes gently */
+      SDL_SetTextureAlphaMod(t, (Uint8) (255 * f->tunnel_open));
+      fx_onto(fx_scene);
+      SDL_RenderCopy(renderer, t, NULL, NULL);
+      SDL_SetTextureAlphaMod(t, 255);
+      t = fx_scene;
+    }
+  }
+  fx_onto(NULL);
+  if (f->mirrors_open < 1) SDL_RenderCopy(renderer, t, NULL, NULL);
+  if (f->mirrors_open > 0) {
+    if (f->turned < 1)
+      fx_mesh(t, m, fx_mirrors(f, f->was, m), NULL, 0, f->mirrors_open);
+    fx_mesh(t, m, fx_mirrors(f, f->now, m), NULL, 0, f->mirrors_open * f->turned);
+  }
+}
+
 /* keep this frame (without overlays) for the next transition */
 static void ghost_keep(void) {
   int x, y;
@@ -471,6 +572,8 @@ static void draw_status(void) {
   s.camera = camera_active;
   s.word = word_active;
   s.moving = glyph_moving_name();
+  s.mirrors = picture_fx.folds;
+  s.tunnel = picture_fx.tunnel;
   /* the tempo listen mode uses: tapped, else BTrack's, else aubio's,
      else bomb's own kick timing */
   s.tapped = tempo_from_taps;
@@ -602,7 +705,8 @@ static void pump_events(void) {
         else if (s == SDLK_f || s == SDLK_RETURN) toggle_fullscreen();
       } else if (mod & KMOD_CTRL) {
         /* new controls, on keys bomb doesn't see so they work in every
-           organ: ^B bands, ^T tap tempo, ^V colors, ^W webcam, ^P moving pictures */
+           organ: ^B bands, ^T tap tempo, ^V colors, ^W webcam, ^P moving pictures,
+           ^K mirrors, ^L tunnel */
         if (s == SDLK_b) sound_cycle_patch();
         else if (s == SDLK_t) sdl_tap_tempo();
         else if (s == SDLK_v) {
@@ -613,6 +717,12 @@ static void pump_events(void) {
         else if (s == SDLK_p) {
           extern void glyph_next_moving(void);
           glyph_next_moving();
+        } else if (s == SDLK_k) {
+          extern void mirrors_next(void);
+          mirrors_next();
+        } else if (s == SDLK_l) {
+          extern void tunnel_next(void);
+          tunnel_next();
         }
         else if (s >= SDLK_a && s <= SDLK_z) push_key(s - SDLK_a + 1);
       } else if (s == SDLK_TAB) {
@@ -918,8 +1028,7 @@ static int flush_smooth(void) {
     SDL_RenderClear(renderer);
     SDL_SetTextureBlendMode(shown, SDL_BLENDMODE_NONE);
     picture_moves = can_move();
-    picture_copy(shown);
-    ghost_draw();
+    picture_show(shown);
     SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
     framelog_mark(FL_DRAW);
     steady_shown(sdl_now());
@@ -968,8 +1077,7 @@ static int flush_iris(void) {
   SDL_UpdateTexture(overlay_tex, NULL, pixels, 320 * sizeof(Uint32));
   SDL_RenderClear(renderer);
   picture_moves = can_move();
-  picture_copy(iris_tex);
-  ghost_draw();
+  picture_show(iris_tex);
   SDL_RenderCopy(renderer, overlay_tex, NULL, NULL);
   framelog_mark(FL_DRAW);
   steady_shown(sdl_now());
@@ -1035,8 +1143,7 @@ void sdl_flush(void) {
   SDL_UpdateTexture(texture, NULL, pixels, 320 * sizeof(Uint32));
   SDL_RenderClear(renderer);
   picture_moves = 0;
-  picture_copy(texture);
-  ghost_draw();
+  picture_show(texture);
   framelog_mark(FL_DRAW);
   steady_shown(sdl_now());
   SDL_RenderPresent(renderer);

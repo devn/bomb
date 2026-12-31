@@ -18,6 +18,7 @@
 #include "sdl_bomb.h"
 #include "analysis.h"
 #include "motion.h"
+#include "fx.h"
 #include "liquid.h"
 #include "garden.h"
 #include "mover.h"
@@ -36,6 +37,7 @@ static patch_t p_bands, p_listen, p_file;
 static void warp_styles(double dt);
 static void bass_flips(double cycling, double dt);
 static void move_picture(double dt);
+static void picture_effects(double dt);
 static char *patch_path = 0;         /* -patch FILE; our own copy */
 static char startup_msg[200] = "";   /* shown on the first frame */
 static long patch_mtime = 0;
@@ -722,6 +724,7 @@ void sdl_sound_frame(int frame) {
     }
   }
   move_picture(fps > 1 ? 1.0 / fps : 1.0 / 60);
+  picture_effects(fps > 1 ? 1.0 / fps : 1.0 / 60);
   {
     static int last_beat_count = 0;
     /* iris rings on the tracked beat grid when there is a tracker: bomb's
@@ -764,6 +767,7 @@ double sound_bass_now(void) {
    only: classic and bands are left as they were */
 extern double warp_zoom, warp_rot, warp_amt, warp_echo;
 extern int auto_mode, self_play_enabled;
+fx_t picture_fx;                         /* mirrors and tunnel; sdl.c draws them */
 enum { WS_NONE, WS_SMEAR, WS_FLOW, WS_LIQUID, WS_SPIRAL, WS_N };
 static const char *ws_names[WS_N] = { "none", "smear", "flow", "liquid", "spiral" };
 static int warp_style = WS_FLOW;
@@ -843,7 +847,7 @@ static void bass_flips(double cycling, double dt) {
   can[FLIP_SWAY] = motion_on && ws_motion.depth > 0.5 ? 1 : 0;
   can[FLIP_COLOR] = ws_cycling > 0.1 ? 1 : 0;    /* less doesn't move it */
   can[FLIP_TRAVEL] = rule.rule == rule_rotorug || rule.rule == rule_iris ||
-                     rule.rule == rule_garden ? 1.5 :
+                     rule.rule == rule_garden || picture_fx.tunnel ? 1.5 :
                      warp_style == WS_FLOW || warp_style == WS_SPIRAL ? 0.7 :
                      /* turned round, crossed waves look much the same */
                      warp_style == WS_LIQUID ? 0.7 * (1 - liquid_now.is.w[LIQ_WAVES]) : 0;
@@ -937,6 +941,68 @@ static void move_picture(double dt) {
   motion_view(&ws_motion, a, g < 0.02 ? 0 : g, dt);
   sound_view_zoom = ws_motion.view_zoom;
   sound_view_turn = ws_motion.view_turn;
+}
+
+/* ---- mirrors (^K) and the tunnel (^L) ---------------------------------- */
+int fx_auto_on = 1;                      /* -noautoeffects */
+static fx_auto_t mirrors_auto, tunnel_auto;
+
+int mirrors_get(void) { return picture_fx.folds; }
+int tunnel_get(void) { return picture_fx.tunnel; }
+
+/* from a look: it stays a while in auto mode, else until it is changed */
+static void fx_asked(fx_auto_t *s, int on) {
+  if (!on) { s->on = s->hand = 0; s->wait = 0; }
+  else if (!s->on) { fx_begin(s, rand); s->hand = !auto_mode; }
+}
+void effects_set(int folds, int tunnel) {          /* -1, -2: as it is */
+  if (folds >= 0) { picture_fx.folds = folds; fx_asked(&mirrors_auto, folds); }
+  if (tunnel >= -1) { picture_fx.tunnel = tunnel; fx_asked(&tunnel_auto, tunnel); }
+}
+
+void mirrors_next(void) {
+  picture_fx.folds = fx_next_folds(picture_fx.folds);
+  fx_by_hand(&mirrors_auto);
+  if (picture_fx.folds) sdl_message("mirrors: %d", picture_fx.folds);
+  else { fx_asked(&mirrors_auto, 0); sdl_message("mirrors off"); }
+}
+void tunnel_next(void) {
+  int t = picture_fx.tunnel;
+  picture_fx.tunnel = t == 0 ? 1 : t == 1 ? -1 : 0;
+  fx_by_hand(&tunnel_auto);
+  if (!picture_fx.tunnel) fx_asked(&tunnel_auto, 0);
+  sdl_message("tunnel %s", t == 0 ? "outward" : t == 1 ? "inward" : "off");
+}
+
+static void picture_effects(double dt) {
+  extern int rot_active, camera_active, word_active;
+  const analysis_t *a = analysis_get();
+  static int beats = 0;
+  int phrase, can, m = mirrors_auto.on, t = tunnel_auto.on;
+  beats += a->beat;
+  phrase = beats >= 16;
+  if (phrase) beats = 0;
+  /* not over a word or a face, which it would break up, nor over cuts */
+  can = fx_auto_on && auto_mode && self_play_enabled && !rot_active &&
+        !camera_active && !word_active && !bomb_black();
+  if (auto_mode || !mirrors_auto.hand) {
+    int on = fx_auto(&mirrors_auto, can && rule.rule != rule_iris,
+                     a->section || phrase, dt, rand);
+    if (on && !m) picture_fx.folds = fx_pick_folds(a, rand);
+    if (m && !on) picture_fx.folds = 0;
+  }
+  if (auto_mode || !tunnel_auto.hand) {
+    int on = fx_auto(&tunnel_auto, can, a->section || phrase, dt, rand);
+    if (on && !t) {
+      picture_fx.tunnel = rand() % 3 ? 1 : -1;
+      if (!picture_fx.folds && rule.rule != rule_iris && rand() % 3 == 0) {
+        picture_fx.folds = fx_pick_folds(a, rand);  /* mirrors fall in too */
+        fx_begin(&mirrors_auto, rand);
+      }
+    }
+    if (t && !on) picture_fx.tunnel = 0;
+  }
+  fx_step(&picture_fx, a, sound_patch ? sound_travel_way : 1, bomb_black(), dt);
 }
 
 /* the newest n samples, -1..1, oldest first (for drawing the sound) */

@@ -19,6 +19,8 @@ static look_t make(int fill, int view) {
   l.rule.image_window_size = 5;
   l.motion = 1;
   l.vivid = 1;
+  l.mirrors = 6;
+  l.tunnel = -1;
   l.rule.flame_cp.xform[0].density = 1;
   return l;
 }
@@ -86,6 +88,19 @@ static void test_breed_parse_before_motion(void) {
       k += snprintf(buf + k, sizeof buf - k, "%02x", ((unsigned char *) &two)[i]);
     assert(breed_parse(buf, &b));
     assert(b.motion == 1 && b.vivid == 0 && b.warp == 2 && b.rule.rule == 3);
+    assert(b.mirrors == -1 && b.tunnel == -2);
+    {                                        /* and before mirrors and tunnel */
+      struct { rule_t rule; cmap_t cmap; int warp, shape, motion, vivid; } three;
+      memset(&three, 0, sizeof three);
+      three.rule = a.rule; three.cmap = a.cmap;
+      three.warp = 2; three.motion = three.vivid = 1;
+      k = snprintf(buf, sizeof buf, "v3 %d ", (int) sizeof three);
+      for (i = 0; i < (int) sizeof three; i++)
+        k += snprintf(buf + k, sizeof buf - k, "%02x", ((unsigned char *) &three)[i]);
+      memset(&b, 0, sizeof b);
+      assert(breed_parse(buf, &b) && b.vivid == 1 && b.motion == 1 && b.warp == 2);
+      assert(b.mirrors == -1 && b.tunnel == -2 && b.rule.rule == 3);
+    }
     a.vivid = 1;
     assert(breed_format(&a, buf, sizeof buf) && breed_parse(buf, &b) && b.vivid == 1);
   }

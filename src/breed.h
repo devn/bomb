@@ -11,6 +11,8 @@ typedef struct {
   int motion;   /* the picture moves: 0, 1, or -1 for a look saved before
                    there was any */
   int vivid;    /* colors: 0 = soft, 1 = vivid */
+  int mirrors;  /* folds, 0 = none, or -1 for a look saved before them */
+  int tunnel;   /* 1 = outward, -1 = inward, 0 = none, or -2 likewise */
 } look_t;
 
 extern const char *breed_dir;   /* where the two files go; "" = here */

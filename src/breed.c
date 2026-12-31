@@ -20,11 +20,13 @@
 
 const char *breed_dir = "";
 
-#define LOOK_VERSION 3           /* bump when rule_t or look_t changes */
+#define LOOK_VERSION 4           /* bump when rule_t or look_t changes */
 /* version 1 had no motion */
 typedef struct { rule_t rule; cmap_t cmap; int warp, shape; } look1_t;
 /* version 2 had only what is now called soft */
 typedef struct { rule_t rule; cmap_t cmap; int warp, shape, motion; } look2_t;
+/* version 3 had no mirrors or tunnel */
+typedef struct { rule_t rule; cmap_t cmap; int warp, shape, motion, vivid; } look3_t;
 #define MUTATE_PER_1000 150
 
 /* ---- the text format ------------------------------------------------- */
@@ -53,6 +55,8 @@ static int look_ok(const look_t *l) {
   if (l->rule.rule < 0 || l->rule.rule >= nrules) return 0;
   if (l->motion < -1 || l->motion > 1) return 0;
   if (l->vivid < 0 || l->vivid > 1) return 0;
+  if (l->mirrors < -1 || l->mirrors > 12) return 0;
+  if (l->tunnel < -2 || l->tunnel > 1) return 0;
   if (l->cmap.cmap < cmap_mono || l->cmap.cmap > cmap_ramp) return 0;
   if (l->rule.image_window_size < 1 ||
       l->rule.image_window_size > N_RAM_IMAGES) return 0;
@@ -70,13 +74,16 @@ int breed_parse(const char *line, look_t *l) {
   look_t t;
   look1_t old;
   look2_t old2;
+  look3_t old3;
   unsigned char *p = (unsigned char *) &t;
   if (sscanf(line, "v%d %d %n", &v, &size, &at) != 2 || !at) return 0;
   if (!(v == LOOK_VERSION && size == (int) sizeof t) &&
+      !(v == 3 && size == (int) sizeof old3) &&
       !(v == 2 && size == (int) sizeof old2) &&
       !(v == 1 && size == (int) sizeof old)) return 0;
   if (v == 1) p = (unsigned char *) &old;
   if (v == 2) p = (unsigned char *) &old2;
+  if (v == 3) p = (unsigned char *) &old3;
   line += at;
   for (i = 0; i < size; i++) {
     int hi = hexval(line[2 * i]), lo = hi < 0 ? -1 : hexval(line[2 * i + 1]);
@@ -98,6 +105,13 @@ int breed_parse(const char *line, look_t *l) {
     t.warp = old2.warp; t.shape = old2.shape;
     t.motion = old2.motion;
   }
+  if (v == 3) {
+    memset(&t, 0, sizeof t);
+    t.rule = old3.rule; t.cmap = old3.cmap;
+    t.warp = old3.warp; t.shape = old3.shape;
+    t.motion = old3.motion; t.vivid = old3.vivid;
+  }
+  if (v < 4) { t.mirrors = -1; t.tunnel = -2; }    /* not known */
   if (!look_ok(&t)) return 0;
   *l = t;
   return 1;
@@ -264,6 +278,8 @@ void breed_child(const look_t *a, const look_t *b, const look_t *mutant,
   out->shape = pick(a, b, NULL, rnd)->shape;
   out->motion = pick(a, b, NULL, rnd)->motion;
   out->vivid = pick(a, b, NULL, rnd)->vivid;
+  out->mirrors = pick(a, b, NULL, rnd)->mirrors;
+  out->tunnel = pick(a, b, NULL, rnd)->tunnel;
 }
 
 /* ---- across views ------------------------------------------------------ */
@@ -282,6 +298,8 @@ void breed_graft(const look_t *a, const look_t *b, look_t *out) {
   out->shape = b->shape;
   out->motion = b->motion;
   out->vivid = b->vivid;
+  out->mirrors = b->mirrors;
+  out->tunnel = b->tunnel;
   out->rule.speed_base = b->rule.speed_base;
   out->rule.speed_beat_speed = b->rule.speed_beat_speed;
   out->rule.speed_beat_size = b->rule.speed_beat_size;

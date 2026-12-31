@@ -1875,6 +1875,9 @@ void motion_set(int on);
 int vivid_get(void);
 void vivid_set(int on);
 void vivid_pick(void);
+int mirrors_get(void);
+int tunnel_get(void);
+void effects_set(int folds, int tunnel);
 
 void bomb_current_look(look_t *l) {
   memset(l, 0, sizeof *l);
@@ -1884,6 +1887,8 @@ void bomb_current_look(look_t *l) {
   l->shape = scope_get();
   l->motion = motion_get();
   l->vivid = vivid_get();
+  l->mirrors = mirrors_get();
+  l->tunnel = tunnel_get();
 }
 
 
@@ -1923,6 +1928,7 @@ static void apply_look(const look_t *l) {
   scope_set(l->shape);
   motion_set(l->motion);
   vivid_set(l->vivid);
+  if (!rot_active) effects_set(l->mirrors, l->tunnel);   /* cuts share them */
 }
 
 /* chimera: two looks of different views that take turns, a phrase each */
@@ -4519,6 +4525,10 @@ int tune = 0;
        extern int glyph_auto_moving;
        glyph_auto_moving = 0;
      }
+     else if (strcmp(*argv, "-noautoeffects") == 0) {
+       extern int fx_auto_on;
+       fx_auto_on = 0;
+     }
      else if (strcmp(*argv, "-noautowords") == 0) {
        extern int glyph_auto_words;
        glyph_auto_words = 0;
@@ -4677,6 +4687,7 @@ int tune = 0;
 	       "  -words FILE      words auto mode shows now and then (default: the dictionary)\n"
 	       "  -noautowords     auto mode shows no words\n"
 	       "  -noautopictures  auto mode shows no moving pictures\n"
+	       "  -noautoeffects   auto mode shows no mirrors or tunnel\n"
 	       "  -noautocam       auto mode never turns the camera on\n"
 	       "  -noautogain      no slow auto-gain on the sound input\n"
 	       "  -nocut           start with cut rotation off; F10 toggles\n"

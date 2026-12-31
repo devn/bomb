@@ -67,6 +67,7 @@ static int nsaid = 0;
 int rule_symmetry(int r) { return sym_one; }
 static int black = 0;
 int bomb_black(void) { return black; }
+int rot_active = 0, camera_active = 0, word_active = 0;
 int bomb_cmap_rest(int i) { return 255; }
 void pulse_cmap_white() { flashes++; }
 void pulse_cmap_rotate() { flashes++; }
@@ -648,6 +649,46 @@ static void test_named_input(void) {
   puts("PASS test_named_input");
 }
 
+/* ^K and ^L: by hand they stay, but for a minute in auto mode; a look
+   brings its own, and an old look leaves them as they are; auto mode starts
+   them, but not over a word or a cut rotation */
+int mirrors_get(void), tunnel_get(void);
+void mirrors_next(void), tunnel_next(void), effects_set(int folds, int tunnel);
+static double effects_seen(double secs) {
+  double t, on = 0;
+  for (t = 0; t < secs; t += 0.05) {
+    picture_effects(0.05);
+    if (mirrors_get() || tunnel_get()) on += 0.05;
+  }
+  return on;
+}
+static void test_effects(void) {
+  auto_mode = self_play_enabled = 0;
+  assert(effects_seen(600) == 0);
+  mirrors_next(); tunnel_next();
+  assert(mirrors_get() == 3 && tunnel_get() == 1);
+  effects_seen(300);
+  assert(mirrors_get() == 3 && tunnel_get() == 1);
+  auto_mode = self_play_enabled = 1;
+  word_active = 1;                        /* so none start by themselves */
+  effects_seen(70);
+  assert(!mirrors_get() && !tunnel_get());
+  effects_set(6, -1);
+  assert(mirrors_get() == 6 && tunnel_get() == -1);
+  effects_set(-1, -2);
+  assert(mirrors_get() == 6 && tunnel_get() == -1);
+  effects_seen(40);
+  assert(!mirrors_get() && !tunnel_get());
+  assert(effects_seen(900) == 0);
+  word_active = 0; rot_active = 1;
+  assert(effects_seen(900) == 0);
+  rot_active = 0;
+  assert(effects_seen(900) > 30);
+  effects_set(0, 0);
+  auto_mode = self_play_enabled = 0;
+  puts("PASS effects");
+}
+
 int main(void) {
 #ifdef FAKE_BTRACK
   test_tap_expires();
@@ -675,5 +716,6 @@ int main(void) {
   test_named_input();
 #endif
   exit_sound();
+  test_effects();
   return 0;
 }

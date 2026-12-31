@@ -14,6 +14,11 @@ int status_rows(const status_t *s, status_row_t *rows) {
       strcmp(s->shape, "off") ? "  " : "", strcmp(s->shape, "off") ? s->shape : "",
       s->motion ? "  motion" : "", s->camera ? "  camera" : "", s->word ? "  word" : "",
       s->moving && *s->moving ? "  " : "", s->moving ? s->moving : "");
+  if (s->mirrors) snprintf(a, sizeof(a), "mirrors %d", s->mirrors);
+  if (s->mirrors || s->tunnel)
+    ROW("over", "%s%s%s", a, s->mirrors && s->tunnel ? "  " : "",
+        s->tunnel > 0 ? "tunnel outward" : s->tunnel ? "tunnel inward" : "");
+  a[0] = 0;
   if (s->bpm > 0) snprintf(a, sizeof(a), "%.0f bpm%s", s->bpm, s->tapped ? " tapped" : "");
   ROW("music", "%s  %s  sens %+d", a[0] ? a : "no tempo yet", s->patch, s->sens);
   ROW("hears", "bass %-2d  mid %-2d  high %-2d%s", s->bass, s->mid, s->high,
