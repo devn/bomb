@@ -14,3 +14,4 @@ src/bomb-votes.jsonl
 src/bomb-frames.jsonl
 src/bomb-likes.txt
 src/bomb-dislikes.txt
+src/tests/views.sums

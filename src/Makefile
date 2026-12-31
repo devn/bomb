@@ -84,7 +84,7 @@ $(OBJS) $(BTRACK_OBJS): Makefile
 
 clean:
 	rm -rf bomb *.o *.d btrack/*.o btrack/*.d tests/*.o tests/*.d tests/*.dSYM \
-	  $(TESTS) tests/test_analysis_fast tests/test_pacing_run
+	  $(TESTS) tests/test_analysis_fast tests/test_pacing_run tests/test_views_run
 
 .PHONY: clean
 
@@ -169,5 +169,19 @@ test-pacing: tests/test_pacing_run
 	./tests/test_pacing_run
 
 .PHONY: test-pacing
+
+# does bomb still draw exactly the same?  views-save before a change that
+# shouldn't show, views-check after it (see the test)
+VIEWS_SUMS ?= tests/views.sums
+tests/test_views_run: tests/test_views_run.o $(PACE_OBJS)
+	$(CC) $(LDFLAGS) -o $@ tests/test_views_run.o $(PACE_OBJS) $(LDLIBS)
+
+views-save: tests/test_views_run
+	./tests/test_views_run save $(VIEWS_SUMS)
+
+views-check: tests/test_views_run
+	./tests/test_views_run check $(VIEWS_SUMS)
+
+.PHONY: views-save views-check
 
 -include $(wildcard *.d btrack/*.d tests/*.d)
