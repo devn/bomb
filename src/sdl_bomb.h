@@ -32,6 +32,11 @@ int patch_change_active(void);
 int patch_imprint_mode(void);
 extern int patch_speed_active, patch_speed_value;
 extern double tempo_bpm;                  /* 0 if unknown */
+/* the tempo in use: tapped, else BTrack's, else aubio's, else bomb's own
+   from the kicks; 0 if unknown */
+double tempo_now(void);
+const char *warp_name(int style);         /* "?" if there is no such one */
+const char *shape_name(int shape);
 extern int tempo_from_taps;               /* tempo was tapped (^T) */
 extern int sdl_beat_count;                /* +1 per beat, heard or tapped */
 void sound_cycle_patch(void);

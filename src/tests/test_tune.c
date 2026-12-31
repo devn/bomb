@@ -34,8 +34,11 @@ void sdl_message(const char *fmt, ...) {
   va_end(ap);
   nsaid++;
 }
-const char *warp_style_name(void) { return ""; }
-const char *scope_name(void) { return ""; }
+const char *warp_style_name(void) { return "warp now"; }
+const char *scope_name(void) { return "shape now"; }
+const char *warp_name(int s) { return s == 3 ? "warp then" : "?"; }
+const char *shape_name(int s) { return s == 2 ? "shape then" : "?"; }
+double tempo_now(void) { return 97; }
 int motion_get(void) { return 0; }
 int vivid_get(void) { return 0; }
 int mirrors_get(void) { return 6; }
@@ -43,7 +46,11 @@ int tunnel_get(void) { return -1; }
 int paint_get(void) { return 1; }
 const char *glyph_moving_name(void) { return "eyes"; }
 void bomb_current_look(look_t *l) {}
-void bomb_look_ago(double secs, look_t *l) {}
+void bomb_look_ago(double secs, look_t *l) {
+  memset(l, 0, sizeof *l);
+  l->rule.rule = rule_wave;
+  l->warp = 3; l->shape = 2;
+}
 int bomb_symbiote_view(void) { return -1; }
 double sdl_melt_clear_secs(void) { return 9; }
 void bomb_cut_label(char *buf, int n, int vote) {}
@@ -122,12 +129,31 @@ static void test_view_names(void) {
   puts("PASS view_names");
 }
 
+/* a vote while cutting is for the look half a second ago, warp and shape
+   too, at the tempo ^F shows */
+static void test_vote_during_cuts(void) {
+  char line[4000];
+  FILE *f;
+  rot_active = 1;
+  tune_vote(1);
+  rot_active = 0;
+  assert((f = fopen("bomb-votes.jsonl", "r")) && fgets(line, sizeof line, f));
+  fclose(f);
+  unlink("bomb-votes.jsonl");
+  assert(strstr(line, "\"view\":\"wave\""));
+  assert(strstr(line, "\"warp\":\"warp then\",\"shape\":\"shape then\""));
+  assert(strstr(said, "warp then") && strstr(said, "shape then"));
+  assert(strstr(line, "\"bpm\":97,"));
+  puts("PASS test_vote_during_cuts");
+}
+
 int main(void) {
   char dir[] = "/tmp/bomb_tune_XXXXXX";
   assert(mkdtemp(dir) && !chdir(dir));
   test_tune_holds_view();
   test_tune_rates_kept();
   test_tune_long_line();
+  test_vote_during_cuts();
   unlink("bomb-ctl");
   unlink("bomb-status");
   unlink("bomb-tune.txt");

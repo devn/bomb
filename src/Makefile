@@ -56,7 +56,7 @@ endif
 btrack_c.o btrack/BTrack.o btrack/OnsetDetectionFunction.o: %.o: %.cpp
 	$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c -o $@ $<
 
-SRCS = bomb.c sdl.c status.c picture.c framelog.c sdl_audio.c autogain.c glyphs.c iris.c garden.c ribbons.c pen.c field.c rows.c paint.c mover.c fx.c steady.c tune.c scope.c brush.c breed.c board_map.c cut.c pace.c motion.c liquid.c analysis.c voices.c patch.c sound_dest.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
+SRCS = bomb.c sdl.c status.c picture.c framelog.c sdl_audio.c autogain.c glyphs.c iris.c garden.c ribbons.c pen.c field.c rows.c paint.c mover.c fx.c steady.c fade.c chance.c tune.c scope.c brush.c breed.c board_map.c cut.c pace.c motion.c liquid.c analysis.c voices.c patch.c sound_dest.c font.c acidlife.c anneal.c brain.c cmap.c fast.c fuse.c gif.c \
        image.c image_rule.c image_seq.c libifs.c match.c quad.c rd.c rotor.c \
        rug.c rug_multi.c rug_rug.c shade.c slip.c sound.c static.c wave.c zio.c
 OBJS = $(SRCS:.c=.o)
@@ -95,7 +95,7 @@ TEST_CFLAGS = -std=gnu89 -fwrapv -O1 -g -Wall -Wno-unused-function \
               -Wno-implicit-int -Wno-implicit-function-declaration \
               -I. $(AUBIO_CFLAGS) $(DEPFLAGS)
 SANITIZE = -fsanitize=address,undefined
-TESTS = tests/test_analysis tests/test_voices tests/test_brush tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_cut tests/test_pace tests/test_motion tests/test_liquid tests/test_mover tests/test_fx tests/test_steady tests/test_autogain tests/test_picture tests/test_status tests/test_framelog tests/test_iris tests/test_garden tests/test_ribbons tests/test_paint tests/test_quad tests/test_tune tests/test_sound tests/test_sound_tracker
+TESTS = tests/test_analysis tests/test_voices tests/test_brush tests/test_patch tests/test_dest tests/test_breed tests/test_board_map tests/test_cut tests/test_pace tests/test_motion tests/test_liquid tests/test_mover tests/test_fx tests/test_steady tests/test_fade tests/test_chance tests/test_autogain tests/test_picture tests/test_status tests/test_framelog tests/test_iris tests/test_garden tests/test_ribbons tests/test_paint tests/test_quad tests/test_tune tests/test_sound tests/test_sound_tracker
 
 %.san.o: %.c Makefile
 	$(CC) $(TEST_CFLAGS) $(SANITIZE) -c -o $@ $<
@@ -114,6 +114,8 @@ tests/test_liquid: liquid.san.o
 tests/test_mover: mover.san.o
 tests/test_fx: fx.san.o
 tests/test_steady: steady.san.o
+tests/test_fade: fade.san.o
+tests/test_chance: chance.san.o
 tests/test_autogain: autogain.san.o
 tests/test_picture: picture.san.o
 tests/test_status: status.san.o

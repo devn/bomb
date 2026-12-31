@@ -22,6 +22,8 @@ static char *bomb_c_id = "@(#) $Id: bomb.c,v 1.1.1.1 2002/12/08 20:49:40 spotspo
 #include "defs.h"
 #include "framelog.h"
 #include "steady.h"
+#include "fade.h"
+#include "chance.h"
 #include "image.h"
 #include "image_db.h"
 #include "bomb.h"
@@ -251,11 +253,20 @@ void
 step_cmap()
 {
    int i;
+#if sdl_bomb
+   static double last = 0;
+   double now = sdl_now(), share = fade_share(now - last);
+   last = now;
+   for (i = 0; i < 3 * 256; i++)
+      current_cmap[i] += fade_part(target_cmap[i / 3][i % 3] - current_cmap[i],
+				   share);
+#else
    for (i = 0; i < 256; i++) {
       current_cmap[3*i]   += round_up8(target_cmap[i][0] - current_cmap[3*i]);
       current_cmap[3*i+1] += round_up8(target_cmap[i][1] - current_cmap[3*i+1]);
       current_cmap[3*i+2] += round_up8(target_cmap[i][2] - current_cmap[3*i+2]);
    }
+#endif
 #define difff(x,y) ((x)!=(y))
    for (i = 0; i < 256; i++) {
       if (difff(current_cmap[3*i+0], target_cmap[i][0]) ||
@@ -689,7 +700,11 @@ void bomb_exit() {
 #if ogl_bomb || vga_bomb || xws_bomb || sdl_bomb
 void init_random() {
    int t = time(NULL);
+#if sdl_bomb
+   chance_seed(argd("seed", t));
+#else
    srandom(argd("seed", t));
+#endif
 }
 #endif
 
@@ -2661,10 +2676,7 @@ static void rot_auto_step(void) {
   int on = auto_mode && self_play_enabled && !rule_lock && cut_enabled;
   /* the song so far, for its own bars and how calm it is: the tempo
      listen mode uses, and density (only aubio measures it) */
-  double bpm = tempo_from_taps ? tempo_bpm
-             : analysis_btrack_bpm() > 0 ? analysis_btrack_bpm()
-             : analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
-  cut_feed(&rot_cut_st, t, a->intensity, a->stretch, bpm,
+  cut_feed(&rot_cut_st, t, a->intensity, a->stretch, tempo_now(),
            analysis_has_aubio() ? a->density : -1);
   if (!on) {
     rot_last_beats = grid_beat_count;

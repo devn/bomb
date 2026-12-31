@@ -57,6 +57,11 @@ static void ensure_patches(void) {
 }
 double tempo_bpm = 0;
 int tempo_from_taps = 0;
+double tempo_now(void) {
+  if (tempo_from_taps) return tempo_bpm;
+  return analysis_btrack_bpm() > 0 ? analysis_btrack_bpm()
+       : analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
+}
 int sdl_beat_count = 0;         /* counts beats, heard or tapped */
 int grid_beat_count = 0;        /* beats on the tracked grid (phrases) */
 
@@ -815,7 +820,8 @@ void motion_toggle(void) {
                            ? "on" : "on (in listen mode)");
 }
 
-const char *warp_style_name(void) { return ws_names[warp_style]; }
+const char *warp_name(int s) { return s >= 0 && s < WS_N ? ws_names[s] : "?"; }
+const char *warp_style_name(void) { return warp_name(warp_style); }
 int warp_style_get(void) { return warp_style; }
 void warp_style_set(int s) { if (s >= 0 && s < WS_N) warp_style = s; }
 

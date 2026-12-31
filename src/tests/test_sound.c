@@ -226,12 +226,17 @@ static void test_tap_expires(void) {
   tap_80();
   run(59);
   assert(tempo_from_taps && fabs(heard_bpm() - 80) < 1);
+  assert(tempo_now() == tempo_bpm);      /* taps come first */
   tap(750);                              /* another tap: a minute from here */
   run(50);
   assert(tempo_from_taps);
   run(12);
   assert(!tempo_from_taps && fabs(tempo_bpm - 80) > 10);
   assert(!analysis_has_tracker() || fabs(heard_bpm() - 80) > 10);
+#ifdef FAKE_BTRACK
+  tempo_bpm = 90;
+  assert(tempo_now() == 120);            /* then the beat tracker */
+#endif
   puts("PASS test_tap_expires");
 }
 

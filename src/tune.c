@@ -402,9 +402,9 @@ void tune_poll(double fps) {
 extern cmap_t cmap;
 extern patch_t *sound_patch;
 extern int sound_sens, sound_gain, sdl_smooth, camera_active, word_active;
-extern double tempo_bpm;
-const char *warp_style_name(void);
-const char *scope_name(void);
+double tempo_now(void);
+const char *warp_style_name(void), *warp_name(int style);
+const char *scope_name(void), *shape_name(int shape);
 int motion_get(void);
 int vivid_get(void);
 int mirrors_get(void);
@@ -441,7 +441,6 @@ void tune_vote(int up) {
   const analysis_t *a = analysis_get();
   look_t look;
   const char *view;
-  double bpm;
   char when[32], cut[40];
   time_t t = time(0);
   FILE *f;
@@ -453,7 +452,6 @@ void tune_vote(int up) {
   if (!up) bomb_rot_disliked(look.rule.rule);
   view = look.rule.rule >= 0 && look.rule.rule < NVIEWS
        ? view_names[look.rule.rule] : "?";
-  bpm = analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
   f = fopen("bomb-votes.jsonl", "a");
   strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%S", localtime(&t));
   if (!f) { sdl_message("can't write bomb-votes.jsonl"); return; }
@@ -462,8 +460,8 @@ void tune_vote(int up) {
           "\"sens\":%d,\"gain\":%d,\"camera\":%d,\"word\":%d,\"moving\":\"%s\",\"mirrors\":%d,\"tunnel\":%d,\"paint\":%d,\"bred\":%d,"
           "\"kind\":\"%s\",\"cut\":\"%s\",",
           when, up ? 1 : -1, view, look.rule.rule,
-          sound_patch ? sound_patch->name : "classic", warp_style_name(),
-          scope_name(), look.motion, look.vivid, sdl_smooth, sound_sens, sound_gain, camera_active,
+          sound_patch ? sound_patch->name : "classic", warp_name(look.warp),
+          shape_name(look.shape), look.motion, look.vivid, sdl_smooth, sound_sens, sound_gain, camera_active,
           word_active, glyph_moving_name(), look.mirrors, look.tunnel, paint_get(), look_bred,
           breed_kind_label(look_bred), cut);
   fprintf(f, "\"cmap\":%d,\"cmap_index\":%d,\"speed\":%d,\"mask\":%d,"
@@ -481,9 +479,9 @@ void tune_vote(int up) {
   fprintf(f, "\"bpm\":%.0f,\"intensity\":%.2f,\"density\":%.2f,"
           "\"brightness\":%.2f,\"level\":%.2f,\"bass_rel\":%.2f,"
           "\"mid_rel\":%.2f,\"high_rel\":%.2f}\n",
-          bpm, a->intensity, a->density, a->brightness, a->level,
+          tempo_now(), a->intensity, a->density, a->brightness, a->level,
           a->bass_rel, a->mid_rel, a->high_rel);
   fclose(f);
   sdl_message("%s: %s, warp %s, shape %s", up ? "voted up" : "voted down",
-              view, warp_style_name(), scope_name());
+              view, warp_name(look.warp), shape_name(look.shape));
 }

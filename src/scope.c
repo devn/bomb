@@ -35,7 +35,8 @@ static float peak = 0.05f;              /* the waveform's recent peak, for scale
 
 static double presence = 0, presence_to = 0, presence_left = 4;
 
-const char *scope_name(void) { return names[style]; }
+const char *shape_name(int s) { return s >= 0 && s < SC_N ? names[s] : "?"; }
+const char *scope_name(void) { return shape_name(style); }
 
 void scope_next(void) {
   style = (style + 1) % SC_N;

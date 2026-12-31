@@ -577,12 +577,8 @@ static void draw_status(void) {
   s.paint = paint_get();
   s.mirrors = picture_fx.folds;
   s.tunnel = picture_fx.tunnel;
-  /* the tempo listen mode uses: tapped, else BTrack's, else aubio's,
-     else bomb's own kick timing */
   s.tapped = tempo_from_taps;
-  s.bpm = tempo_from_taps ? tempo_bpm
-        : analysis_btrack_bpm() > 0 ? analysis_btrack_bpm()
-        : analysis_bpm() > 0 ? analysis_bpm() : tempo_bpm;
+  s.bpm = tempo_now();
   s.patch = sound_patch_name();
   s.sens = sound_sens;
   s.bass = band_level[BAND_BASS];
