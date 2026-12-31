@@ -11,7 +11,7 @@ int main(void) {
   char dir[] = "/tmp/bomb_snap_XXXXXX";
   SDL_Surface *win = SDL_CreateRGBSurfaceWithFormat(0, 1600, 1000, 32, SDL_PIXELFORMAT_ARGB8888);
   SDL_Renderer *r = SDL_CreateSoftwareRenderer(win);
-  SDL_Surface *got;
+  SDL_Surface *file, *got;
   SDL_Rect right;
   Uint8 *p;
   int lw, lh;
@@ -38,7 +38,8 @@ int main(void) {
   assert(there("a-3.bmp") && !there("a-4.bmp"));
 
   /* small, the right colors, the right way round; the renderer as it was */
-  got = SDL_ConvertSurfaceFormat(SDL_LoadBMP("a-1.bmp"), SDL_PIXELFORMAT_BGR24, 0);
+  assert((file = SDL_LoadBMP("a-1.bmp")));
+  got = SDL_ConvertSurfaceFormat(file, SDL_PIXELFORMAT_BGR24, 0);
   assert(got && got->w == SNAP_WIDTH && got->h == 400);
   p = (Uint8 *) got->pixels + 200 * got->pitch;
   assert(p[30 * 3] == 30 && p[30 * 3 + 1] == 10 && p[30 * 3 + 2] == 200);
@@ -46,6 +47,10 @@ int main(void) {
   SDL_RenderGetLogicalSize(r, &lw, &lh);
   assert(lw == 320 && lh == 200);
 
+  SDL_FreeSurface(file);
+  SDL_FreeSurface(got);
+  SDL_DestroyRenderer(r);
+  SDL_FreeSurface(win);
   unlink("a-1.bmp"); unlink("a-2.bmp"); unlink("a-3.bmp");
   assert(!chdir("/"));
   rmdir(dir);
