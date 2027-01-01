@@ -203,27 +203,75 @@ uuuu).
 
     >>>>> more commands <<<<<
 
-  ?   this manual (F1 too)
+The rest of the keys, by what they act
+on.  'The look' below tells more about
+many of them.
+
+a whole new look
+  space  at random
+  F8     bred from looks you like
+
+the shapes in the view
+  Z   new image and clear screen
+  C   invert driver
+  /   load driver
+  J   double board horiz
+  H   double board vert
+
+color
   B   fade to black, and stay black
       until you change the colors.  In
       automode (Q) they come back with
       its next change
+  WER pulse colormap
+  D   permute colormap by rotating bits
+  S   toggle smooth/plain cmap
+  ^V  soft / vivid
+
+pressed into the view
+  TAB a word you type
+  ^W  the camera, on / off
+  ^P  next moving picture, then off
+
+drawn by the sound, in any view
+  F4  next sound shape, then off
+  ^D  the pen, blooms, both, then off
+
+done to the whole picture
+  F3  next warp style (trails)
+  F12 motion on / off
+  ^K  mirrors: 3 4 5 6 8 folds, off
+  ^L  tunnel: outward, inward, off
+
+how Bomb listens
+  ^B  next sound mode
+  ^T  tap tempo
+  up, down     input gain
+  left, right  sensitivity
+
+what you think of it
+  F6  vote up
+  F7  vote down
+
+who is playing
   Q   enter automode
   0   (zero) disable automode
   L   toggle mode lock
-  =   dump frame to dribble dir
-  +   toggle periodic dribble
-  Z   new image and clear screen
-  WER pulse colormap
-  C   invert driver
-  /   load driver
-  D   permute colormap by rotating bits
-  S   toggle smooth/plain cmap
-  J   double board horiz
-  H   double board vert
+  F10 cut rotation on / off
+
+the screen and the program
+  ?   this manual (F1 too)
   ^F  show frame rate, levels, likes
       and what is switched on
-      (leaves automode on)
+  F5  smooth / pixels
+  F9  on-screen messages on / off
+  F11 fullscreen (cmd-F too)
+  =   dump frame to dribble dir
+
+Letters, digits and space turn automode
+off: you are playing.  The F keys,
+control keys, TAB and arrows leave it
+on.
 
 
 
@@ -577,26 +625,8 @@ can tune it while it plays.
 
      >>>>> the look <<<<<
 
-These work in every view, on top of
-whatever the organs are doing:
-
-  F2  iris, again: the garden,
-      and again: ribbons
-  F3  warp style
-  F4  sound shape
-  F5  smooth / pixels
-  F6  vote up
-  F7  vote down
-  F8  breed
-  F9  on-screen messages on / off
-  F10 cut rotation on / off
-  F12 motion on / off
-  ^V  colors: soft / vivid
-  ^P  next moving picture, then off
-  ^K  mirrors: 3 4 5 6 8 folds, then off
-  ^L  tunnel: outward, inward, then off
-  ^D  the sound paints: the pen,
-      blooms, both, then off
+First the three newest views, then what
+can be added to any view.
 
 Iris (F2) is a kaleidoscope tunnel
 drawn at high resolution.  Notes and
@@ -654,21 +684,16 @@ another curve and another flow.  Words
 and pictures are pressed in as well, and
 the flow carries them off.
 
-F3 cycles the warp styles: none,
-smear, flow, liquid and spiral.  Each
-feeds the picture back into itself,
-zoomed, turned or rippled, so the
-patterns leave trails.  In auto mode
-bomb picks one at musical moments (a
-new section, a drop, the end of a
-phrase) to suit what is playing; in
-silence the warp fades away.  Liquid
-looks different each time it comes on:
-crossed waves, rings that spread from a
-point, or slow whirlpools, broad or
-fine.  It keeps drifting, turns into
-another after half a minute or so, and
-moves at the pace of the song.
+Listen mode has two kinds of color, and
+^V switches between them.  Soft is hazy:
+quiet music dims and greys the palette,
+and only the loudest shows it whole.
+Vivid shows the whole palette at
+ordinary loudness, dims it when quiet,
+and goes past it when loud.  In auto
+mode each new look gets one or the
+other, more often vivid in loud music.
+Votes and breeding remember it.
 
 ^P shows a picture that moves with the
 music: a mandala, moire rings, a spiral,
@@ -690,27 +715,14 @@ to 6 minutes, for 15 to 30 seconds;
 start yourself stays until you end it,
 or for a minute while auto mode plays.
 
-Listen mode has two kinds of color, and
-^V switches between them.  Soft is hazy:
-quiet music dims and greys the palette,
-and only the loudest shows it whole.
-Vivid shows the whole palette at
-ordinary loudness, dims it when quiet,
-and goes past it when loud.  In auto
-mode each new look gets one or the
-other, more often vivid in loud music.
-Votes and breeding remember it.
-
-^K folds the whole picture into turning
-mirror slices, like a kaleidoscope, over
-any view.  Bass turns them faster and
-moves in closer.  ^L is a tunnel: faint
-copies of the picture drift outward over
-it, or, on the next press, fall away
-inward.  Bass drives it, and a bass hit
-that stands out may turn it round.  Use
-both, and the slices fall into
-themselves.
+F4 cycles the sound shapes: off, line,
+circle, bars and ring.  The waveform
+or spectrum is drawn into the picture
+in the palette's colors, so the
+organs melt it.  It lights up on
+beats and hits, and every so often
+fades in for a while and out again.
+Auto mode picks shapes too.
 
 ^D lets the sound paint on any view.
 The pen is the curve from ribbons: it
@@ -725,13 +737,21 @@ soft marks that open somewhere on the
 picture, only on hits that stand out,
 seconds apart.
 
-Auto mode brings mirrors, the tunnel and
-the pen in every 2 to 4 minutes, each
-for 15 to 30 seconds; -noautoeffects
-stops that.  One you start yourself
-stays until you end it, or for a minute
-while auto mode plays.  Votes and
-breeding remember them.
+F3 cycles the warp styles: none,
+smear, flow, liquid and spiral.  Each
+feeds the picture back into itself,
+zoomed, turned or rippled, so the
+patterns leave trails.  In auto mode
+bomb picks one at musical moments (a
+new section, a drop, the end of a
+phrase) to suit what is playing; in
+silence the warp fades away.  Liquid
+looks different each time it comes on:
+crossed waves, rings that spread from a
+point, or slow whirlpools, broad or
+fine.  It keeps drifting, turns into
+another after half a minute or so, and
+moves at the pace of the song.
 
 F12 turns motion on and off, with any
 warp style.  The whole picture slowly
@@ -753,32 +773,24 @@ trails travel.  It swings back quickly,
 then settles.  Flips are at least 2
 seconds apart, more in calm music.
 
-F4 cycles the sound shapes: off, line,
-circle, bars and ring.  The waveform
-or spectrum is drawn into the picture
-in the palette's colors, so the
-organs melt it.  It lights up on
-beats and hits, and every so often
-fades in for a while and out again.
-Auto mode picks shapes too.
+^K folds the whole picture into turning
+mirror slices, like a kaleidoscope, over
+any view.  Bass turns them faster and
+moves in closer.  ^L is a tunnel: faint
+copies of the picture drift outward over
+it, or, on the next press, fall away
+inward.  Bass drives it, and a bass hit
+that stands out may turn it round.  Use
+both, and the slices fall into
+themselves.
 
-F9 is for shows: it stops messages
-(sensitivity, warp names, votes and
-so on) from appearing over the
-picture; they print in the terminal
-instead.  Tab still takes a word, but
-typed blind: it appears only as the
-glyph when you press return.  Help and
-Ctrl-F status still show when you open
-them.  Start with it on with -perform.
-
-F5 switches between pixels (the
-original 320x200 look) and smooth: the
-same patterns shown at high
-resolution, with sharp contours.  The
-organs still run at 320x200.  Bomb
-starts in smooth; -pixels starts it
-in pixels.
+Auto mode brings mirrors, the tunnel and
+the pen in every 2 to 4 minutes, each
+for 15 to 30 seconds; -noautoeffects
+stops that.  One you start yourself
+stays until you end it, or for a minute
+while auto mode plays.  Votes and
+breeding remember them.
 
 When the view changes, the old one
 melts into the new one along the new
@@ -790,6 +802,24 @@ The organs step 30 times a second
 whatever the frame rate.  -steprate N
 changes it (0 = every frame, as on
 the original machines).
+
+F5 switches between pixels (the
+original 320x200 look) and smooth: the
+same patterns shown at high
+resolution, with sharp contours.  The
+organs still run at 320x200.  Bomb
+starts in smooth; -pixels starts it
+in pixels.
+
+F9 is for shows: it stops messages
+(sensitivity, warp names, votes and
+so on) from appearing over the
+picture; they print in the terminal
+instead.  Tab still takes a word, but
+typed blind: it appears only as the
+glyph when you press return.  Help and
+Ctrl-F status still show when you open
+them.  Start with it on with -perform.
 
 
 
