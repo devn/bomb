@@ -15,6 +15,7 @@
      >>>>> table of contents <<<<<
 
       basic operation
+      starting options
       keyboard commands
       more commands
       other organs
@@ -55,6 +56,45 @@ parameters every time: a boiling texture
 dissolving the title page. If you wait,
 the parameters will change and new
 effects will appear.
+
+
+
+    >>>>> starting options <<<<<
+
+Give these when you start Bomb, eg
+bomb -fullscreen -sounddev webcam
+
+  -fullscreen     start full screen
+  -magnify N      window size, times
+                  320x200 (default 2)
+  -pixels         the original pixels,
+                  not smooth
+  -sounddev NAME  the audio input
+  -nosound        no audio input
+  -noautogain     no auto-gain; best
+                  with a microphone
+  -bands          start in that sound
+  -classic        mode, not listen
+  -patch FILE     start with a patch
+  -camera NAME    the camera for ^W
+  -words FILE     your own words
+  -rule NAMES     limit the views, eg
+                  -rule flame+image
+                  or -rule -static
+  -perform        for shows: no
+                  messages on screen
+  -nocut          cut rotation off
+
+To stop automode using something by
+itself:
+
+  -noautocam      the camera
+  -noautowords    words
+  -noautopictures moving pictures
+  -noautoeffects  mirrors, tunnel, pen
+
+NAME is any part of the device's name.
+bomb -help lists every option.
 
 
 
@@ -163,6 +203,7 @@ uuuu).
 
     >>>>> more commands <<<<<
 
+  ?   this manual (F1 too)
   B   fade to black, and stay black
       until you change the colors.  In
       automode (Q) they come back with
