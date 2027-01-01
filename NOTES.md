@@ -180,7 +180,7 @@ and glyph sequences as before.
 - **Tap tempo (Ctrl-T):** sets the tempo and the speed oscillation
   (`rule.speed_beat_speed`). While the sound input gives no beats, the palette
   pulses on the tapped beat.
-- **Level scale fixed** (roadmap fix 4): RMS/362, matching the Windows
+- **Level scale fixed**: RMS/362, matching the Windows
   version, so the manual's "peaks of 30 to 70" applies again.
 - **Tested** with signals fed through the real capture path:
   - Tones at 60 Hz, 1 kHz and 4 kHz each light only their own band.
@@ -339,8 +339,6 @@ The same steps pass locally on macOS and in Ubuntu 24.04 and Debian trixie
 containers. They haven't run on GitHub yet, because nothing has been pushed.
 
 ## Ideas for new features
-
-These have been turned into a phased plan in [ROADMAP.md](ROADMAP.md).
 
 ### Input
 

@@ -99,8 +99,7 @@ Useful options:
   full list.
 
 See [NOTES.md](NOTES.md) for sound setup (including reacting to music playing
-on the computer) and what changed in the port, and [ROADMAP.md](ROADMAP.md)
-for fixes still to make and plans to expand bomb.
+on the computer) and what changed in the port.
 
 ## Links
 
