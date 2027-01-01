@@ -65,47 +65,74 @@ static void test_the_pen_moves_the_views_colors(void) {
   puts("PASS the_pen_moves_the_views_colors");
 }
 /* where its fresh line is, on average, -1..1 across and down */
-static int middle(double *x, double *y) {
+static int middle(const field_t *f, double *x, double *y) {
   double sx = 0, sy = 0, n = 0;
   int i, j;
-  for (j = 0; j < field.h; j++) for (i = 0; i < field.w; i++)
-    if (field.now[j * field.w + i] > 0.6f) { sx += i; sy += j; n++; }
+  for (j = 0; j < f->h; j++) for (i = 0; i < f->w; i++)
+    if (f->now[j * f->w + i] > 0.6f) { sx += i; sy += j; n++; }
   if (n < 20) return 0;
-  *x = 2 * sx / n / field.w - 1; *y = 2 * sy / n / field.h - 1;
+  *x = 2 * sx / n / f->w - 1; *y = 2 * sy / n / f->h - 1;
   return 1;
 }
-/* it goes about the picture, smoothly, and all of it can be seen; without a
-   beat it takes its time.  returns how far it went in a second */
+/* it is often still, in the middle, and goes off now and then: smoothly, in
+   sight, for no set time and no set way.  without a beat it takes its time.
+   returns how fast it goes, when it does.  a small field, to get through 20
+   minutes */
 static double wander(int calm) {
-  double x0 = 9, x1 = -9, y0 = 9, y1 = -9, x, y, px, py, went = 0, most = 0, seen = 0;
-  int i, secs = 50;
+  static field_t f;
+  double x0 = 9, x1 = -9, y0 = 9, y1 = -9, x, y, px, py, went = 0, most = 0;
+  int i, n = 20 * 60 * 20, away = 0, still = 0, looks = 0, seen = 0;
+  int trips = 0, out = 0, began = 0, shortest = n, longest = 0;
+  double reach = 0, nearest = 9, farthest = 0;
+  assert(field_make(&f, 96, 60));
   a.beatless = calm; a.intensity = calm ? 0.15 : 0.6;
   pen_spot(&px, &py);
-  for (i = 0; i < secs * 60; i++) {
-    pen_listen(&a, &v, !calm && i % 30 == 0, 1 / 60.0);
-    paint_step(&a, 0, 0, 0, 1 / 60.0);
-    paint_show(in, lut, out);
+  for (i = 0; i < n; i++) {
+    double d;
+    pen_listen(&a, &v, !calm && i % 10 == 0, 1 / 20.0);
+    pen_step(&f, &way_here);
     pen_spot(&x, &y);
-    went += hypot(x - px, y - py);
-    if (hypot(x - px, y - py) > most) most = hypot(x - px, y - py);
+    d = hypot(x - px, y - py);
+    if (d > most) most = d;
+    if (hypot(x, y) > 0.1) { away++; went += d; }
+    if (hypot(x, y) < 0.03) still++;
+    if (!out && hypot(x, y) > 0.1) { out = 1; began = i; reach = 0; }
+    if (out && hypot(x, y) > reach) reach = hypot(x, y);
+    if (out && hypot(x, y) < 0.05) {     /* home again */
+      out = 0; trips++;
+      if (i - began < shortest) shortest = i - began;
+      if (i - began > longest) longest = i - began;
+      if (reach < nearest) nearest = reach;
+      if (reach > farthest) farthest = reach;
+    }
     px = x; py = y;
-    if (i % 30 == 0 && middle(&x, &y)) {
-      seen++;
-      if (x < x0) x0 = x; if (x > x1) x1 = x;
-      if (y < y0) y0 = y; if (y > y1) y1 = y;
+    if (i % 10 == 0) {
+      looks++;
+      if (middle(&f, &x, &y)) {
+        seen++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
     }
   }
-  printf("%s: across %.2f..%.2f, down %.2f..%.2f, %.3f a second, %.3f a frame at most\n",
-         calm ? "calm" : "beat", x0, x1, y0, y1, went / secs, most);
-  assert(seen > secs * 2 * 0.95 && most < 0.03);
+  went = away ? went / away * 20 : 0;
+  printf("%s: away %d%%, in the middle %d%%, across %.2f..%.2f, down %.2f..%.2f, "
+         "%.3f a second, %.3f a step at most, seen %d%%\n", calm ? "calm" : "beat",
+         away * 100 / n, still * 100 / n, x0, x1, y0, y1, went, most, seen * 100 / looks);
+  printf("  %d trips, %d to %d seconds, as far as %.2f to %.2f\n", trips,
+         shortest / 20, longest / 20, nearest, farthest);
+  /* calm, 20 minutes is few trips: less can be said of them */
+  assert(away > n / (calm ? 25 : 10) && away < n * 0.7 && still > n / 5);
+  assert(trips >= (calm ? 4 : 8) && longest > shortest * 2.5 && farthest > nearest * 2.5);
+  assert(seen > looks * 0.95 && most < 0.09);
   if (!calm) assert(x0 < -0.3 && x1 > 0.3 && y0 < -0.2 && y1 > 0.2);
   a.beatless = 0; a.intensity = 0.5;
-  return went / secs;
+  return went;
 }
-static void test_the_pen_goes_about(void) {
+static void test_the_pen_goes_about_sometimes(void) {
   double beat = wander(0), calm = wander(1);
-  assert(calm > 0.02 && calm < beat * 0.6);
-  puts("PASS the_pen_goes_about");
+  assert(calm > 0.02 && calm < beat * 0.75);
+  puts("PASS the_pen_goes_about_sometimes");
 }
 static void test_blooms(void) {
   static unsigned char p[320 * 200];
@@ -136,7 +163,7 @@ int main(void) {
   for (i = 0; i < N; i++) in[i] = (unsigned char) (i % 480 / 4);
   a.intensity = a.bass_att = 0.5;
   test_off_leaves_the_view_alone(); test_the_pen_moves_the_views_colors();
-  test_the_pen_goes_about();
+  test_the_pen_goes_about_sometimes();
   test_blooms(); test_auto();
   return 0;
 }

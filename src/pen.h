@@ -12,7 +12,7 @@
 typedef struct {
   double dries;                /* seconds */
   double fine;                 /* the line's width, 1 = usual */
-  int roams;                   /* goes about the picture, or stays in the middle */
+  int roams;                   /* leaves the middle when restless */
 } pen_way_t;
 
 /* every frame: what is heard, and the frame's length */

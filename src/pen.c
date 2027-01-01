@@ -28,13 +28,12 @@ static double morph = 1, size = 0.32, size_to = 0.32, tune_at = 0;
 static double peak = 0.05, loud = 0;
 static int beats_in_scene = 0, started = 0;
 
-/* where its middle is, how fast it goes, and where to.  far enough in that
-   most of a curve stays on the picture */
+/* where its middle is and how fast it goes.  ROAM: no farther, so that most
+   of a curve stays on the picture */
 #define ROAM_X 1.05
 #define ROAM_Y 0.5
-static double at_x = 0, at_y = 0, vel_x = 0, vel_y = 0, goal_x = 0, goal_y = 0;
-static double goal_secs = 0;
-static int goal_beats = 1000;
+static double at_x = 0, at_y = 0, vel_x = 0, vel_y = 0;
+static double restless = 0, lean_x = 0, lean_y = 0;     /* see drift() */
 
 static double rnd(void) { return (rand() % 10001) / 10000.0; }
 static double way(void) { return rand() & 1 ? 1 : -1; }
@@ -77,25 +76,28 @@ int pen_in_use(const field_t *f) { return drew_in && drew_in != f && tick - step
 
 void pen_spot(double *x, double *y) { *x = at_x; *y = at_y; }
 
-/* a new place to go every 8 beats, or every 7 seconds without them, some
-   way from the last.  it sets off and arrives gently, slower in calm music */
+/* a value that strays from 0 and comes back, never in the same way: mostly
+   within 1, now and then past 2.  secs: about how long it stays on one side */
+static void drift(double *x, double secs, double dt) {
+  double push = (rnd() + rnd() + rnd() + rnd() - 2) * 1.732;
+  *x += -*x * dt / secs + push * sqrt(2 * dt / secs);
+}
+
+/* it rests in the middle until it gets restless, then leans out some way, the
+   farther the more restless it is, and settles again.  lively music and new
+   sections stir it; in calm music everything takes longer */
 static void roam(int roams, double dt) {
-  double pull = (0.7 + 0.6 * an.intensity) * (1 - 0.4 * an.beatless);
-  int i;
-  if (!roams) {
-    at_x = at_y = vel_x = vel_y = goal_x = goal_y = 0; goal_beats = 1000;
-    return;
-  }
-  goal_beats += q_beats; goal_secs += dt;
-  if (goal_beats >= 8 || goal_secs > 7) {
-    double x = goal_x, y = goal_y;
-    for (i = 0; i < 20 && hypot(goal_x - x, goal_y - y) < 0.7; i++) {
-      goal_x = ROAM_X * (2 * rnd() - 1); goal_y = ROAM_Y * (2 * rnd() - 1);
-    }
-    goal_beats = 0; goal_secs = 0;
-  }
-  vel_x += dt * pull * (pull * (goal_x - at_x) - 2 * vel_x);
-  vel_y += dt * pull * (pull * (goal_y - at_y) - 2 * vel_y);
+  double calm = 1 + 0.8 * an.beatless;
+  double pull = (0.7 + 0.6 * an.intensity) / calm, out;
+  if (!roams) { at_x = at_y = vel_x = vel_y = 0; return; }
+  drift(&restless, 9 * calm, dt);
+  drift(&lean_x, 7 * calm, dt);
+  drift(&lean_y, 5 * calm, dt);
+  if (q_section) restless += 0.8;
+  out = (restless - 0.6 + 0.4 * an.intensity) / 1.1;
+  out = out < 0 ? 0 : out > 1 ? 1 : out * out * (3 - 2 * out);
+  vel_x += dt * pull * (pull * (out * ROAM_X * tanh(1.3 * lean_x) - at_x) - 2 * vel_x);
+  vel_y += dt * pull * (pull * (out * ROAM_Y * tanh(1.3 * lean_y) - at_y) - 2 * vel_y);
   at_x += dt * vel_x; at_y += dt * vel_y;
 }
 
