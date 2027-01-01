@@ -4308,6 +4308,61 @@ static const char *full_path(const char *name) {
    return p;
 }
 #endif
+#ifdef __APPLE__
+#define QUIT_KEY "cmd-Q"
+#else
+#define QUIT_KEY "ctrl-shift-Q"
+#endif
+static const char usage[] =
+  "usage: bomb [options]\n"
+  "\n"
+  "Leave bomb alone and it plays by itself.  Press ? for the manual, the\n"
+  "space bar for a new random look, and " QUIT_KEY " to quit.\n"
+  "\n"
+  "the picture\n"
+  "  -fullscreen      start full screen (F11 toggles)\n"
+  "  -magnify N       window size, as a multiple of 320x200 (default 2)\n"
+  "  -pixels          the original 320x200 pixels, not smooth (F5 toggles)\n"
+  "  -blend SECS      length of the melt between views (default 1.8; 0 = cut)\n"
+  "\n"
+  "sound\n"
+  "  -sounddev NAME   audio input to listen to (default: the system's)\n"
+  "  -nosound         no audio input\n"
+  "  -noautogain      no automatic input gain; best with a microphone\n"
+  "  -bands, -classic start in that sound mode, not in listen mode (^B cycles)\n"
+  "  -patch FILE      start with a sound patch; see the manual\n"
+  "\n"
+  "camera and words\n"
+  "  -camera NAME     camera for ^W (default: the system's)\n"
+  "  -words FILE      words for auto mode, one a line (default: the dictionary)\n"
+  "\n"
+  "auto mode\n"
+  "  -rule NAMES      which views it may use, see below\n"
+  "  -randomstart     start with a random look, not the title page\n"
+  "  -nocut           start with cut rotation off (F10 toggles)\n"
+  "  -noautocam       never turns the camera on\n"
+  "  -noautowords     shows no words\n"
+  "  -noautopictures  shows no moving pictures\n"
+  "  -noautoeffects   brings in no mirrors, tunnel or pen\n"
+  "\n"
+  "for shows\n"
+  "  -perform         messages go to the terminal, not the picture (F9 toggles)\n"
+  "  -quiet           print nothing at all\n"
+  "\n"
+  "tuning and testing\n"
+  "  -tune            step through the views to set how fast each moves\n"
+  "  -steprate N      view steps a second (default 30; 0 = every frame)\n"
+  "  -nosync          don't keep step with the display's refreshes\n"
+  "  -framelog        log frame times to bomb-frames.jsonl, a line a second\n"
+  "\n"
+  "NAME is any part of a device's name, eg -sounddev webcam.\n"
+  "\n"
+  "NAMES for -rule are acidlife, anneal, brain, flame, fuse, image, quad, rd,\n"
+  "rug, rugrug, shade, slip, static and wave.  Join them with +, or put - in\n"
+  "front of each to avoid it:\n"
+  "  bomb -rule flame+image      only flame and image\n"
+  "  bomb -rule -static-fuse     anything but static and fuse\n";
+
 int main(int argc,char *argv[])
 {
 char *endptr;
@@ -4468,88 +4523,13 @@ int tune = 0;
 	 printf("rule requires an argument\n");
      }
      else {
-       int want_help = !strcmp(*argv, "-help") || !strcmp(*argv, "--help")
-                       || !strcmp(*argv, "-h");
-       if (!want_help)
-         fprintf(stderr,"unknown option %s\n",*argv);
-       fprintf(stderr, "usage: "
-	       "\n"
-	       "  -root   causes the image to be displayed in the root window,\n"
-	       "          automatically a single image is magnified to fit the screen\n"
-	       "          and a backing pixmap is used.\n"
-	       "\n"
-	       "  -magnify x    causes the 320x200 image to be scaled by a factor of x.\n"
-	       "\n"
-	       "  -tile [x]     causes the image to be tiled on the root window, can be\n"
-	       "                used in combination with magnify, without an argument\n"
-	       "                enough tiles are created to cover the root, with an\n"
-	       "                option an x by x grid of tiles centered on the center\n"
-	       "                of the screen will be created, if the screen is filled\n"
-	       "                automatically a backing pixmap is used.\n"
-	       "\n"
-	       "  -nobackpixmap    by default when the bomb images fill the screen a root\n"
-	       "                   background image is created that layers the\n"
-	       "                   background to allow seamless movement of windows\n"
-	       "                   across a working bomb without blank areas appearing\n"
-	       "                   and reappearing, but this can be slow especially\n"
-	       "                   with a single large image.  so if this is too slow,\n"
-	       "                   or if you dont want it use this feature use this\n"
-	       "                   option.\n"
-	       "\n"
-	       "  -noshm     the MIT SHM is used by default if compiled in, use this if\n"
-	       "             for some reason you dont want to use it.\n"
-	       "\n"
-	       "  -nosound   disable sound input, do not even open the /dev/dsp device.\n"
-	       "\n"
-	       "  -fullscreen   start full screen (toggle with cmd-f or F11).\n"
-	       "\n"
-	       "  -sounddev name   audio input to listen to (part of the device\n"
-	       "                   name, e.g. -sounddev webcam).  default: system input.\n"
-	       "\n"
-	       "  -nosync          don't keep step with the display's refreshes\n"
-	       "  -framelog        log frame times and what was on screen to\n"
-	       "                   bomb-frames.jsonl, a line a second\n"
-	       "  -steprate N      organ steps per second (default 30; 0 = every frame)\n"
-	       "  -blend SECS      fluid transition between views, secs (default 1.8; 0 = cut)\n"
-	       "  -pixels          start in the original 320x200 pixels, not smooth\n"
-	       "                   (high-resolution) display; F5 toggles\n"
-	       "  -perform         performance mode: messages go to the terminal; F9 toggles\n"
-	       "  -words FILE      words auto mode shows now and then (default: the dictionary)\n"
-	       "  -noautowords     auto mode shows no words\n"
-	       "  -noautopictures  auto mode shows no moving pictures\n"
-	       "  -noautoeffects   auto mode shows no mirrors or tunnel\n"
-	       "  -noautocam       auto mode never turns the camera on\n"
-	       "  -noautogain      no slow auto-gain on the sound input\n"
-	       "  -nocut           start with cut rotation off; F10 toggles\n"
-	       "  -tune            step through the views to set how fast each moves\n"
-	       "                   ([ ] slower/faster, return ok, \\ music type);\n"
-	       "                   kept in bomb-tune.txt, logged to bomb-tune.log\n"
-	       "  -bands, -classic start in that sound mode, not in listen mode, which\n"
-	       "                   follows the dynamics, tone and notes of any music\n"
-	       "                   (^B cycles modes; listen needs aubio).\n"
-	       "\n"
-	       "  -patch file      start with a sound patch from a text file (see the\n"
-	       "                   manual, ?).  bomb reloads it when the file changes.\n"
-	       "\n"
-	       "  -camera name     camera for ^W (part of its name, e.g. -camera C920).\n"
-	       "                   default: the system's default camera.\n"
-	       "\n"
-	       "  -randomstart   do not melt the splash page - start with random mode.\n"
-	       "\n"
-	       "  -quiet     no output to stdout or stderr.  this is essential for use\n"
-	       "             with xscreensaver!\n"
-	       "\n"
-	       "  -rule xxx  Run with a particular rule, depending on xxx.  available\n"
-	       "             rules are acidlife, anneal, rugrug, static, flame, brain,\n"
-	       "             image, shade, quad, fuse, wave, fuse, slip, rug, and rd.\n"
-	       "             You may add them together, or subtract them, in which\n"
-	       "             case, they become rules to avoid.  For example:\n"
-	       "\n"
-	       "    bomb -rule flame                    # flame mode only\n"
-	       "    bomb -rule flame+image              # flame and image modes\n"
-	       "    bomb -rule -static                  # any but static\n"
-	       "    bomb -rule -static-fuse             # any but static or fuse \n");
-       if (want_help) exit(0);
+       if (!strcmp(*argv, "-help") || !strcmp(*argv, "--help")
+	   || !strcmp(*argv, "-h")) {
+	 fputs(usage, stdout);
+	 exit(0);
+       }
+       fprintf(stderr, "bomb: unknown option %s (bomb -help lists them)\n",
+	       *argv);
      }
      argc--, argv++;
    }
